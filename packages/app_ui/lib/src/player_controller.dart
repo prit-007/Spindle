@@ -1,0 +1,919 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:app_ui/src/theme/studio_dark_theme.dart';
+import 'package:core_domain/core_domain.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show Color;
+
+enum LibrarySortMode {
+  title('Title'),
+  artist('Artist'),
+  album('Album'),
+  year('Year'),
+  recentlyAdded('Added');
+
+  const LibrarySortMode(this.label);
+
+  final String label;
+}
+
+final class PlayerController extends ChangeNotifier {
+  PlayerController({
+    List<Track>? tracks,
+    List<Track>? libraryTracks,
+    PlaybackCoordinator? coordinator,
+    this.libraryRepository,
+    this.playHistoryRepository,
+    this.embeddingRepository,
+    RadioRecommender? radioRecommender,
+    this.onRescanLibrary,
+    this.artworkFetcher,
+    this.pluginsProvider,
+    this.onTogglePlugin,
+    bool initialSmartReplaceEnabled = true,
+    this.onToggleSmartReplace,
+    this.onConfigureOpenSubsonic,
+    this.onSearchPlugins,
+    this.onResolveTrackStream,
+    this.onFetchSuggestedTracks,
+    bool initialOnlineArtworkConsent = false,
+  }) : _coordinator = coordinator,
+       _radioRecommender = radioRecommender ?? RadioRecommender(),
+       _smartReplaceEnabled = initialSmartReplaceEnabled,
+       _onlineArtworkConsent = initialOnlineArtworkConsent,
+       _queue =
+           coordinator?.queue ??
+           QueueController(initialTracks: tracks ?? demoLibrary),
+       _ownsQueue = coordinator == null,
+       _libraryTracks = List<Track>.of(
+         libraryTracks ??
+             (coordinator == null ? demoLibrary : const <Track>[]),
+       ) {
+    _snapshot = _queue.snapshot;
+    _playback =
+        coordinator?.currentState ??
+        _playbackFor(_snapshot, PlaybackStatus.paused, position: Duration.zero);
+    _playbackNotifier = ValueNotifier<PlaybackSnapshot>(_playback);
+    _subscription = _queue.changes.listen(_onQueueChanged);
+    if (coordinator != null) {
+      _engineSubscription = coordinator.engine.stateStream.listen((
+        PlaybackSnapshot snapshot,
+      ) {
+        final prev = _playback;
+        _playback = snapshot;
+        _playbackNotifier.value = snapshot;
+        final structuralChange =
+            prev.trackId != snapshot.trackId ||
+            prev.status != snapshot.status ||
+            prev.duration != snapshot.duration ||
+            prev.error != snapshot.error;
+        if (structuralChange) {
+          _notify();
+        }
+      });
+    } else {
+      _engineSubscription = Stream<PlaybackSnapshot>.empty().listen(
+        (PlaybackSnapshot _) {},
+      );
+    }
+    if (playHistoryRepository != null) {
+      unawaited(_hydratePlayHistory());
+    }
+    if (onFetchSuggestedTracks != null) {
+      unawaited(refreshSuggestions());
+    }
+    if (_libraryTracks.isNotEmpty) {
+      unawaited(refreshAiRecommendations());
+    }
+  }
+
+  static final demoLibrary = <Track>[
+    Track(
+      id: '1',
+      title: 'Night Drive',
+      artist: 'Aurora',
+      album: 'Neon',
+      duration: Duration(minutes: 4, seconds: 12),
+      uri: Uri.file('/demo/night_drive.flac'),
+    ),
+    Track(
+      id: '2',
+      title: 'Paper Light',
+      artist: 'Mira Vale',
+      album: 'Slow Motion',
+      duration: Duration(minutes: 3, seconds: 48),
+      uri: Uri.file('/demo/paper_light.flac'),
+    ),
+    Track(
+      id: '3',
+      title: 'Low Tide',
+      artist: 'The Harbour',
+      album: 'Salt',
+      duration: Duration(minutes: 5, seconds: 3),
+      uri: Uri.file('/demo/low_tide.flac'),
+    ),
+    Track(
+      id: '4',
+      title: 'Glass City',
+      artist: 'Kite Theory',
+      album: 'Transit',
+      duration: Duration(minutes: 4, seconds: 41),
+      uri: Uri.file('/demo/glass_city.flac'),
+    ),
+    Track(
+      id: '5',
+      title: 'Afterimage',
+      artist: 'Nova Fields',
+      album: 'Halation',
+      duration: Duration(minutes: 6, seconds: 18),
+      uri: Uri.file('/demo/afterimage.flac'),
+    ),
+  ];
+
+  final PlaybackCoordinator? _coordinator;
+  final LibraryRepository? libraryRepository;
+  final PlayHistoryRepository? playHistoryRepository;
+  final EmbeddingRepository? embeddingRepository;
+  final RadioRecommender _radioRecommender;
+  final Future<void> Function()? onRescanLibrary;
+  final Future<Uri?> Function(Track track)? artworkFetcher;
+  final List<({PluginManifest manifest, bool enabled})> Function()?
+  pluginsProvider;
+  final void Function(String pluginId, bool enabled)? onTogglePlugin;
+  final void Function(bool enabled)? onToggleSmartReplace;
+  final Future<void> Function({
+    required String baseUrl,
+    required String username,
+    required String token,
+    required String salt,
+  })? onConfigureOpenSubsonic;
+  final Future<List<Track>> Function(String query)? onSearchPlugins;
+  final Future<Track> Function(Track track)? onResolveTrackStream;
+  final Future<List<Track>> Function()? onFetchSuggestedTracks;
+  final List<Track> _suggestedTracks = <Track>[];
+  final List<Track> _aiRecommendations = <Track>[];
+  final Map<String, Uri?> _onlineArtworkCache = <String, Uri?>{};
+  final Map<String, Color> _extractedColorCache = <String, Color>{};
+  final Set<String> _extractingColors = <String>{};
+  final QueueController _queue;
+  final bool _ownsQueue;
+  final List<Track> _libraryTracks;
+  late final StreamSubscription<QueueSnapshot> _subscription;
+  late final StreamSubscription<PlaybackSnapshot> _engineSubscription;
+  late QueueSnapshot _snapshot;
+  late PlaybackSnapshot _playback;
+  late final ValueNotifier<PlaybackSnapshot> _playbackNotifier;
+  DspProfile _dspProfile = DspProfile.fromPreset(EqPreset.flat);
+  EqPreset? _selectedPreset = EqPreset.flat;
+  String? _audioOutputDevice;
+  bool _onlineArtworkConsent;
+  bool _smartReplaceEnabled;
+  bool _blurAmbientBackdrop = true;
+  double _volume = 1.0;
+  bool _muted = false;
+  PlayerThemePreset _themePreset = PlayerThemePreset.walkmanRetro;
+  LibrarySortMode _librarySortMode = LibrarySortMode.title;
+  final List<Track> _recentlyPlayed = <Track>[];
+  final List<PlayHistoryEntry> _recentHistoryEntries = <PlayHistoryEntry>[];
+  final Map<String, int> _playCounts = <String, int>{};
+  Duration _lyricOffset = Duration.zero;
+  bool _disposed = false;
+
+  QueueSnapshot get queue => _snapshot;
+
+  PlaybackSnapshot get playback => _playback;
+
+  ValueListenable<PlaybackSnapshot> get playbackListenable => _playbackNotifier;
+
+  Track? get currentTrack => _snapshot.currentTrack;
+
+  bool get isPlaying => _playback.status == PlaybackStatus.playing;
+
+  bool get shuffleEnabled => _snapshot.shuffleEnabled;
+
+  RepeatMode get repeatMode => _snapshot.repeatMode;
+
+  DspProfile get dspProfile => _dspProfile;
+
+  EqPreset? get selectedPreset => _selectedPreset;
+
+  String? get audioOutputDevice => _audioOutputDevice;
+
+  bool get onlineArtworkConsent => _onlineArtworkConsent;
+
+  bool get blurAmbientBackdrop => _blurAmbientBackdrop;
+
+  double get volume => _muted ? 0.0 : _volume;
+
+  bool get isMuted => _muted;
+
+  PlayerThemePreset get themePreset => _themePreset;
+
+  LibrarySortMode get librarySortMode => _librarySortMode;
+
+  List<Track> get recentlyPlayed => List<Track>.unmodifiable(_recentlyPlayed);
+
+  List<Track> get suggestedTracks => List<Track>.unmodifiable(_suggestedTracks);
+
+  List<Track> get aiRecommendations =>
+      List<Track>.unmodifiable(_aiRecommendations);
+
+  Future<void> refreshAiRecommendations({Track? seed}) async {
+    final targetSeed =
+        seed ??
+        currentTrack ??
+        (_recentlyPlayed.isNotEmpty
+            ? _recentlyPlayed.first
+            : (_libraryTracks.isNotEmpty ? _libraryTracks.first : null));
+    if (targetSeed == null || _libraryTracks.isEmpty) {
+      return;
+    }
+    try {
+      final history = playHistoryRepository != null
+          ? await playHistoryRepository!.recentPlays(limit: 50)
+          : _recentHistoryEntries;
+      final embeddings = embeddingRepository != null
+          ? await embeddingRepository!.allEmbeddings()
+          : const <String, List<double>>{};
+      final picks = await _radioRecommender.recommend(
+        seed: targetSeed,
+        candidates: _libraryTracks,
+        queuedTrackIds: {targetSeed.id},
+        recentHistory: history,
+        embeddings: embeddings,
+        limit: 12,
+      );
+      if (_disposed) return;
+      _aiRecommendations
+        ..clear()
+        ..addAll(picks);
+      _notify();
+    } on Object {
+      // Best-effort AI recommendations.
+    }
+  }
+
+  Future<void> refreshSuggestions() async {
+    final fetcher = onFetchSuggestedTracks;
+    if (fetcher == null) return;
+    try {
+      final fetched = await fetcher();
+      if (_disposed) return;
+      _suggestedTracks
+        ..clear()
+        ..addAll(fetched);
+      _notify();
+    } on Object {
+      // Online suggestions are best-effort.
+    }
+  }
+
+  List<Track> get mostPlayedTracks {
+    if (_playCounts.isEmpty) {
+      return const <Track>[];
+    }
+    final ranked = _libraryTracks
+        .where((t) => (_playCounts[t.id] ?? 0) > 0)
+        .toList(growable: false)
+      ..sort(
+        (a, b) => (_playCounts[b.id] ?? 0).compareTo(_playCounts[a.id] ?? 0),
+      );
+    return List<Track>.unmodifiable(ranked.take(12));
+  }
+
+  List<({PluginManifest manifest, bool enabled})> get plugins =>
+      pluginsProvider?.call() ?? const [];
+
+  bool get smartReplaceEnabled => _smartReplaceEnabled;
+
+  void togglePlugin(String pluginId, bool enabled) {
+    onTogglePlugin?.call(pluginId, enabled);
+    _notify();
+  }
+
+  void toggleSmartReplace(bool enabled) {
+    if (_smartReplaceEnabled == enabled) {
+      return;
+    }
+    _smartReplaceEnabled = enabled;
+    onToggleSmartReplace?.call(enabled);
+    _notify();
+  }
+
+  Future<void> configureOpenSubsonic({
+    required String baseUrl,
+    required String username,
+    required String token,
+    required String salt,
+  }) async {
+    await onConfigureOpenSubsonic?.call(
+      baseUrl: baseUrl,
+      username: username,
+      token: token,
+      salt: salt,
+    );
+    _notify();
+  }
+
+  Future<List<Track>> searchPlugins(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      return const <Track>[];
+    }
+    if (onSearchPlugins != null) {
+      return onSearchPlugins!(trimmed);
+    }
+    return searchLibraryAsync(trimmed);
+  }
+
+  Duration get lyricOffset => _lyricOffset;
+
+  List<Track> get sortedLibraryTracks {
+    final copy = List<Track>.of(_libraryTracks);
+    switch (_librarySortMode) {
+      case LibrarySortMode.title:
+        copy.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+      case LibrarySortMode.artist:
+        copy.sort((a, b) => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()));
+      case LibrarySortMode.album:
+        copy.sort(
+          (a, b) => (a.album ?? '').toLowerCase().compareTo(
+            (b.album ?? '').toLowerCase(),
+          ),
+        );
+      case LibrarySortMode.year:
+        copy.sort((a, b) => (b.year ?? 0).compareTo(a.year ?? 0));
+      case LibrarySortMode.recentlyAdded:
+        return List<Track>.unmodifiable(copy.reversed);
+    }
+    return List<Track>.unmodifiable(copy);
+  }
+
+  void setLibrarySortMode(LibrarySortMode mode) {
+    if (_librarySortMode == mode) {
+      return;
+    }
+    _librarySortMode = mode;
+    _notify();
+  }
+
+  void nudgeLyricOffset(Duration delta) {
+    _lyricOffset += delta;
+    _notify();
+  }
+
+  void resetLyricOffset() {
+    if (_lyricOffset == Duration.zero) {
+      return;
+    }
+    _lyricOffset = Duration.zero;
+    _notify();
+  }
+
+  void _recordRecentlyPlayed(Track? track) {
+    if (track == null) {
+      return;
+    }
+    _recentlyPlayed.removeWhere((t) => t.id == track.id && t.sourceId == track.sourceId);
+    _recentlyPlayed.insert(0, track);
+    if (_recentlyPlayed.length > 12) {
+      _recentlyPlayed.removeRange(12, _recentlyPlayed.length);
+    }
+    _playCounts[track.id] = (_playCounts[track.id] ?? 0) + 1;
+    final now = DateTime.now().toUtc();
+    final entry = PlayHistoryEntry(
+      trackId: track.id,
+      sourceId: track.sourceId,
+      playedAt: now,
+    );
+    _recentHistoryEntries.insert(0, entry);
+    if (_recentHistoryEntries.length > 100) {
+      _recentHistoryEntries.removeRange(100, _recentHistoryEntries.length);
+    }
+    if (playHistoryRepository != null) {
+      unawaited(playHistoryRepository!.recordPlay(entry));
+    }
+  }
+
+  Future<void> _hydratePlayHistory() async {
+    final repo = playHistoryRepository;
+    if (repo == null) return;
+    try {
+      final counts = await repo.playCounts();
+      final recent = await repo.recentPlays(limit: 50);
+      if (_disposed) return;
+      _playCounts
+        ..clear()
+        ..addAll(counts);
+      _recentHistoryEntries
+        ..clear()
+        ..addAll(recent);
+      if (_recentlyPlayed.isEmpty && _libraryTracks.isNotEmpty) {
+        final byId = {for (final t in _libraryTracks) t.id: t};
+        for (final entry in recent) {
+          final track = byId[entry.trackId];
+          if (track != null && !_recentlyPlayed.any((t) => t.id == track.id)) {
+            _recentlyPlayed.add(track);
+            if (_recentlyPlayed.length >= 12) break;
+          }
+        }
+      }
+      _notify();
+    } on Object {
+      // History hydration is best-effort.
+    }
+  }
+
+  Color activeAccentColor(Color fallback) {
+    final track = currentTrack;
+    if (track == null) {
+      return fallback;
+    }
+    if (track.dominantColor != null) {
+      return Color(track.dominantColor!);
+    }
+    final cached = _extractedColorCache[track.id];
+    if (cached != null) {
+      return cached;
+    }
+    final art = resolvedArtworkUri(track);
+    if (art != null && art.scheme == 'file') {
+      unawaited(_extractDominantColorFromFile(track.id, art));
+    }
+    return fallback;
+  }
+
+  Future<void> _extractDominantColorFromFile(String trackId, Uri uri) async {
+    if (_extractedColorCache.containsKey(trackId) ||
+        !_extractingColors.add(trackId)) {
+      return;
+    }
+    try {
+      final file = File.fromUri(uri);
+      if (!await file.exists()) {
+        return;
+      }
+      final bytes = await file.readAsBytes();
+      final codec = await ui.instantiateImageCodec(
+        bytes,
+        targetWidth: 16,
+        targetHeight: 16,
+      );
+      final frame = await codec.getNextFrame();
+      final byteData = await frame.image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      );
+      frame.image.dispose();
+      codec.dispose();
+      if (byteData == null) {
+        return;
+      }
+      final pixels = byteData.buffer.asUint8List();
+      var bestScore = -1.0;
+      var bestColor = const Color(0xFFF59E0B);
+      for (var i = 0; i + 3 < pixels.length; i += 4) {
+        final r = pixels[i] / 255.0;
+        final g = pixels[i + 1] / 255.0;
+        final b = pixels[i + 2] / 255.0;
+        final maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
+        final minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+        final lum = (maxC + minC) * 0.5;
+        final delta = maxC - minC;
+        final sat = delta < 0.001
+            ? 0.0
+            : delta / (1.0 - (2.0 * lum - 1.0).abs()).clamp(0.05, 1.0);
+        final lumWeight = (1.0 - (lum - 0.5).abs() * 1.4).clamp(0.1, 1.0);
+        final score = sat * lumWeight;
+        if (score > bestScore) {
+          bestScore = score;
+          bestColor = Color.fromARGB(
+            255,
+            pixels[i],
+            pixels[i + 1],
+            pixels[i + 2],
+          );
+        }
+      }
+      if (bestScore > 0.15 && !_disposed) {
+        _extractedColorCache[trackId] = bestColor;
+        _notify();
+      }
+    } on Object {
+      // Ignore corrupt artwork files
+    } finally {
+      _extractingColors.remove(trackId);
+    }
+  }
+
+  void setBlurAmbientBackdrop(bool enabled) {
+    if (_blurAmbientBackdrop == enabled) {
+      return;
+    }
+    _blurAmbientBackdrop = enabled;
+    _notify();
+  }
+
+  void setVolume(double value) {
+    final clamped = value.clamp(0.0, 1.0);
+    _volume = clamped;
+    _muted = clamped == 0.0;
+    _notify();
+  }
+
+  void toggleMute() {
+    _muted = !_muted;
+    _notify();
+  }
+
+  void setThemePreset(PlayerThemePreset preset) {
+    if (_themePreset == preset) {
+      return;
+    }
+    _themePreset = preset;
+    _notify();
+  }
+
+  Uri? resolvedArtworkUri(Track track) =>
+      track.artworkUri ?? _onlineArtworkCache[track.id];
+
+  void setOnlineArtworkConsent(bool enabled) {
+    if (_onlineArtworkConsent == enabled) {
+      return;
+    }
+    _onlineArtworkConsent = enabled;
+    _notify();
+    if (enabled && currentTrack != null) {
+      unawaited(_maybeFetchArtwork(currentTrack!));
+    }
+  }
+
+  Future<void> _maybeFetchArtwork(Track track) async {
+    if (!_onlineArtworkConsent ||
+        track.artworkUri != null ||
+        artworkFetcher == null ||
+        _onlineArtworkCache.containsKey(track.id)) {
+      return;
+    }
+    _onlineArtworkCache[track.id] = null;
+    final fetched = await artworkFetcher!(track);
+    if (fetched != null && !_disposed) {
+      _onlineArtworkCache[track.id] = fetched;
+      _notify();
+    }
+  }
+
+  Stream<LyricsPayload?> get lyrics =>
+      _coordinator?.lyrics ?? const Stream<LyricsPayload?>.empty();
+
+  Stream<bool> get lyricsIsLoading =>
+      _coordinator?.lyricsIsLoadingStream ?? const Stream<bool>.empty();
+
+  LyricsPayload? get currentLyrics => _coordinator?.currentLyrics;
+
+  /// Re-fetches lyrics for the current track from the online source.
+  void refreshLyrics() => unawaited(_coordinator?.refreshLyrics());
+
+  void playAt(int index) {
+    if (_coordinator != null) {
+      unawaited(_coordinator.playAt(index));
+      return;
+    }
+    _queue.playAt(index);
+  }
+
+  void next() {
+    if (_coordinator != null) {
+      unawaited(_coordinator.next());
+      return;
+    }
+    _queue.advance(automatic: false);
+  }
+
+  void previous() {
+    if (_coordinator != null) {
+      unawaited(_coordinator.previous());
+      return;
+    }
+    _queue.previous();
+  }
+
+  List<Track> get libraryTracks => _libraryTracks;
+
+  bool get canRescanLibrary => onRescanLibrary != null;
+
+  Future<void> rescanLibrary() async {
+    await onRescanLibrary?.call();
+  }
+
+  void setLibraryTracks(List<Track> tracks) {
+    _libraryTracks
+      ..clear()
+      ..addAll(tracks);
+    _notify();
+    if (_libraryTracks.isNotEmpty) {
+      unawaited(refreshAiRecommendations());
+    }
+  }
+
+  void toggleShuffle() {
+    _queue.setShuffle(!_snapshot.shuffleEnabled);
+  }
+
+  void cycleRepeatMode() {
+    final nextMode = switch (_snapshot.repeatMode) {
+      RepeatMode.off => RepeatMode.all,
+      RepeatMode.all => RepeatMode.one,
+      RepeatMode.one => RepeatMode.off,
+    };
+    _queue.setRepeatMode(nextMode);
+  }
+
+  void removeFromQueue(int index) {
+    _queue.removeAt(index);
+  }
+
+  void moveQueueItem(int from, int to) {
+    _queue.move(from, to);
+  }
+
+  void playNext(Track track) {
+    _queue.addNext(track);
+  }
+
+  void addToQueue(Track track) {
+    _queue.addToEnd(track);
+  }
+
+  Future<void> startRadio({Track? seed}) async {
+    final targetSeed =
+        seed ?? currentTrack ?? (_libraryTracks.isNotEmpty ? _libraryTracks.first : null);
+    if (targetSeed == null) {
+      return;
+    }
+    final history = playHistoryRepository != null
+        ? await playHistoryRepository!.recentPlays(limit: 50)
+        : _recentHistoryEntries;
+    final embeddings = embeddingRepository != null
+        ? await embeddingRepository!.allEmbeddings()
+        : const <String, List<double>>{};
+    final recommended = await _radioRecommender.recommend(
+      seed: targetSeed,
+      candidates: _libraryTracks,
+      queuedTrackIds: {targetSeed.id},
+      recentHistory: history,
+      embeddings: embeddings,
+      limit: 20,
+    );
+    await playTracks([targetSeed, ...recommended], startIndex: 0);
+  }
+
+  Future<List<Track>> searchLibraryAsync(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      return searchLibrary(query);
+    }
+    final lexical = libraryRepository != null
+        ? await libraryRepository!.search(trimmed)
+        : searchLibrary(trimmed);
+    if (embeddingRepository == null || _libraryTracks.isEmpty) {
+      return lexical;
+    }
+    final embeddings = await embeddingRepository!.allEmbeddings();
+    if (embeddings.isEmpty) {
+      return lexical;
+    }
+    final anchor = lexical.isNotEmpty
+        ? embeddings[lexical.first.id]
+        : null;
+    if (anchor == null) {
+      return lexical;
+    }
+    final ranked = SemanticSearchScorer.rank(
+      query: trimmed,
+      candidates: _libraryTracks,
+      queryEmbedding: anchor,
+      trackEmbeddings: embeddings,
+    );
+    final seen = <String>{for (final t in lexical) t.id};
+    return [
+      ...lexical,
+      for (final t in ranked)
+        if (seen.add(t.id)) t,
+    ];
+  }
+
+  Future<void> playTrack(Track track) async {
+    final libraryIndex = _libraryTracks.indexOf(track);
+    if (libraryIndex >= 0) {
+      await playLibraryTrack(libraryIndex);
+      return;
+    }
+    var playable = track;
+    if (playable.uri == null && onResolveTrackStream != null) {
+      playable = await onResolveTrackStream!(playable);
+    }
+    _recordRecentlyPlayed(playable);
+    if (_coordinator != null) {
+      _coordinator.queue.setQueue([playable]);
+      await _coordinator.playAt(0);
+      return;
+    }
+    _queue.setQueue([playable]);
+    _queue.playAt(0);
+  }
+
+  List<Track> searchLibrary(String query) {
+    final normalized = query.trim().toLowerCase();
+    if (normalized.isEmpty) {
+      return List<Track>.unmodifiable(_libraryTracks);
+    }
+    return List<Track>.unmodifiable(
+      _libraryTracks.where(
+        (track) =>
+            track.title.toLowerCase().contains(normalized) ||
+            track.artist.toLowerCase().contains(normalized) ||
+            (track.album?.toLowerCase().contains(normalized) ?? false),
+      ),
+    );
+  }
+
+  Future<void> applyEqPreset(EqPreset preset) async {
+    _selectedPreset = preset;
+    _dspProfile = DspProfile.fromPreset(
+      preset,
+      loudnessNormalization: _dspProfile.loudnessNormalization,
+      limiter: _dspProfile.limiter,
+      crossfade: _dspProfile.crossfade,
+      playbackSpeed: _dspProfile.playbackSpeed,
+    );
+    _notify();
+    await _coordinator?.setDspProfile(_dspProfile);
+  }
+
+  Future<void> setEqBandGain(int index, double gainDb) async {
+    if (index < 0 || index >= _dspProfile.eqBands.length) {
+      return;
+    }
+    final clamped = gainDb.clamp(-12.0, 12.0);
+    final updatedBands = [
+      for (var i = 0; i < _dspProfile.eqBands.length; i++)
+        i == index
+            ? _dspProfile.eqBands[i].copyWith(gainDb: clamped)
+            : _dspProfile.eqBands[i],
+    ];
+    _selectedPreset = null;
+    _dspProfile = _dspProfile.copyWith(eqBands: updatedBands);
+    _notify();
+    await _coordinator?.setDspProfile(_dspProfile);
+  }
+
+  Future<void> setPlaybackSpeed(double speed) async {
+    _dspProfile = _dspProfile.copyWith(playbackSpeed: speed.clamp(0.5, 2.0));
+    _notify();
+    await _coordinator?.setDspProfile(_dspProfile);
+  }
+
+  Future<void> setLoudnessNormalization(bool enabled) async {
+    _dspProfile = _dspProfile.copyWith(loudnessNormalization: enabled);
+    _notify();
+    await _coordinator?.setDspProfile(_dspProfile);
+  }
+
+  Future<void> setLimiter(bool enabled) async {
+    _dspProfile = _dspProfile.copyWith(limiter: enabled);
+    _notify();
+    await _coordinator?.setDspProfile(_dspProfile);
+  }
+
+  Future<void> setAudioOutputDevice(String? deviceId) async {
+    _audioOutputDevice = deviceId;
+    _notify();
+    await _coordinator?.setAudioOutputDevice(deviceId);
+  }
+
+  Future<void> setCrossfade(Duration crossfade) async {
+    _dspProfile = _dspProfile.copyWith(crossfade: crossfade);
+    _notify();
+    await _coordinator?.setDspProfile(_dspProfile);
+  }
+
+  Future<void> playTracks(List<Track> tracks, {int startIndex = 0}) async {
+    if (tracks.isEmpty) {
+      return;
+    }
+    final index = startIndex.clamp(0, tracks.length - 1);
+    _recordRecentlyPlayed(tracks[index]);
+    if (_coordinator != null) {
+      _coordinator.queue.setQueue(tracks, startIndex: index);
+      await _coordinator.playAt(index);
+      return;
+    }
+    _queue.setQueue(tracks, startIndex: index);
+    _queue.playAt(index);
+  }
+
+  Future<void> playLibraryTrack(int index) async {
+    if (index < 0 || index >= _libraryTracks.length) {
+      return;
+    }
+    _recordRecentlyPlayed(_libraryTracks[index]);
+    if (_coordinator != null) {
+      _coordinator.queue.setQueue(_libraryTracks, startIndex: index);
+      await _coordinator.playAt(index);
+      return;
+    }
+    _queue.setQueue(_libraryTracks, startIndex: index);
+    _queue.playAt(index);
+  }
+
+  Future<void> playAll({bool shuffle = false}) async {
+    if (_libraryTracks.isEmpty) {
+      return;
+    }
+    _queue.setShuffle(shuffle);
+    await playLibraryTrack(0);
+  }
+
+  Future<void> seek(Duration position) async {
+    if (_coordinator != null) {
+      await _coordinator.seek(position);
+      return;
+    }
+    _playback = _playback.copyWith(position: position);
+    _playbackNotifier.value = _playback;
+    notifyListeners();
+  }
+
+  Future<void> togglePlay() async {
+    if (_coordinator != null) {
+      await _coordinator.togglePlayPause();
+      return;
+    }
+    final track = currentTrack;
+    if (track == null) {
+      return;
+    }
+    final status = isPlaying ? PlaybackStatus.paused : PlaybackStatus.playing;
+    _playback = PlaybackSnapshot(
+      trackId: track.id,
+      status: status,
+      position: _playback.position,
+      duration: track.duration,
+      buffered: _playback.buffered,
+      error: _playback.error,
+    );
+    _playbackNotifier.value = _playback;
+    _notify();
+  }
+
+  void _onQueueChanged(QueueSnapshot snapshot) {
+    _snapshot = snapshot;
+    if (_coordinator == null) {
+      final status = isPlaying ? PlaybackStatus.playing : PlaybackStatus.paused;
+      _playback = _playbackFor(snapshot, status, position: _playback.position);
+      _playbackNotifier.value = _playback;
+    }
+    final track = snapshot.currentTrack;
+    if (track != null) {
+      unawaited(_maybeFetchArtwork(track));
+    }
+    _notify();
+  }
+
+  PlaybackSnapshot _playbackFor(
+    QueueSnapshot snapshot,
+    PlaybackStatus status, {
+    required Duration position,
+  }) {
+    final track = snapshot.currentTrack;
+    if (track == null) {
+      return const PlaybackSnapshot.idle();
+    }
+    return PlaybackSnapshot(
+      trackId: track.id,
+      status: status,
+      position: position,
+      duration: track.duration,
+    );
+  }
+
+  void _notify() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _playbackNotifier.dispose();
+    unawaited(_subscription.cancel());
+    unawaited(_engineSubscription.cancel());
+    if (_ownsQueue) {
+      unawaited(_queue.close());
+    }
+    super.dispose();
+  }
+}

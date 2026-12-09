@@ -1,0 +1,473 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:app_ui/app_ui.dart';
+import 'package:audio_engine/audio_engine.dart';
+import 'package:audio_engine/mpv_kit_player.dart';
+import 'package:audio_service/audio_service.dart';
+import 'package:core_data/core_data.dart';
+import 'package:core_domain/core_domain.dart';
+import 'package:drift/native.dart';
+import 'package:flutter/services.dart' show MethodChannel, rootBundle;
+import 'package:flutter/widgets.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:player_app/platform_media_bridge.dart';
+import 'package:plugin_host/plugin_host.dart';
+import 'package:sqlite3_flutter_libs/sqlite3_flutter_libs.dart'
+    show applyWorkaroundToOpenSqlite3OnOldAndroidVersions;
+
+/// Tracks read per batch when upserting scanned library entries.
+const int _upsertBatchSize = 100;
+
+/// Default location scanned for a local library when no explicit root is
+/// configured via the `MUSIC_LIBRARY_ROOT` environment variable.
+///
+/// On Android we target the app's external documents directory (no
+/// `MANAGE_EXTERNAL_STORAGE` permission needed) instead of `Directory.current`,
+/// which resolves to `/` and is not readable by untrusted apps.
+Future<String> _defaultScanRoot() async {
+  final envRoot = Platform.environment['MUSIC_LIBRARY_ROOT'];
+  if (envRoot != null && envRoot.isNotEmpty) {
+    return envRoot;
+  }
+  if (Platform.isAndroid) {
+    return (await getApplicationDocumentsDirectory()).path;
+  }
+  return Directory.current.path;
+}
+
+/// Converts scanner output maps into domain [Track]s.
+List<Track> _mapsToTracks(List<Map<String, dynamic>> maps) => [
+  for (final map in maps)
+    Track(
+      id: map['id'] as String,
+      sourceId: map['sourceId'] as String,
+      title: map['title'] as String,
+      artist: map['artist'] as String,
+      album: map['album'] as String?,
+      composer: map['composer'] as String?,
+      genre: map['genre'] as String?,
+      year: (map['year'] as num?)?.toInt(),
+      trackNumber: (map['trackNumber'] as num?)?.toInt(),
+      discNumber: (map['discNumber'] as num?)?.toInt(),
+      bitrate: (map['bitrate'] as num?)?.toInt(),
+      sampleRate: (map['sampleRate'] as num?)?.toInt(),
+      duration: Duration(milliseconds: (map['durationMs'] as num).toInt()),
+      format: map['format'] as String?,
+      uri: Uri.parse(map['uri'] as String),
+      artworkUri: map['artworkUri'] == null
+          ? null
+          : Uri.parse(map['artworkUri'] as String),
+      dominantColor: (map['dominantColor'] as num?)?.toInt(),
+      isExplicit: map['isExplicit'] as bool? ?? false,
+    ),
+];
+
+const MethodChannel _mediaScannerChannel = MethodChannel(
+  'dev.musicplayer.player_app/media_scanner',
+);
+
+/// Splits [tracks] into chunks of [size].
+List<List<Track>> _batch(List<Track> tracks, int size) => [
+  for (var i = 0; i < tracks.length; i += size)
+    tracks.sublist(i, (i + size).clamp(0, tracks.length)),
+];
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await applyWorkaroundToOpenSqlite3OnOldAndroidVersions();
+
+  final supportDir = await getApplicationSupportDirectory();
+  final dbFile = File('${supportDir.path}/music_player.db');
+  final database = AppDatabase(NativeDatabase(dbFile));
+
+  final queueRepository = DriftQueueRepository(database);
+  final libraryRepository = DriftLibraryRepository(database);
+  final lyricsRepository = DriftLyricsRepository(database);
+  final playHistoryRepository = DriftPlayHistoryRepository(database);
+  final embeddingRepository = DriftEmbeddingRepository(database);
+  final credentialStore = FileCredentialStore(
+    File('${supportDir.path}/opensubsonic_credentials.json'),
+  );
+  final embeddingIndexer = BackgroundEmbeddingIndexer(
+    libraryRepository: libraryRepository,
+    embeddingRepository: embeddingRepository,
+  );
+
+  final engine = MpvAudioEngine(MpvKitPlayer());
+  final lyricsClient = LrclibClient();
+  final lyricsWaterfall = LyricsWaterfall(lrclibClient: lyricsClient);
+  final artworkClient = ItunesArtworkClient();
+  final audiusPlugin = AudiusPlugin();
+  final pluginHost = PluginHost()
+    ..register(LocalLibraryPlugin(libraryRepository: libraryRepository))
+    ..register(audiusPlugin)
+    ..register(InternetArchivePlugin());
+  var smartReplaceEnabled = true;
+
+  final coordinator = PlaybackCoordinator(
+    engine: engine,
+    queueRepository: queueRepository,
+    lyricsRepository: lyricsRepository,
+    lyricsFetcher: lyricsWaterfall.fetch,
+    persistInterval: const Duration(seconds: 5),
+  );
+
+  final bridge = PlatformMediaBridge(
+    engine,
+    trackResolver: (trackId) => coordinator.queue.snapshot.tracks
+        .where((t) => t.id == trackId)
+        .firstOrNull,
+  );
+
+  late final PlayerController controller;
+  controller = PlayerController(
+    coordinator: coordinator,
+    libraryTracks: PlayerController.demoLibrary,
+    libraryRepository: libraryRepository,
+    playHistoryRepository: playHistoryRepository,
+    embeddingRepository: embeddingRepository,
+    artworkFetcher: artworkClient.fetch,
+    pluginsProvider: () => pluginHost.registeredPlugins,
+    onTogglePlugin: pluginHost.setEnabled,
+    initialSmartReplaceEnabled: smartReplaceEnabled,
+    onToggleSmartReplace: (enabled) => smartReplaceEnabled = enabled,
+    onConfigureOpenSubsonic: ({
+      required String baseUrl,
+      required String username,
+      required String token,
+      required String salt,
+    }) async {
+      final parsed = Uri.tryParse(baseUrl);
+      if (parsed == null || !parsed.hasScheme || parsed.host.isEmpty) {
+        return;
+      }
+      pluginHost.register(
+        OpenSubsonicPlugin(
+          baseUrl: parsed,
+          username: username,
+          token: token,
+          salt: salt,
+        ),
+      );
+      await credentialStore.saveOpenSubsonic(
+        OpenSubsonicCredentials(
+          baseUrl: baseUrl,
+          username: username,
+          token: token,
+          salt: salt,
+        ),
+      );
+    },
+    onSearchPlugins: (query) => pluginHost.searchAll(query),
+    onFetchSuggestedTracks: () => audiusPlugin.fetchChartOrFeed('trending'),
+    onResolveTrackStream: (track) async {
+      final resolved = await pluginHost.resolveWithFailover(
+        track,
+        smartReplaceEnabled: smartReplaceEnabled,
+      );
+      return Track(
+        id: track.id,
+        sourceId: track.sourceId,
+        title: track.title,
+        artist: track.artist,
+        album: track.album,
+        composer: track.composer,
+        genre: track.genre,
+        year: track.year,
+        trackNumber: track.trackNumber,
+        discNumber: track.discNumber,
+        bitrate: track.bitrate,
+        sampleRate: track.sampleRate,
+        format: track.format,
+        duration: track.duration,
+        uri: resolved.url,
+        artworkUri: track.artworkUri,
+        dominantColor: track.dominantColor,
+        secondaryColor: track.secondaryColor,
+        waveformPeaks: track.waveformPeaks,
+        isExplicit: track.isExplicit,
+      );
+    },
+    onRescanLibrary: () async {
+      await _scanDeviceAndSync(
+        libraryRepository: libraryRepository,
+        coordinator: coordinator,
+        controller: controller,
+      );
+      unawaited(embeddingIndexer.indexMissing());
+    },
+  );
+
+  runApp(
+    MusicPlayerApp(
+      controller: controller,
+      onDispose: bridge.dispose,
+      onRootBack: () async {
+        if (Platform.isAndroid) {
+          try {
+            await _mediaScannerChannel.invokeMethod<void>('moveTaskToBack');
+          } catch (_) {}
+        }
+      },
+    ),
+  );
+
+  // Defer heavy I/O, AudioService registration, queue restore, lyrics fetch,
+  // and directory scanning until after the first frame so Android does not
+  // skip frames on the main thread during cold start.
+  unawaited(
+    _initializeBackground(
+      coordinator: coordinator,
+      libraryRepository: libraryRepository,
+      engine: engine,
+      bridge: bridge,
+      controller: controller,
+      supportDirPath: supportDir.path,
+      pluginHost: pluginHost,
+      credentialStore: credentialStore,
+      embeddingIndexer: embeddingIndexer,
+    ),
+  );
+}
+
+Future<List<Track>> _ensureBundledSampleTracks(String supportDirPath) async {
+  const samples = <({String asset, String id, String title, String artist, String album})>[
+    (
+      asset: 'assets/audio/night_drive.wav',
+      id: 'sample-1',
+      title: 'Night Drive',
+      artist: 'Aurora',
+      album: 'Neon (Sample)',
+    ),
+    (
+      asset: 'assets/audio/paper_light.wav',
+      id: 'sample-2',
+      title: 'Paper Light',
+      artist: 'Mira Vale',
+      album: 'Slow Motion (Sample)',
+    ),
+    (
+      asset: 'assets/audio/low_tide.wav',
+      id: 'sample-3',
+      title: 'Low Tide',
+      artist: 'The Harbour',
+      album: 'Salt (Sample)',
+    ),
+  ];
+
+  final sampleDir = Directory('$supportDirPath/sample_audio');
+  if (!await sampleDir.exists()) {
+    await sampleDir.create(recursive: true);
+  }
+
+  final tracks = <Track>[];
+  for (final sample in samples) {
+    final fileName = sample.asset.split('/').last;
+    final outFile = File('${sampleDir.path}/$fileName');
+    if (!await outFile.exists()) {
+      final bytes = await rootBundle.load(sample.asset);
+      await outFile.writeAsBytes(
+        bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+        flush: true,
+      );
+    }
+    tracks.add(
+      Track(
+        id: sample.id,
+        title: sample.title,
+        artist: sample.artist,
+        album: sample.album,
+        duration: const Duration(seconds: 90),
+        format: 'WAV',
+        sampleRate: 16000,
+        uri: Uri.file(outFile.path),
+      ),
+    );
+  }
+  return tracks;
+}
+
+Future<void> _initializeBackground({
+  required PlaybackCoordinator coordinator,
+  required DriftLibraryRepository libraryRepository,
+  required AudioEngine engine,
+  required PlatformMediaBridge bridge,
+  required PlayerController controller,
+  required String supportDirPath,
+  required PluginHost pluginHost,
+  required FileCredentialStore credentialStore,
+  required BackgroundEmbeddingIndexer embeddingIndexer,
+}) async {
+  try {
+    final savedCreds = await credentialStore.loadOpenSubsonic();
+    if (savedCreds != null) {
+      final parsed = Uri.tryParse(savedCreds.baseUrl);
+      if (parsed != null && parsed.hasScheme && parsed.host.isNotEmpty) {
+        pluginHost.register(
+          OpenSubsonicPlugin(
+            baseUrl: parsed,
+            username: savedCreds.username,
+            token: savedCreds.token,
+            salt: savedCreds.salt,
+          ),
+        );
+      }
+    }
+  } catch (error) {
+    debugPrint('Credential restore skipped: $error');
+  }
+  var fallbackTracks = PlayerController.demoLibrary;
+  try {
+    fallbackTracks = await _ensureBundledSampleTracks(supportDirPath);
+    controller.setLibraryTracks(fallbackTracks);
+    coordinator.queue.setQueue(fallbackTracks, startIndex: 0);
+  } catch (error) {
+    debugPrint('Sample audio extraction failed: $error');
+  }
+
+  try {
+    final existingTracks = await libraryRepository.allTracks();
+    final playable = existingTracks
+        .where((t) => t.uri != null && !t.uri!.path.startsWith('/demo/'))
+        .toList();
+    if (playable.isNotEmpty) {
+      controller.setLibraryTracks(playable);
+    }
+  } catch (error) {
+    debugPrint('Initial library load failed: $error');
+  }
+
+  try {
+    await AudioService.init(
+      builder: () => AudioServiceHandler(
+        engine: engine,
+        mediaItemFor: (trackId) {
+          final track = coordinator.queue.snapshot.tracks.firstWhere(
+            (t) => t.id == trackId,
+            orElse: () =>
+                Track(id: trackId, title: trackId, artist: 'Unknown Artist'),
+          );
+          return MediaItem(
+            id: trackId,
+            title: track.title,
+            artist: track.artist,
+            album: track.album,
+            duration: track.duration,
+            artUri: track.artworkUri,
+          );
+        },
+        onNext: coordinator.next,
+        onPrevious: coordinator.previous,
+        currentIndex: () => coordinator.queue.snapshot.currentIndex,
+      ),
+      config: const AudioServiceConfig(
+        androidNotificationChannelName: 'Music Player',
+        androidNotificationIcon: 'mipmap/ic_launcher',
+        androidStopForegroundOnPause: false,
+      ),
+    );
+  } catch (error, stack) {
+    debugPrint('AudioService unavailable: $error\n$stack');
+  }
+
+  unawaited(bridge.initialize());
+
+  try {
+    final restored = await coordinator.restore();
+    // Keep the restored paused position; do not autoplay on cold boot.
+    debugPrint('Restored queue checkpoint: $restored');
+
+    final hasInvalidOrPlaceholderQueue = coordinator.queue.snapshot.tracks.any(
+      (t) => t.uri == null || t.uri!.path.startsWith('/demo/'),
+    );
+    if (!restored || hasInvalidOrPlaceholderQueue) {
+      coordinator.queue.setQueue(controller.libraryTracks, startIndex: 0);
+    }
+
+    if (restored &&
+        !hasInvalidOrPlaceholderQueue &&
+        coordinator.currentState.trackId != null) {
+      final current = coordinator.queue.snapshot.currentTrack;
+      if (current != null) {
+        unawaited(coordinator.refreshLyrics());
+      }
+    }
+  } catch (error) {
+    debugPrint('Queue restore failed, resetting to library tracks: $error');
+    await coordinator.queueRepository.clear();
+    coordinator.queue.setQueue(controller.libraryTracks, startIndex: 0);
+  }
+
+  await _scanDeviceAndSync(
+    libraryRepository: libraryRepository,
+    coordinator: coordinator,
+    controller: controller,
+  );
+  unawaited(embeddingIndexer.indexMissing());
+}
+
+Future<void> _scanDeviceAndSync({
+  required DriftLibraryRepository libraryRepository,
+  required PlaybackCoordinator coordinator,
+  required PlayerController controller,
+}) async {
+  final scannedTracks = <Track>[];
+
+  if (Platform.isAndroid) {
+    try {
+      final granted =
+          await _mediaScannerChannel.invokeMethod<bool>(
+            'requestAudioPermission',
+          ) ??
+          false;
+      if (granted) {
+        final rawItems = await _mediaScannerChannel.invokeListMethod<dynamic>(
+          'queryMediaStoreAudio',
+        );
+        if (rawItems != null && rawItems.isNotEmpty) {
+          final maps = [
+            for (final item in rawItems)
+              Map<String, dynamic>.from(item as Map),
+          ];
+          scannedTracks.addAll(_mapsToTracks(maps));
+        }
+      }
+    } catch (error) {
+      debugPrint('Android MediaStore scan failed: $error');
+    }
+  }
+
+  try {
+    final scanRoot = await _defaultScanRoot();
+    final scannedMaps = <Map<String, dynamic>>[];
+    await runInIsolate(scanRoot, onBatch: (batch) => scannedMaps.addAll(batch));
+    scannedTracks.addAll(_mapsToTracks(scannedMaps));
+  } catch (error) {
+    debugPrint('Background directory scan failed: $error');
+  }
+
+  if (scannedTracks.isNotEmpty) {
+    for (final chunk in _batch(scannedTracks, _upsertBatchSize)) {
+      await libraryRepository.upsertTracks(chunk);
+    }
+    final allTracks = (await libraryRepository.allTracks())
+        .where((t) => t.uri != null && !t.uri!.path.startsWith('/demo/'))
+        .toList();
+    if (allTracks.isNotEmpty) {
+      controller.setLibraryTracks(allTracks);
+      final currentQueue = coordinator.queue.snapshot.tracks;
+      final onSamplesOrDemo = currentQueue.isEmpty ||
+          currentQueue.every(
+            (t) =>
+                t.uri == null ||
+                t.id.startsWith('sample-') ||
+                (t.uri?.path.startsWith('/demo/') ?? false),
+          );
+      if (onSamplesOrDemo) {
+        coordinator.queue.setQueue(allTracks, startIndex: 0);
+      }
+    }
+  }
+}

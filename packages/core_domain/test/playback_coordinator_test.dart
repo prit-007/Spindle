@@ -1,0 +1,408 @@
+import 'dart:async';
+
+import 'package:core_domain/core_domain.dart';
+import 'package:test/test.dart';
+
+Track track(String id) => Track(
+  id: id,
+  title: 'Title $id',
+  artist: 'Artist',
+  uri: Uri.file('/music/$id.flac'),
+);
+
+void main() {
+  late FakeAudioEngine engine;
+  late FakeQueueRepository repository;
+  late QueueController queue;
+  late PlaybackCoordinator coordinator;
+
+  setUp(() {
+    engine = FakeAudioEngine();
+    repository = FakeQueueRepository();
+    queue = QueueController();
+    coordinator = PlaybackCoordinator(
+      engine: engine,
+      queueRepository: repository,
+      queue: queue,
+      persistInterval: const Duration(milliseconds: 20),
+    );
+  });
+
+  tearDown(() async {
+    await coordinator.dispose();
+  });
+
+  test(
+    'restore writes the persisted order, index, position, and modes',
+    () async {
+      final tracks = [track('a'), track('b'), track('c')];
+      repository.checkpoint = PersistedQueue(
+        tracks: tracks,
+        activeIndex: 1,
+        position: const Duration(seconds: 33),
+        shuffleEnabled: true,
+        repeatMode: RepeatMode.all,
+      );
+
+      final restored = await coordinator.restore();
+
+      expect(restored, isTrue);
+      expect(coordinator.queue.snapshot.tracks, tracks);
+      expect(coordinator.queue.snapshot.currentIndex, 1);
+      expect(coordinator.queue.snapshot.shuffleEnabled, isTrue);
+      expect(coordinator.queue.snapshot.repeatMode, RepeatMode.all);
+      expect(engine.loadedItems.map((i) => i.trackId), ['a', 'b', 'c']);
+      expect(engine.loadedIndex, 1);
+      expect(engine.loadedStartAt, const Duration(seconds: 33));
+      expect(engine.played, 0, reason: 'cold boot restores paused');
+    },
+  );
+
+  test('restore returns false when no checkpoint exists', () async {
+    expect(await coordinator.restore(), isFalse);
+    expect(engine.loadedItems, isEmpty);
+  });
+
+  test('playAt loads the full queue at the selected index and plays', () async {
+    queue.restore([track('a'), track('b'), track('c')]);
+
+    await coordinator.playAt(2);
+
+    expect(engine.loadedItems.map((i) => i.trackId), ['a', 'b', 'c']);
+    expect(engine.loadedIndex, 2);
+    expect(engine.loadedStartAt, Duration.zero);
+    expect(engine.played, 1);
+    expect(queue.snapshot.currentIndex, 2);
+  });
+
+  test('next and previous load and play the adjacent queue entry', () async {
+    queue.restore([track('a'), track('b'), track('c')], startIndex: 1);
+
+    await coordinator.next();
+    expect(engine.loadedIndex, 2);
+    expect(engine.played, 1);
+
+    await coordinator.previous();
+    expect(engine.loadedIndex, 1);
+    expect(engine.played, 2);
+  });
+
+  test(
+    'engine track changes move the queue cursor without reloading',
+    () async {
+      queue.restore([track('a'), track('b'), track('c')]);
+
+      engine.emit(
+        const PlaybackSnapshot(
+          trackId: 'b',
+          status: PlaybackStatus.playing,
+          position: Duration(seconds: 5),
+        ),
+      );
+
+      expect(queue.snapshot.currentIndex, 1);
+      expect(engine.loadedItems, isEmpty);
+    },
+  );
+
+  test('pausing flushes the checkpoint immediately', () async {
+    queue.restore([track('a'), track('b')], startIndex: 1);
+
+    engine.emit(
+      const PlaybackSnapshot(
+        trackId: 'b',
+        status: PlaybackStatus.paused,
+        position: Duration(seconds: 12),
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(repository.writes, isNotEmpty);
+    final checkpoint = repository.writes.last;
+    expect(checkpoint.tracks, [track('a'), track('b')]);
+    expect(checkpoint.activeIndex, 1);
+    expect(checkpoint.position, const Duration(seconds: 12));
+  });
+
+  test('queue mutations are persisted on the throttle window', () async {
+    queue.setQueue([track('a')]);
+
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    expect(repository.writes, isEmpty);
+
+    await Future<void>.delayed(const Duration(milliseconds: 35));
+    expect(repository.writes, isNotEmpty);
+    expect(repository.writes.last.tracks, [track('a')]);
+  });
+
+  test('flushing an empty queue clears the old checkpoint', () async {
+    queue.restore([track('a')]);
+    await coordinator.flush();
+    repository.writes.clear();
+
+    queue.restore([]);
+    await coordinator.flush();
+
+    expect(repository.cleared, isTrue);
+    expect(repository.writes, isEmpty);
+  });
+
+  test('tracks without a resolvable uri cannot be loaded', () async {
+    queue.restore([
+      const Track(id: 'broken', title: 'Broken', artist: 'Nobody'),
+    ]);
+
+    await expectLater(coordinator.playAt(0), throwsA(isA<StateError>()));
+  });
+
+  group('lyrics', () {
+    late FakeLyricsRepository lyricsRepo;
+
+    setUp(() {
+      lyricsRepo = FakeLyricsRepository();
+    });
+
+    test('emits cached lyrics when the track changes', () async {
+      final payload = LyricsPayload(
+        lines: const [LyricLine(start: Duration.zero, text: 'Hello')],
+        source: 'cache',
+      );
+      lyricsRepo.cache[track('a').id] = payload;
+
+      final coordinator = PlaybackCoordinator(
+        engine: engine,
+        queueRepository: repository,
+        lyricsRepository: lyricsRepo,
+        queue: queue,
+      );
+
+      queue.setQueue([track('a')]);
+      final heard = <LyricsPayload?>[];
+      final sub = coordinator.lyrics.listen(heard.add);
+      engine.emit(
+        const PlaybackSnapshot(
+          trackId: 'a',
+          status: PlaybackStatus.playing,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(heard.last, payload);
+      await sub.cancel();
+      await coordinator.dispose();
+    });
+
+    test('fetches online when cache misses and writes to the repo', () async {
+      final fetched = LyricsPayload(
+        lines: const [LyricLine(start: Duration.zero, text: 'Fetched')],
+        source: 'lrclib',
+      );
+      var fetchCalls = 0;
+      final coordinator = PlaybackCoordinator(
+        engine: engine,
+        queueRepository: repository,
+        lyricsRepository: lyricsRepo,
+        lyricsFetcher: (track) async {
+          fetchCalls++;
+          return fetched;
+        },
+        queue: queue,
+      );
+
+      queue.restore([track('a')]);
+      engine.emit(
+        const PlaybackSnapshot(
+          trackId: 'a',
+          status: PlaybackStatus.playing,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(fetchCalls, 1);
+      expect(identical(coordinator.currentLyrics, fetched), isTrue);
+      expect(lyricsRepo.written, isNotEmpty);
+      expect(lyricsRepo.written.last.$1.id, 'a');
+      expect(lyricsRepo.written.last.$2.source, 'lrclib');
+    });
+
+    test('refreshLyrics refetches from the online source', () async {
+      final first = LyricsPayload(
+        lines: const [LyricLine(start: Duration.zero, text: 'First')],
+        source: 'lrclib',
+      );
+      final second = LyricsPayload(
+        lines: const [LyricLine(start: Duration.zero, text: 'Second')],
+        source: 'lrclib',
+      );
+      var fetchCalls = 0;
+      final coordinator = PlaybackCoordinator(
+        engine: engine,
+        queueRepository: repository,
+        lyricsRepository: lyricsRepo,
+        lyricsFetcher: (track) async {
+          fetchCalls++;
+          return fetchCalls == 1 ? first : second;
+        },
+        queue: queue,
+      );
+
+      queue.restore([track('a')]);
+      engine.emit(
+        const PlaybackSnapshot(
+          trackId: 'a',
+          status: PlaybackStatus.playing,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(fetchCalls, 1);
+      expect(coordinator.currentLyrics, first);
+
+      await coordinator.refreshLyrics();
+      expect(fetchCalls, 2);
+      expect(coordinator.currentLyrics, second);
+    });
+
+    test('emits null when there is no cache and no fetcher', () async {
+      final coordinator = PlaybackCoordinator(
+        engine: engine,
+        queueRepository: repository,
+        queue: queue,
+      );
+
+      queue.restore([track('a')]);
+      engine.emit(
+        const PlaybackSnapshot(
+          trackId: 'a',
+          status: PlaybackStatus.playing,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(coordinator.currentLyrics, isNull);
+      await coordinator.dispose();
+    });
+  });
+}
+
+final class FakeLyricsRepository implements LyricsRepository {
+  final Map<String, LyricsPayload> cache = {};
+  final List<(Track, LyricsPayload)> written = [];
+
+  @override
+  Future<LyricsPayload?> read(Track track) async => cache[track.id];
+
+  @override
+  Future<void> write(Track track, LyricsPayload lyrics) async {
+    cache[track.id] = lyrics;
+    written.add((track, lyrics));
+  }
+
+  @override
+  Future<void> writeMiss(Track track, {required DateTime at}) async {}
+}
+
+final class FakeAudioEngine implements AudioEngine {
+  final _state = StreamController<PlaybackSnapshot>.broadcast(sync: true);
+  PlaybackSnapshot _current = const PlaybackSnapshot.idle();
+
+  List<AudioSourceItem> loadedItems = const [];
+  int loadedIndex = 0;
+  Duration loadedStartAt = Duration.zero;
+  int played = 0;
+  int paused = 0;
+  int stopped = 0;
+  int nexted = 0;
+  int previoused = 0;
+  Duration? sought;
+  bool disposed = false;
+
+  @override
+  Stream<PlaybackSnapshot> get stateStream => _state.stream;
+
+  @override
+  PlaybackSnapshot get currentState => _current;
+
+  void emit(PlaybackSnapshot snapshot) {
+    _current = snapshot;
+    _state.add(snapshot);
+  }
+
+  @override
+  Future<void> loadQueue(
+    List<AudioSourceItem> items, {
+    int initialIndex = 0,
+    Duration startAt = Duration.zero,
+  }) async {
+    loadedItems = items;
+    loadedIndex = initialIndex;
+    loadedStartAt = startAt;
+    _current = PlaybackSnapshot(
+      trackId: items.isEmpty ? null : items[initialIndex].trackId,
+      status: PlaybackStatus.loading,
+      position: startAt,
+    );
+  }
+
+  @override
+  Future<void> play() async {
+    played++;
+  }
+
+  @override
+  Future<void> pause() async {
+    paused++;
+  }
+
+  @override
+  Future<void> stop() async {
+    stopped++;
+  }
+
+  @override
+  Future<void> skipToNext() async {
+    nexted++;
+  }
+
+  @override
+  Future<void> skipToPrevious() async {
+    previoused++;
+  }
+
+  @override
+  Future<void> seek(Duration position) async {
+    sought = position;
+  }
+
+  @override
+  Future<void> setDspChain(DspProfile profile) async {}
+
+  @override
+  Future<void> setAudioOutputDevice(String? deviceId) async {}
+
+  @override
+  Future<void> dispose() async {
+    disposed = true;
+    await _state.close();
+  }
+}
+
+final class FakeQueueRepository implements QueueRepository {
+  PersistedQueue? checkpoint;
+  final List<PersistedQueue> writes = [];
+  bool cleared = false;
+
+  @override
+  Future<PersistedQueue?> read() async => checkpoint;
+
+  @override
+  Future<void> write(PersistedQueue queue) async {
+    checkpoint = queue;
+    writes.add(queue);
+  }
+
+  @override
+  Future<void> clear() async {
+    cleared = true;
+    checkpoint = null;
+  }
+}

@@ -1,0 +1,9 @@
+export 'src/background_embedding_indexer.dart';
+export 'src/database.dart';
+export 'src/embedding_repository.dart';
+export 'src/library_scanner.dart';
+export 'src/library_repository.dart';
+export 'src/lyrics_repository.dart';
+export 'src/play_history_repository.dart';
+export 'src/queue_repository.dart';
+export 'src/secure_credential_store.dart';
