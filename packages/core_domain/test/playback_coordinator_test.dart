@@ -155,6 +155,96 @@ void main() {
     await expectLater(coordinator.playAt(0), throwsA(isA<StateError>()));
   });
 
+  group('source-agnostic queue + EQ pipeline (local + remote)', () {
+    test('local and remote tracks load with correct isRemote flags', () async {
+      final local = Track(
+        id: 'local-1',
+        title: 'Night Drive',
+        artist: 'Aurora',
+        uri: Uri.file('/music/night_drive.flac'),
+      );
+      final remote = Track(
+        id: 'sub-1',
+        title: 'Neon',
+        artist: 'Aurora',
+        sourceId: 'opensubsonic',
+        uri: Uri.parse('https://navidrome.local/rest/stream.view?id=s1'),
+      );
+      queue.restore([local, remote]);
+
+      await coordinator.playAt(0);
+
+      expect(
+        engine.loadedItems.map((i) => i.trackId),
+        ['local-1', 'sub-1'],
+      );
+      expect(
+        engine.loadedItems.map((i) => i.isRemote),
+        [false, true],
+      );
+      expect(engine.loadedIndex, 0);
+      expect(engine.played, 1);
+
+      // Advance onto the remote track: same queue, source flag flips to true.
+      await coordinator.next();
+      expect(queue.snapshot.currentTrack, remote);
+      expect(engine.loadedItems.last.isRemote, isTrue);
+    });
+
+    test('same EQ profile applied regardless of source', () async {
+      final local = Track(
+        id: 'local-1',
+        title: 'Night Drive',
+        artist: 'Aurora',
+        uri: Uri.file('/music/night_drive.flac'),
+      );
+      final remote = Track(
+        id: 'sub-1',
+        title: 'Neon',
+        artist: 'Aurora',
+        sourceId: 'opensubsonic',
+        uri: Uri.parse('https://navidrome.local/rest/stream.view?id=s1'),
+      );
+      final profile = DspProfile.fromPreset(EqPreset.bassBoost);
+
+      queue.restore([local, remote]);
+
+      // Local track playing: apply the 10-band EQ.
+      await coordinator.playAt(0);
+      await coordinator.setDspProfile(profile);
+      expect(engine.appliedProfiles, [profile]);
+      expect(engine.appliedProfiles.last.eqBands, hasLength(10));
+
+      // Switch to the remote stream: EQ persists across the source boundary.
+      await coordinator.next();
+      await coordinator.setDspProfile(profile);
+      expect(engine.appliedProfiles, [profile, profile]);
+      expect(
+        engine.appliedProfiles.every((p) => p.eqBands.length == 10),
+        isTrue,
+      );
+    });
+
+    test('stream source item carries remote flag and a resolvable URI', () async {
+      final remote = Track(
+        id: 'sub-1',
+        title: 'Neon',
+        artist: 'Aurora',
+        sourceId: 'opensubsonic',
+        uri: Uri.parse('https://navidrome.local/rest/stream.view?id=s1'),
+      );
+      queue.restore([remote]);
+
+      await coordinator.playAt(0);
+
+      final item = engine.loadedItems.single;
+      expect(item.trackId, 'sub-1');
+      expect(item.isRemote, isTrue);
+      expect(item.uri.scheme, 'https');
+      expect(item.uri.host, 'navidrome.local');
+    });
+  });
+
   group('lyrics', () {
     late FakeLyricsRepository lyricsRepo;
 
@@ -316,6 +406,11 @@ final class FakeAudioEngine implements AudioEngine {
   Duration? sought;
   bool disposed = false;
 
+  /// Every [DspProfile] handed to [setDspChain], in order — used to prove the
+  /// same EQ chain is applied regardless of whether the source is a local file
+  /// or a remote stream.
+  final List<DspProfile> appliedProfiles = <DspProfile>[];
+
   @override
   Stream<PlaybackSnapshot> get stateStream => _state.stream;
 
@@ -374,7 +469,9 @@ final class FakeAudioEngine implements AudioEngine {
   }
 
   @override
-  Future<void> setDspChain(DspProfile profile) async {}
+  Future<void> setDspChain(DspProfile profile) async {
+    appliedProfiles.add(profile);
+  }
 
   @override
   Future<void> setAudioOutputDevice(String? deviceId) async {}
