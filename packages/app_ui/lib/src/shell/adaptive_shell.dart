@@ -13,6 +13,7 @@ import 'package:app_ui/src/screens/library_view.dart';
 import 'package:app_ui/src/screens/now_playing_view.dart';
 import 'package:app_ui/src/screens/search_view.dart';
 import 'package:app_ui/src/screens/settings_view.dart';
+import 'package:app_ui/src/widgets/command_palette_dialog.dart';
 import 'package:app_ui/src/widgets/mini_player.dart';
 import 'package:app_ui/src/window_size_class.dart';
 
@@ -54,6 +55,20 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
     if (mounted) {
       setState(() {});
     }
+  }
+
+  void _openCommandPalette() {
+    unawaited(
+      CommandPaletteDialog.show(
+        context,
+        controller: widget.controller,
+        onOpenSearch: () => setState(() {
+          _nowPlayingOpen = false;
+          _openAlbum = null;
+          _index = 2;
+        }),
+      ),
+    );
   }
 
   @override
@@ -272,18 +287,10 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
               );
             }
           },
-          const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
-              setState(() {
-                _nowPlayingOpen = false;
-                _openAlbum = null;
-                _index = 2;
-              }),
-          const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () =>
-              setState(() {
-                _nowPlayingOpen = false;
-                _openAlbum = null;
-                _index = 2;
-              }),
+          const SingleActivator(LogicalKeyboardKey.keyK, control: true):
+              _openCommandPalette,
+          const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
+              _openCommandPalette,
         },
         child: Focus(
           autofocus: true,

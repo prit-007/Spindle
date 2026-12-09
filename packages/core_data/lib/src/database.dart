@@ -109,6 +109,70 @@ class TrackEmbeddings extends Table {
   Set<Column<Object>> get primaryKey => {trackId};
 }
 
+@DataClassName('PlaylistRow')
+class Playlists extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  IntColumn get createdAtMs => integer().nullable()();
+  IntColumn get updatedAtMs => integer().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+@DataClassName('PlaylistEntryRow')
+class PlaylistEntries extends Table {
+  TextColumn get playlistId =>
+      text().customConstraint('NOT NULL REFERENCES playlists (id) ON DELETE CASCADE')();
+  TextColumn get trackId => text()();
+  IntColumn get positionIndex => integer()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {playlistId, positionIndex};
+}
+
+@DataClassName('InteractionEventRow')
+class InteractionEvents extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get trackId => text()();
+  TextColumn get eventType => text()();
+  RealColumn get reward => real()();
+  IntColumn get hourOfDay => integer()();
+  IntColumn get dayOfWeek => integer()();
+  TextColumn get moodContext => text().nullable()();
+  IntColumn get createdAtMs => integer()();
+
+  @override
+  String get tableName => 'interaction_events';
+}
+
+@DataClassName('AiModelStateRow')
+class AiModelState extends Table {
+  IntColumn get singletonId => integer().withDefault(const Constant(1))();
+  TextColumn get stateJson => text()();
+  IntColumn get trainedEventCount => integer().withDefault(const Constant(0))();
+  IntColumn get updatedAtMs => integer()();
+
+  @override
+  String get tableName => 'ai_model_state';
+
+  @override
+  Set<Column<Object>> get primaryKey => {singletonId};
+}
+
+@DataClassName('DeviceDspProfileRow')
+class DeviceDspProfiles extends Table {
+  TextColumn get deviceId => text()();
+  TextColumn get profileJson => text()();
+  IntColumn get updatedAtMs => integer()();
+
+  @override
+  String get tableName => 'device_dsp_profiles';
+
+  @override
+  Set<Column<Object>> get primaryKey => {deviceId};
+}
+
 @DriftDatabase(
   tables: [
     Tracks,
@@ -117,13 +181,18 @@ class TrackEmbeddings extends Table {
     LyricsCache,
     ScrobbleOutbox,
     TrackEmbeddings,
+    Playlists,
+    PlaylistEntries,
+    InteractionEvents,
+    AiModelState,
+    DeviceDspProfiles,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -149,6 +218,15 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 5) {
         await m.addColumn(tracks, tracks.secondaryColor);
+      }
+      if (from < 6) {
+        await m.createTable(playlists);
+        await m.createTable(playlistEntries);
+      }
+      if (from < 7) {
+        await m.createTable(interactionEvents);
+        await m.createTable(aiModelState);
+        await m.createTable(deviceDspProfiles);
       }
     },
     beforeOpen: (details) async {

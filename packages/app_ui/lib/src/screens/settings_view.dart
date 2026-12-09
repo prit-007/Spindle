@@ -4,6 +4,7 @@ import 'package:forui/forui.dart';
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/theme/studio_dark_theme.dart';
 import 'package:app_ui/src/widgets/eq_panel.dart';
+import 'package:app_ui/src/widgets/glass_surface.dart';
 
 class SettingsView extends StatefulWidget {
   const SettingsView({required this.controller, super.key});
@@ -46,21 +47,108 @@ class _SettingsViewState extends State<SettingsView> {
       listenable: controller,
       builder: (context, _) {
         final dsp = controller.dspProfile;
+        final colors = context.theme.colors;
+        final accent = controller.activeAccentColor(colors.primary);
+
         return Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
+            constraints: const BoxConstraints(maxWidth: 780),
             child: ListView(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
               children: [
+                GlassSurface(
+                  borderRadius: BorderRadius.circular(22),
+                  accentBorderColor: accent,
+                  opacity: 0.78,
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: accent.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: accent.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Icon(
+                              FLucideIcons.slidersHorizontal,
+                              color: accent,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Audio Studio & Intelligence',
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                    color: colors.foreground,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Customize DSP, appearance, sources, and inspect your on-device AI.',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: colors.mutedForeground,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          FBadge(
+                            variant: FBadgeVariant.secondary,
+                            child: Text(controller.themePreset.label),
+                          ),
+                          FBadge(
+                            variant: FBadgeVariant.outline,
+                            child: Text(
+                              'EQ: ${controller.selectedPreset?.label ?? 'Custom'}',
+                            ),
+                          ),
+                          FBadge(
+                            variant: FBadgeVariant.outline,
+                            child: Text(
+                              'AI: ${controller.trainedAiEvents} events learned',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
                 FTileGroup(
                   label: const Text('Playback & DSP'),
                   children: [
                     FTile(
+                      prefix: const Icon(FLucideIcons.cpu, size: 17),
                       title: const Text('Audio engine'),
                       subtitle: const Text('libmpv via mpv_audio_kit'),
-                      details: const Text('Active'),
+                      details: FBadge(
+                        variant: FBadgeVariant.secondary,
+                        child: const Text('Active'),
+                      ),
                     ),
                     FTile(
+                      prefix: const Icon(FLucideIcons.volume2, size: 17),
                       title: const Text('EBU R128 loudness normalization'),
                       subtitle: const Text(
                         'Target -16 LUFS across tracks',
@@ -72,6 +160,7 @@ class _SettingsViewState extends State<SettingsView> {
                       ),
                     ),
                     FTile(
+                      prefix: const Icon(FLucideIcons.shieldCheck, size: 17),
                       title: const Text('Anti-clipping limiter'),
                       subtitle: const Text('Protect output at -0.5 dBFS'),
                       suffix: FSwitch(
@@ -81,6 +170,7 @@ class _SettingsViewState extends State<SettingsView> {
                       ),
                     ),
                     FTile(
+                      prefix: const Icon(FLucideIcons.gauge, size: 17),
                       title: const Text('Playback speed'),
                       subtitle: const Text('Pitch-preserved scaletempo2'),
                       details: Wrap(
@@ -90,7 +180,8 @@ class _SettingsViewState extends State<SettingsView> {
                             FButton(
                               size: FButtonSizeVariant.xs,
                               mainAxisSize: MainAxisSize.min,
-                              variant: dsp.playbackSpeed == speed
+                              variant:
+                                  (dsp.playbackSpeed - speed).abs() < 0.01
                                   ? FButtonVariant.primary
                                   : FButtonVariant.outline,
                               onPress: () => controller.setPlaybackSpeed(speed),
@@ -100,39 +191,46 @@ class _SettingsViewState extends State<SettingsView> {
                       ),
                     ),
                     FTile(
-                      title: const Text('Crossfade'),
-                      subtitle: const Text('Smooth overlap between tracks (0s = gapless)'),
+                      prefix: const Icon(FLucideIcons.waves, size: 17),
+                      title: const Text('Crossfade duration'),
+                      subtitle: const Text('Smooth overlap between tracks'),
                       details: Wrap(
                         spacing: 6,
-                        runSpacing: 6,
                         children: [
-                          for (final sec in _crossfadeSeconds)
+                          for (final seconds in _crossfadeSeconds)
                             FButton(
+                              key: Key('crossfade_${seconds}s'),
                               size: FButtonSizeVariant.xs,
                               mainAxisSize: MainAxisSize.min,
-                              variant: dsp.crossfade.inSeconds == sec
+                              variant: dsp.crossfade.inSeconds == seconds
                                   ? FButtonVariant.primary
                                   : FButtonVariant.outline,
                               onPress: () => controller.setCrossfade(
-                                Duration(seconds: sec),
+                                Duration(seconds: seconds),
                               ),
-                              child: Text('${sec}s'),
+                              child: Text(seconds == 0 ? 'Off' : '${seconds}s'),
                             ),
                         ],
                       ),
                     ),
                     FTile(
+                      prefix: const Icon(FLucideIcons.headphones, size: 17),
                       title: const Text('Audio output device'),
-                      subtitle: const Text('Target sink for libmpv playback'),
+                      subtitle: const Text(
+                        'Automatically recalls per-device EQ profiles',
+                      ),
                       details: Wrap(
                         spacing: 6,
-                        runSpacing: 6,
                         children: [
                           for (final device in _outputDevices)
                             FButton(
+                              key: Key(
+                                'output_device_${device.id ?? 'auto'}',
+                              ),
                               size: FButtonSizeVariant.xs,
                               mainAxisSize: MainAxisSize.min,
-                              variant: controller.audioOutputDevice == device.id
+                              variant:
+                                  controller.audioOutputDevice == device.id
                                   ? FButtonVariant.primary
                                   : FButtonVariant.outline,
                               onPress: () =>
@@ -146,26 +244,17 @@ class _SettingsViewState extends State<SettingsView> {
                 ),
                 const SizedBox(height: 20),
                 FTileGroup(
-                  label: const Text('Privacy & Online Metadata'),
+                  label: const Text('Appearance & Privacy'),
                   children: [
                     FTile(
-                      title: const Text('Fetch missing album posters online'),
-                      subtitle: const Text(
-                        'Look up artwork when embedded cover art is absent',
-                      ),
-                      suffix: FSwitch(
-                        key: const Key('online_artwork_switch'),
-                        value: controller.onlineArtworkConsent,
-                        onChange: controller.setOnlineArtworkConsent,
-                      ),
-                    ),
-                    FTile(
+                      prefix: const Icon(FLucideIcons.palette, size: 17),
                       title: const Text('Theme style'),
                       subtitle: const Text(
                         'Switch between Metrolist Dark & Walkman Retro',
                       ),
                       details: Wrap(
                         spacing: 6,
+                        runSpacing: 6,
                         children: [
                           for (final preset in PlayerThemePreset.values)
                             FButton(
@@ -180,6 +269,68 @@ class _SettingsViewState extends State<SettingsView> {
                         ],
                       ),
                     ),
+                    FTile(
+                      prefix: const Icon(FLucideIcons.image, size: 17),
+                      title: const Text('Fetch missing album posters online'),
+                      subtitle: const Text(
+                        'Look up artwork when embedded cover art is absent',
+                      ),
+                      suffix: FSwitch(
+                        key: const Key('online_artwork_switch'),
+                        value: controller.onlineArtworkConsent,
+                        onChange: controller.setOnlineArtworkConsent,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                FTileGroup(
+                  label: const Text('On-Device AI & Transparency'),
+                  children: [
+                    FTile(
+                      prefix: Icon(
+                        FLucideIcons.sparkles,
+                        size: 17,
+                        color: accent,
+                      ),
+                      title: const Text('Audio Tagging & Embeddings'),
+                      subtitle: Text(controller.aiEmbeddingModelLabel),
+                      details: FBadge(
+                        variant: FBadgeVariant.secondary,
+                        child: const Text('tract-onnx'),
+                      ),
+                    ),
+                    FTile(
+                      prefix: const Icon(FLucideIcons.brain, size: 17),
+                      title: const Text('Personalization & Radio Ranker'),
+                      subtitle: Text(controller.aiPersonalizerLabel),
+                      details: FBadge(
+                        variant: FBadgeVariant.outline,
+                        child: const Text('100% Offline'),
+                      ),
+                    ),
+                    FTile(
+                      prefix: const Icon(FLucideIcons.activity, size: 17),
+                      title: const Text('Learned Taste Profile'),
+                      subtitle: Text(
+                        '${controller.trainedAiEvents} playback & skip interactions stored locally in SQLite',
+                      ),
+                      suffix: FButton(
+                        key: const Key('reset_ai_taste_button'),
+                        size: FButtonSizeVariant.xs,
+                        mainAxisSize: MainAxisSize.min,
+                        variant: FButtonVariant.outline,
+                        onPress: controller.resetAiTaste,
+                        child: const Text('Reset Taste'),
+                      ),
+                    ),
+                    FTile(
+                      prefix: const Icon(FLucideIcons.fileCode2, size: 17),
+                      title: const Text('Open-Source Audio & ML Stack'),
+                      subtitle: const Text(
+                        'libmpv (LGPL-3.0+) • symphonia • tract-onnx (Apache-2.0/MIT) • Drift FTS5',
+                      ),
+                    ),
                   ],
                 ),
                 if (controller.plugins.isNotEmpty) ...[
@@ -188,6 +339,7 @@ class _SettingsViewState extends State<SettingsView> {
                     label: const Text('Sources & Plugins'),
                     children: [
                       FTile(
+                        prefix: const Icon(FLucideIcons.wandSparkles, size: 17),
                         title: const Text('Smart Replace failover'),
                         subtitle: const Text(
                           'Auto-resolve failed streams from other enabled sources',
@@ -200,6 +352,7 @@ class _SettingsViewState extends State<SettingsView> {
                       ),
                       for (final entry in controller.plugins)
                         FTile(
+                          prefix: const Icon(FLucideIcons.plug, size: 17),
                           title: Text(entry.manifest.name),
                           subtitle: Text(
                             'v${entry.manifest.version} • ${entry.manifest.capabilities.map((c) => c.name).join(', ')}',
@@ -215,6 +368,7 @@ class _SettingsViewState extends State<SettingsView> {
                         ),
                       if (controller.onConfigureOpenSubsonic != null)
                         FTile(
+                          prefix: const Icon(FLucideIcons.server, size: 17),
                           title: const Text('OpenSubsonic / Navidrome'),
                           subtitle: const Text(
                             'Connect a self-hosted Subsonic-compatible server',
@@ -299,20 +453,42 @@ class _SettingsViewState extends State<SettingsView> {
                   ],
                 ],
                 const SizedBox(height: 20),
-                Text(
-                  '10-Band Equalizer',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: context.theme.colors.mutedForeground,
+                GlassSurface(
+                  borderRadius: BorderRadius.circular(20),
+                  accentBorderColor: accent,
+                  opacity: 0.72,
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            '10-Band Equalizer',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: colors.foreground,
+                            ),
+                          ),
+                          const Spacer(),
+                          FBadge(
+                            variant: FBadgeVariant.secondary,
+                            child: Text(
+                              controller.selectedPreset?.label ?? 'Custom',
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      EqPanel(
+                        profile: dsp,
+                        selectedPreset: controller.selectedPreset,
+                        onSelectPreset: controller.applyEqPreset,
+                        onBandChanged: controller.setEqBandGain,
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 8),
-                EqPanel(
-                  profile: dsp,
-                  selectedPreset: controller.selectedPreset,
-                  onSelectPreset: controller.applyEqPreset,
-                  onBandChanged: controller.setEqBandGain,
                 ),
               ],
             ),

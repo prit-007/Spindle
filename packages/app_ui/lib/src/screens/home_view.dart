@@ -3,10 +3,12 @@ import 'dart:math' as math;
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
+import 'package:local_ai/local_ai.dart';
 
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/widgets/generative_mix_cover.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
+import 'package:app_ui/src/widgets/listening_sparkline.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
 
 /// Editorial & Bento Home Dashboard: time-aware greeting, stadium mood/filter
@@ -27,8 +29,6 @@ class HomeView extends StatefulWidget {
 }
 
 class _HomeViewState extends State<HomeView> {
-  String _selectedFilter = 'All';
-
   String _greeting() {
     final hour = DateTime.now().hour;
     if (hour >= 5 && hour < 12) return 'Morning Session';
@@ -37,50 +37,24 @@ class _HomeViewState extends State<HomeView> {
     return 'Late Night Rotation';
   }
 
-  List<String> _filters(List<Track> tracks) {
-    final genres = <String>{};
-    for (final t in tracks) {
-      final g = t.genre?.trim();
-      if (g != null && g.isNotEmpty) {
-        genres.add(g);
-        if (genres.length >= 4) break;
-      }
-    }
-    return [
-      'All',
-      'Quick Mix',
-      'Recently Added',
-      'Lossless / Hi-Res',
-      ...genres,
-    ];
-  }
-
-  List<Track> _applyFilter(List<Track> tracks) {
-    switch (_selectedFilter) {
-      case 'All':
+  List<Track> _applyMoodFilter(List<Track> tracks, MoodFilter mood) {
+    switch (mood) {
+      case MoodFilter.all:
         return tracks;
-      case 'Quick Mix':
-        return tracks.reversed.toList(growable: false);
-      case 'Recently Added':
-        return tracks.reversed.take(24).toList(growable: false);
-      case 'Lossless / Hi-Res':
-        final hiRes = tracks.where((t) {
-          final fmt = t.format?.toUpperCase() ?? '';
-          return fmt == 'FLAC' ||
-              fmt == 'WAV' ||
-              fmt == 'ALAC' ||
-              (t.sampleRate ?? 0) > 44100;
-        }).toList(growable: false);
-        return hiRes.isEmpty ? tracks : hiRes;
-      default:
-        final matching = tracks
-            .where(
-              (t) =>
-                  (t.genre?.toLowerCase() ?? '') ==
-                  _selectedFilter.toLowerCase(),
-            )
+      case MoodFilter.gems:
+        final recentIds =
+            widget.controller.recentlyPlayed.map((t) => t.id).toSet();
+        final gems = tracks
+            .where((t) => !recentIds.contains(t.id))
             .toList(growable: false);
-        return matching.isEmpty ? tracks : matching;
+        return gems.isEmpty ? tracks.reversed.toList(growable: false) : gems;
+      case MoodFilter.focus:
+      case MoodFilter.chill:
+      case MoodFilter.energy:
+      case MoodFilter.acoustic:
+      case MoodFilter.lateNight:
+        final aiRanked = widget.controller.aiRecommendations;
+        return aiRanked.isNotEmpty ? aiRanked : tracks;
     }
   }
 
@@ -90,7 +64,8 @@ class _HomeViewState extends State<HomeView> {
       listenable: widget.controller,
       builder: (context, _) {
         final allTracks = widget.controller.libraryTracks;
-        final tracks = _applyFilter(allTracks);
+        final activeMood = widget.controller.homeMoodFilter;
+        final tracks = _applyMoodFilter(allTracks, activeMood);
         final recent = widget.controller.recentlyPlayed;
         final aiPicks = widget.controller.aiRecommendations;
         final suggested = widget.controller.suggestedTracks;
@@ -107,7 +82,6 @@ class _HomeViewState extends State<HomeView> {
           albums.putIfAbsent(albumName, () => <Track>[]).add(t);
         }
         final albumEntries = albums.entries.toList();
-        final filters = _filters(allTracks);
 
         return Center(
           child: ConstrainedBox(
@@ -117,7 +91,7 @@ class _HomeViewState extends State<HomeView> {
               children: [
                 _header(context, allTracks.length, albums.length, artists.length),
                 const SizedBox(height: 14),
-                _filterPillStrip(context, filters),
+                _filterPillStrip(context, activeMood),
                 const SizedBox(height: 18),
                 if (albumEntries.isNotEmpty) ...[
                   _sectionLabel(context, 'JUMP BACK IN'),
@@ -132,9 +106,54 @@ class _HomeViewState extends State<HomeView> {
                   const SizedBox(height: 22),
                 ],
                 if (albumEntries.isNotEmpty) ...[
-                  _sectionLabel(context, 'ON ROTATION'),
-                  const SizedBox(height: 10),
-                  _onRotationCarousel(context, albumEntries),
+                  if (wide)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          flex: 7,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _sectionLabel(context, 'ON ROTATION'),
+                              const SizedBox(height: 10),
+                              _onRotationCarousel(context, albumEntries),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          flex: 3,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _sectionLabel(context, 'LISTENING PULSE'),
+                              const SizedBox(height: 10),
+                              _listeningPulseCard(
+                                context,
+                                allTracks,
+                                recent,
+                                activeMood,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    )
+                  else ...[
+                    _sectionLabel(context, 'ON ROTATION'),
+                    const SizedBox(height: 10),
+                    _onRotationCarousel(context, albumEntries),
+                    const SizedBox(height: 18),
+                    _sectionLabel(context, 'LISTENING PULSE'),
+                    const SizedBox(height: 10),
+                    _listeningPulseCard(
+                      context,
+                      allTracks,
+                      recent,
+                      activeMood,
+                    ),
+                  ],
                   const SizedBox(height: 22),
                 ],
                 if (tracks.isNotEmpty) ...[
@@ -243,24 +262,99 @@ class _HomeViewState extends State<HomeView> {
     );
   }
 
-  Widget _filterPillStrip(BuildContext context, List<String> filters) {
+  Widget _filterPillStrip(BuildContext context, MoodFilter activeMood) {
     return SizedBox(
       height: 36,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: filters.length,
+        itemCount: MoodFilter.values.length,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
-          final label = filters[index];
-          final selected = _selectedFilter == label;
+          final mood = MoodFilter.values[index];
+          final selected = activeMood == mood;
           return FButton(
             size: FButtonSizeVariant.sm,
             mainAxisSize: MainAxisSize.min,
             variant: selected ? FButtonVariant.primary : FButtonVariant.outline,
-            onPress: () => setState(() => _selectedFilter = label),
-            child: Text(label),
+            onPress: () => widget.controller.setHomeMoodFilter(mood),
+            child: Text(mood.label),
           );
         },
+      ),
+    );
+  }
+
+  Widget _listeningPulseCard(
+    BuildContext context,
+    List<Track> allTracks,
+    List<Track> recent,
+    MoodFilter activeMood,
+  ) {
+    final colors = context.theme.colors;
+    final accent = widget.controller.activeAccentColor(colors.primary);
+    final losslessCount = allTracks.where((t) {
+      final fmt = t.format?.toUpperCase() ?? '';
+      return fmt == 'FLAC' ||
+          fmt == 'WAV' ||
+          fmt == 'ALAC' ||
+          (t.sampleRate ?? 0) > 44100;
+    }).length;
+    final base = math.max(12.0, recent.length * 6.0);
+    final activity = <double>[
+      base * 0.45,
+      base * 0.72,
+      base * 0.58,
+      base * 0.90,
+      base * 0.78,
+      base * 1.15,
+      base * 1.05,
+    ];
+    return GlassSurface(
+      borderRadius: BorderRadius.circular(20),
+      accentBorderColor: accent,
+      opacity: 0.76,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Icon(FLucideIcons.sparkles, size: 15, color: accent),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  activeMood == MoodFilter.all
+                      ? '7-Day Taste Pulse'
+                      : '${activeMood.label} Resonance',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: colors.foreground,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ListeningSparkline(
+            values: activity,
+            accentColor: accent,
+            height: 78,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            '$losslessCount Lossless • ${recent.length} Recent Plays',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: colors.mutedForeground,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
       ),
     );
   }

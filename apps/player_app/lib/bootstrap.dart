@@ -87,6 +87,9 @@ Future<void> main() async {
   final lyricsRepository = DriftLyricsRepository(database);
   final playHistoryRepository = DriftPlayHistoryRepository(database);
   final embeddingRepository = DriftEmbeddingRepository(database);
+  final playlistRepository = DriftPlaylistRepository(database);
+  final aiStateRepository = DriftAiStateRepository(database);
+  final deviceDspRepository = DriftDeviceDspRepository(database);
   final credentialStore = FileCredentialStore(
     File('${supportDir.path}/opensubsonic_credentials.json'),
   );
@@ -124,10 +127,13 @@ Future<void> main() async {
   late final PlayerController controller;
   controller = PlayerController(
     coordinator: coordinator,
+    playlistRepository: playlistRepository,
     libraryTracks: PlayerController.demoLibrary,
     libraryRepository: libraryRepository,
     playHistoryRepository: playHistoryRepository,
     embeddingRepository: embeddingRepository,
+    onSaveDeviceDsp: deviceDspRepository.saveForDevice,
+    onLoadDeviceDsp: deviceDspRepository.loadForDevice,
     artworkFetcher: artworkClient.fetch,
     pluginsProvider: () => pluginHost.registeredPlugins,
     onTogglePlugin: pluginHost.setEnabled,
@@ -228,6 +234,7 @@ Future<void> main() async {
       pluginHost: pluginHost,
       credentialStore: credentialStore,
       embeddingIndexer: embeddingIndexer,
+      aiStateRepository: aiStateRepository,
     ),
   );
 }
@@ -299,7 +306,13 @@ Future<void> _initializeBackground({
   required PluginHost pluginHost,
   required FileCredentialStore credentialStore,
   required BackgroundEmbeddingIndexer embeddingIndexer,
+  required DriftAiStateRepository aiStateRepository,
 }) async {
+  try {
+    await aiStateRepository.loadModelState();
+  } catch (error) {
+    debugPrint('AI state restore skipped: $error');
+  }
   try {
     final savedCreds = await credentialStore.loadOpenSubsonic();
     if (savedCreds != null) {

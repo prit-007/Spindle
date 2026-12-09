@@ -1,0 +1,15 @@
+name: local_ai
+description: Pure-Dart 100% offline local AI mood scorer, contextual bandit trainer, and MMR playlist curator.
+publish_to: 'none'
+version: 0.0.1
+
+environment:
+  sdk: ^3.14.2
+
+dependencies:
+  core_domain:
+    path: ../core_domain
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.26.0
