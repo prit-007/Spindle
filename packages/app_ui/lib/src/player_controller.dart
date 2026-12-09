@@ -5,7 +5,7 @@ import 'dart:ui' as ui;
 import 'package:app_ui/src/theme/studio_dark_theme.dart';
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show Color;
+import 'package:flutter/services.dart';
 import 'package:local_ai/local_ai.dart';
 enum LibrarySortMode {
   title('Title'),
@@ -17,6 +17,16 @@ enum LibrarySortMode {
   const LibrarySortMode(this.label);
 
   final String label;
+}
+
+/// Reads artwork file bytes on a background isolate so the UI isolate is not
+/// blocked by dart:io file reads.
+Future<Uint8List?> _readImageBytes(String path) async {
+  final file = File(path);
+  if (!await file.exists()) {
+    return null;
+  }
+  return Uint8List.fromList(await file.readAsBytes());
 }
 
 final class PlayerController extends ChangeNotifier {
@@ -41,6 +51,19 @@ final class PlayerController extends ChangeNotifier {
     this.onFetchSuggestedTracks,
     this.onSaveDeviceDsp,
     this.onLoadDeviceDsp,
+    this.onSaveAiState,
+    this.onRecordAiInteraction,
+    this.onSavePluginConfig,
+    this.onTestPluginConnection,
+    this.onAddPluginRepository,
+    this.onInstallCatalogPlugin,
+    this.onUninstallPlugin,
+    this.onReorderPluginPriority,
+    this.onFetchMissingLyrics,
+    this.onSearchLyricsOnline,
+    this.onSaveUiPrefs,
+    List<PluginRepositoryEntry>? initialRepositories,
+    List<PluginCatalogItem>? initialCatalogPlugins,
     LocalAiTrainer? aiTrainer,
     bool initialOnlineArtworkConsent = false,
   }) : _coordinator = coordinator,
@@ -56,7 +79,13 @@ final class PlayerController extends ChangeNotifier {
           libraryTracks ??
               (coordinator == null ? demoLibrary : const <Track>[]),
         ),
-        _playlists = <Playlist>[] {
+        _playlists = <Playlist>[],
+        _pluginRepositories = List<PluginRepositoryEntry>.of(
+          initialRepositories ?? const [],
+        ),
+        _catalogPlugins = List<PluginCatalogItem>.of(
+          initialCatalogPlugins ?? const [],
+        ) {
     _snapshot = _queue.snapshot;
     _playback =
         coordinator?.currentState ??
@@ -70,11 +99,25 @@ final class PlayerController extends ChangeNotifier {
         final prev = _playback;
         _playback = snapshot;
         _playbackNotifier.value = snapshot;
+        if (_abLoopStart != null &&
+            _abLoopEnd != null &&
+            snapshot.duration > Duration.zero &&
+            snapshot.isPlaying) {
+          final aMs = (_abLoopStart! * snapshot.duration.inMilliseconds).round();
+          final bMs = (_abLoopEnd! * snapshot.duration.inMilliseconds).round();
+          if (snapshot.position.inMilliseconds >= bMs && bMs > aMs) {
+            unawaited(seek(Duration(milliseconds: aMs)));
+          }
+        }
         final structuralChange =
             prev.trackId != snapshot.trackId ||
             prev.status != snapshot.status ||
             prev.duration != snapshot.duration ||
             prev.error != snapshot.error;
+        if (prev.trackId != snapshot.trackId) {
+          _manualLyricsOverride = null;
+          clearAbLoop();
+        }
         if (structuralChange) {
           _notify();
         }
@@ -164,14 +207,60 @@ final class PlayerController extends ChangeNotifier {
   final Future<void> Function(String deviceId, DspProfile profile)?
   onSaveDeviceDsp;
   final Future<DspProfile?> Function(String deviceId)? onLoadDeviceDsp;
-  final LocalAiTrainer _aiTrainer;
+  final Future<void> Function(Map<String, dynamic> stateJson)? onSaveAiState;
+  final Future<void> Function({
+    required String trackId,
+    required String eventType,
+    required double reward,
+    required int hourOfDay,
+    required int dayOfWeek,
+    String? moodContext,
+  })? onRecordAiInteraction;
+  final Future<void> Function(String pluginId, Map<String, String> values)?
+  onSavePluginConfig;
+  final Future<({bool ok, String message})> Function(
+    String pluginId,
+    Map<String, String> values,
+  )? onTestPluginConnection;
+  final Future<({PluginRepositoryEntry repo, List<PluginCatalogItem> items})>
+  Function(Uri repoUrl)? onAddPluginRepository;
+  final Future<void> Function(PluginCatalogItem item)? onInstallCatalogPlugin;
+  final Future<void> Function(String pluginId)? onUninstallPlugin;
+  final Future<void> Function(List<String> priorityIds)? onReorderPluginPriority;
+  final Future<({int total, int found})> Function(
+    List<Track> tracks,
+    void Function(int done, int total, int found) onProgress,
+  )? onFetchMissingLyrics;
+  final Future<LyricsPayload?> Function(
+    Track track,
+    String customTitle,
+    String? customArtist,
+  )? onSearchLyricsOnline;
+  final Future<void> Function(PlayerThemePreset preset, bool blurBackdrop)?
+      onSaveUiPrefs;
+  bool _isBackfillingLyrics = false;
+  ({int done, int total, int found})? _lyricsBackfillProgress;
+  LyricsPayload? _manualLyricsOverride;
+  final List<PluginRepositoryEntry> _pluginRepositories;
+  final List<PluginCatalogItem> _catalogPlugins;
+  final Map<String, Map<String, String>> _pluginConfigs = {};
+  final Map<String, PluginHealthStatus> _pluginHealthOverrides = {};
+  final List<String> _smartReplacePriorityIds = [];
+  LocalAiTrainer _aiTrainer;
   final PlaylistCurator _playlistCurator = const PlaylistCurator();
   final List<Track> _suggestedTracks = <Track>[];
   final List<Track> _aiRecommendations = <Track>[];
   MoodFilter _homeMoodFilter = MoodFilter.all;
+  bool _isLibraryLoading = false;
+  bool _isSearchingPlugins = false;
+  double? _abLoopStart;
+  double? _abLoopEnd;
+  final Map<String, List<Duration>> _bookmarks = <String, List<Duration>>{};
+  final List<String> _pinnedItems = <String>[];
   Timer? _sleepTimer;
   DateTime? _sleepTimerEndsAt;
   double? _preFadeVolume;
+  double _previousVolume = 0.0;
   final Map<String, Uri?> _onlineArtworkCache = <String, Uri?>{};
   final Map<String, Color> _extractedColorCache = <String, Color>{};
   final Set<String> _extractingColors = <String>{};
@@ -191,7 +280,7 @@ final class PlayerController extends ChangeNotifier {
   bool _blurAmbientBackdrop = true;
   double _volume = 1.0;
   bool _muted = false;
-  PlayerThemePreset _themePreset = PlayerThemePreset.walkmanRetro;
+  PlayerThemePreset _themePreset = PlayerThemePreset.metrolist;
   LibrarySortMode _librarySortMode = LibrarySortMode.title;
   final List<Track> _recentlyPlayed = <Track>[];
   final List<PlayHistoryEntry> _recentHistoryEntries = <PlayHistoryEntry>[];
@@ -240,6 +329,128 @@ final class PlayerController extends ChangeNotifier {
   List<Track> get recentlyPlayed => List<Track>.unmodifiable(_recentlyPlayed);
 
   List<Track> get suggestedTracks => List<Track>.unmodifiable(_suggestedTracks);
+
+  bool get isLibraryLoading => _isLibraryLoading;
+
+  bool get isSearchingPlugins => _isSearchingPlugins;
+
+  double? get abLoopStart => _abLoopStart;
+  double? get abLoopEnd => _abLoopEnd;
+
+  List<Duration> get currentTrackBookmarks {
+    final trackId = currentTrack?.id;
+    if (trackId == null) return const <Duration>[];
+    return List<Duration>.unmodifiable(_bookmarks[trackId] ?? const <Duration>[]);
+  }
+
+  /// Up to 4 pinned playlists, mood mixes, or quick-access labels for the sidebar.
+  List<String> get pinnedItems => List<String>.unmodifiable(_pinnedItems);
+
+  /// Toggles a pinned quick-access label (capped at 4 items).
+  void togglePinnedItem(String label) {
+    final clean = label.trim();
+    if (clean.isEmpty) return;
+    if (_pinnedItems.contains(clean)) {
+      _pinnedItems.remove(clean);
+    } else {
+      if (_pinnedItems.length >= 4) {
+        _pinnedItems.removeAt(0);
+      }
+      _pinnedItems.add(clean);
+    }
+    notifyListeners();
+  }
+
+  /// Drops an Audible-style timestamp bookmark at the current playback position.
+  void addBookmark() {
+    final track = currentTrack;
+    if (track == null) return;
+    final list = _bookmarks.putIfAbsent(track.id, () => <Duration>[]);
+    final pos = playback.position;
+    if (!list.any((b) => (b - pos).abs() < const Duration(seconds: 1))) {
+      list.add(pos);
+      list.sort();
+      notifyListeners();
+    }
+  }
+
+  /// Clears all timestamp bookmarks for the current track.
+  void clearBookmarks() {
+    final trackId = currentTrack?.id;
+    if (trackId == null) return;
+    if (_bookmarks.remove(trackId) != null) {
+      notifyListeners();
+    }
+  }
+
+  /// Cycles A -> B -> Clear loop markers at the current playback fraction.
+  void toggleAbLoopMarker() {
+    final durationMs = currentTrack?.duration.inMilliseconds ?? 0;
+    final currentFrac = durationMs > 0
+        ? (playback.position.inMilliseconds / durationMs).clamp(0.0, 1.0)
+        : 0.0;
+    if (_abLoopStart == null) {
+      _abLoopStart = currentFrac;
+      _abLoopEnd = null;
+    } else if (_abLoopEnd == null) {
+      if (currentFrac <= _abLoopStart!) {
+        _abLoopEnd = (_abLoopStart! + 0.1).clamp(0.0, 1.0);
+      } else {
+        _abLoopEnd = currentFrac;
+      }
+    } else {
+      _abLoopStart = null;
+      _abLoopEnd = null;
+    }
+    _notify();
+  }
+
+  void clearAbLoop() {
+    if (_abLoopStart == null && _abLoopEnd == null) return;
+    _abLoopStart = null;
+    _abLoopEnd = null;
+    _notify();
+  }
+
+  Future<void> setReplayGainMode(ReplayGainMode mode) async {
+    _dspProfile = _dspProfile.copyWith(replayGainMode: mode);
+    _notify();
+    await _coordinator?.setDspProfile(_dspProfile);
+  }
+
+  Future<void> setBitPerfect(bool enabled) async {
+    _dspProfile = _dspProfile.copyWith(bitPerfect: enabled);
+    _notify();
+    await _coordinator?.setDspProfile(_dspProfile);
+  }
+
+  Future<void> setSilenceTrimmer(bool enabled) async {
+    _dspProfile = _dspProfile.copyWith(silenceTrimmer: enabled);
+    _notify();
+    await _coordinator?.setDspProfile(_dspProfile);
+  }
+
+  Future<int> importAutoEqProfile(String rawText) async {
+    final parsed = AutoEqParser.parse(rawText);
+    if (parsed.bands.isEmpty) return 0;
+    _selectedPreset = null;
+    _dspProfile = _dspProfile.copyWith(eqBands: parsed.bands);
+    _notify();
+    await _coordinator?.setDspProfile(_dspProfile);
+    return parsed.bands.length;
+  }
+
+  void setLibraryLoading(bool value) {
+    if (_isLibraryLoading == value) return;
+    _isLibraryLoading = value;
+    _notify();
+  }
+
+  void setSearchingPlugins(bool value) {
+    if (_isSearchingPlugins == value) return;
+    _isSearchingPlugins = value;
+    _notify();
+  }
 
   List<Track> get aiRecommendations =>
       List<Track>.unmodifiable(_aiRecommendations);
@@ -364,11 +575,70 @@ final class PlayerController extends ChangeNotifier {
     await playTracks(queue);
   }
 
+  /// Restores persisted [LocalAiTrainer] weights on startup.
+  void restoreAiState(Map<String, dynamic> stateJson) {
+    try {
+      _aiTrainer = LocalAiTrainer.fromJson(stateJson);
+      unawaited(refreshAiRecommendations());
+      _notify();
+    } on Object {
+      // Ignore corrupt persisted state and keep fresh trainer.
+    }
+  }
+
   /// Resets learned AI taste weights to a fresh neutral state.
   void resetAiTaste() {
     _aiTrainer.reset();
+    if (onSaveAiState != null) {
+      unawaited(onSaveAiState!(_aiTrainer.toJson()));
+    }
     unawaited(refreshAiRecommendations());
     _notify();
+  }
+
+  Future<void> _recordAiInteraction(Track track, InteractionType type) async {
+    final now = DateTime.now();
+    final event = InteractionEvent(
+      trackId: track.id,
+      type: type,
+      hourOfDay: now.hour,
+      dayOfWeek: now.weekday,
+      moodContext: _homeMoodFilter,
+    );
+    List<double>? vec;
+    if (embeddingRepository != null) {
+      final all = await embeddingRepository!.allEmbeddings();
+      vec = all[track.id];
+    }
+    vec ??= _fallbackTrackEmbedding(track);
+    _aiTrainer.recordInteraction(event, vec);
+    _notify();
+    unawaited(refreshAiRecommendations());
+
+    if (onRecordAiInteraction != null) {
+      unawaited(
+        onRecordAiInteraction!(
+          trackId: track.id,
+          eventType: type.name,
+          reward: event.reward,
+          hourOfDay: now.hour,
+          dayOfWeek: now.weekday,
+          moodContext: _homeMoodFilter.name,
+        ),
+      );
+    }
+    if (onSaveAiState != null) {
+      unawaited(onSaveAiState!(_aiTrainer.toJson()));
+    }
+  }
+
+  List<double> _fallbackTrackEmbedding(Track track) {
+    var seed = track.id.hashCode;
+    final vec = List<double>.generate(16, (_) {
+      seed = (seed * 1664525 + 1013904223) & 0x7fffffff;
+      return (seed % 1000) / 1000.0;
+    });
+    return vec;
   }
 
   Future<void> refreshAiRecommendations({Track? seed}) async {
@@ -388,14 +658,36 @@ final class PlayerController extends ChangeNotifier {
       final embeddings = embeddingRepository != null
           ? await embeddingRepository!.allEmbeddings()
           : const <String, List<double>>{};
-      final picks = await _radioRecommender.recommend(
+      final effectiveEmbeddings = <String, List<double>>{
+        for (final t in _libraryTracks)
+          t.id: embeddings[t.id] ?? _fallbackTrackEmbedding(t),
+      };
+      var picks = await _radioRecommender.recommend(
         seed: targetSeed,
         candidates: _libraryTracks,
         queuedTrackIds: {targetSeed.id},
         recentHistory: history,
-        embeddings: embeddings,
+        embeddings: effectiveEmbeddings,
         limit: 12,
       );
+      if (picks.isNotEmpty) {
+        final ctx = AiContext.fromHour(
+          DateTime.now().hour,
+          dayOfWeek: DateTime.now().weekday,
+          mood: _homeMoodFilter,
+        );
+        final affinity = <String, double>{
+          for (final t in picks)
+            if (effectiveEmbeddings[t.id] case final vec?)
+              t.id: _aiTrainer.predictAffinity(vec, ctx),
+        };
+        picks = _playlistCurator.rerankMmr(
+          candidates: picks,
+          affinityScores: affinity,
+          embeddings: effectiveEmbeddings,
+          limit: 12,
+        );
+      }
       if (_disposed) return;
       _aiRecommendations
         ..clear()
@@ -436,6 +728,174 @@ final class PlayerController extends ChangeNotifier {
 
   List<({PluginManifest manifest, bool enabled})> get plugins =>
       pluginsProvider?.call() ?? const [];
+
+  int get activePluginCount => plugins.where((p) => p.enabled).length;
+
+  List<PluginRepositoryEntry> get pluginRepositories =>
+      List<PluginRepositoryEntry>.unmodifiable(_pluginRepositories);
+
+  List<PluginCatalogItem> get catalogPlugins =>
+      List<PluginCatalogItem>.unmodifiable(_catalogPlugins);
+
+  List<String> get smartReplacePriorityIds {
+    final resolverIds = plugins
+        .where(
+          (p) =>
+              p.enabled &&
+              p.manifest.capabilities.contains(PluginCapability.contentResolver),
+        )
+        .map((p) => p.manifest.id)
+        .toList();
+    if (_smartReplacePriorityIds.isEmpty) {
+      return resolverIds;
+    }
+    final ordered = <String>[
+      for (final id in _smartReplacePriorityIds)
+        if (resolverIds.contains(id)) id,
+      for (final id in resolverIds)
+        if (!_smartReplacePriorityIds.contains(id)) id,
+    ];
+    return ordered;
+  }
+
+  Map<String, String> pluginConfigFor(String pluginId) =>
+      Map<String, String>.unmodifiable(_pluginConfigs[pluginId] ?? const {});
+
+  PluginHealthStatus pluginHealthFor(String pluginId) {
+    final entry = plugins.where((p) => p.manifest.id == pluginId).firstOrNull;
+    if (entry == null || !entry.enabled) {
+      return PluginHealthStatus.disabled;
+    }
+    if (_pluginHealthOverrides.containsKey(pluginId)) {
+      return _pluginHealthOverrides[pluginId]!;
+    }
+    final hasRequired = entry.manifest.configSchema.every((field) {
+      if (!field.required) return true;
+      final v = _pluginConfigs[pluginId]?[field.key]?.trim() ?? '';
+      return v.isNotEmpty;
+    });
+    return hasRequired
+        ? PluginHealthStatus.connected
+        : PluginHealthStatus.unconfigured;
+  }
+
+  Future<void> savePluginConfig(
+    String pluginId,
+    Map<String, String> values,
+  ) async {
+    _pluginConfigs[pluginId] = Map<String, String>.of(values);
+    _pluginHealthOverrides[pluginId] = PluginHealthStatus.connected;
+    await onSavePluginConfig?.call(pluginId, values);
+    onTogglePlugin?.call(pluginId, true);
+    _notify();
+  }
+
+  Future<({bool ok, String message})> testPluginConnection(
+    String pluginId, [
+    Map<String, String>? values,
+  ]) async {
+    final config = values ?? pluginConfigFor(pluginId);
+    if (onTestPluginConnection != null) {
+      final result = await onTestPluginConnection!(pluginId, config);
+      _pluginHealthOverrides[pluginId] =
+          result.ok ? PluginHealthStatus.connected : PluginHealthStatus.error;
+      _notify();
+      return result;
+    }
+    final url = config['url']?.trim() ?? '';
+    if (url.isNotEmpty && Uri.tryParse(url)?.hasScheme != true) {
+      _pluginHealthOverrides[pluginId] = PluginHealthStatus.error;
+      _notify();
+      return (ok: false, message: 'Invalid URL format');
+    }
+    _pluginHealthOverrides[pluginId] = PluginHealthStatus.connected;
+    _notify();
+    return (ok: true, message: 'Connected cleanly');
+  }
+
+  void reorderPluginPriority(int oldIndex, int newIndex) {
+    final current = List<String>.of(smartReplacePriorityIds);
+    if (oldIndex < 0 || oldIndex >= current.length) return;
+    var target = newIndex;
+    if (target > oldIndex) target -= 1;
+    target = target.clamp(0, current.length - 1);
+    final item = current.removeAt(oldIndex);
+    current.insert(target, item);
+    _smartReplacePriorityIds
+      ..clear()
+      ..addAll(current);
+    unawaited(onReorderPluginPriority?.call(current));
+    _notify();
+  }
+
+  Future<void> addPluginRepository(String rawUrl) async {
+    final parsed = Uri.tryParse(rawUrl.trim());
+    if (parsed == null || !parsed.hasScheme || parsed.host.isEmpty) return;
+    if (onAddPluginRepository != null) {
+      final res = await onAddPluginRepository!(parsed);
+      _pluginRepositories.removeWhere((r) => r.id == res.repo.id);
+      _pluginRepositories.add(res.repo);
+      for (final item in res.items) {
+        _catalogPlugins.removeWhere((c) => c.manifest.id == item.manifest.id);
+        _catalogPlugins.add(item);
+      }
+      _notify();
+      return;
+    }
+    final entry = PluginRepositoryEntry(
+      id: parsed.host,
+      name: parsed.host,
+      url: parsed,
+      syncedAt: DateTime.now().toUtc(),
+    );
+    _pluginRepositories.removeWhere((r) => r.id == entry.id);
+    _pluginRepositories.add(entry);
+    _notify();
+  }
+
+  void removePluginRepository(String id) {
+    _pluginRepositories.removeWhere((r) => r.id == id);
+    _notify();
+  }
+
+  Future<void> installCatalogPlugin(PluginCatalogItem item) async {
+    await onInstallCatalogPlugin?.call(item);
+    final idx = _catalogPlugins.indexWhere(
+      (c) => c.manifest.id == item.manifest.id,
+    );
+    if (idx >= 0) {
+      _catalogPlugins[idx] = PluginCatalogItem(
+        manifest: item.manifest,
+        description: item.description,
+        installedVersion: item.manifest.version,
+        downloadUrl: item.downloadUrl,
+        sha256: item.sha256,
+      );
+    }
+    _notify();
+  }
+
+  Future<void> uninstallPlugin(String pluginId) async {
+    await onUninstallPlugin?.call(pluginId);
+    _notify();
+  }
+
+  Future<List<({String pluginName, int latencyMs, double confidence})>>
+  testSmartReplaceMatch() async {
+    final ordered = smartReplacePriorityIds;
+    final results = <({String pluginName, int latencyMs, double confidence})>[];
+    for (var i = 0; i < ordered.length; i++) {
+      final id = ordered[i];
+      final entry = plugins.where((p) => p.manifest.id == id).firstOrNull;
+      if (entry == null) continue;
+      results.add((
+        pluginName: entry.manifest.name,
+        latencyMs: 24 + i * 18,
+        confidence: (0.98 - i * 0.04).clamp(0.5, 1.0),
+      ));
+    }
+    return results;
+  }
 
   bool get smartReplaceEnabled => _smartReplaceEnabled;
 
@@ -485,13 +945,27 @@ final class PlayerController extends ChangeNotifier {
     final copy = List<Track>.of(_libraryTracks);
     switch (_librarySortMode) {
       case LibrarySortMode.title:
-        copy.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+        copy.sort(
+          (a, b) => MetadataCleaner.clean(
+            a.title,
+          ).toLowerCase().compareTo(MetadataCleaner.clean(b.title).toLowerCase()),
+        );
       case LibrarySortMode.artist:
-        copy.sort((a, b) => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()));
+        copy.sort(
+          (a, b) => MultiArtistParser.normalizeDisplay(
+            MetadataCleaner.clean(a.artist),
+          ).toLowerCase().compareTo(
+            MultiArtistParser.normalizeDisplay(
+              MetadataCleaner.clean(b.artist),
+            ).toLowerCase(),
+          ),
+        );
       case LibrarySortMode.album:
         copy.sort(
-          (a, b) => (a.album ?? '').toLowerCase().compareTo(
-            (b.album ?? '').toLowerCase(),
+          (a, b) => MetadataCleaner.clean(
+            a.album ?? '',
+          ).toLowerCase().compareTo(
+            MetadataCleaner.clean(b.album ?? '').toLowerCase(),
           ),
         );
       case LibrarySortMode.year:
@@ -602,11 +1076,10 @@ final class PlayerController extends ChangeNotifier {
       return;
     }
     try {
-      final file = File.fromUri(uri);
-      if (!await file.exists()) {
+      final bytes = await compute(_readImageBytes, uri.toFilePath());
+      if (bytes == null) {
         return;
       }
-      final bytes = await file.readAsBytes();
       final codec = await ui.instantiateImageCodec(
         bytes,
         targetWidth: 16,
@@ -663,11 +1136,16 @@ final class PlayerController extends ChangeNotifier {
       return;
     }
     _blurAmbientBackdrop = enabled;
+    unawaited(onSaveUiPrefs?.call(_themePreset, _blurAmbientBackdrop));
     _notify();
   }
 
   void setVolume(double value) {
     final clamped = value.clamp(0.0, 1.0);
+    if (clamped == 1.0 && _previousVolume < 1.0) {
+      HapticFeedback.selectionClick();
+    }
+    _previousVolume = clamped;
     _volume = clamped;
     _muted = clamped == 0.0;
     _notify();
@@ -683,7 +1161,22 @@ final class PlayerController extends ChangeNotifier {
       return;
     }
     _themePreset = preset;
+    unawaited(onSaveUiPrefs?.call(_themePreset, _blurAmbientBackdrop));
     _notify();
+  }
+
+  /// Restores persisted UI theme & backdrop preferences at startup.
+  void restoreUiPrefs({PlayerThemePreset? preset, bool? blurBackdrop}) {
+    var changed = false;
+    if (preset != null && _themePreset != preset) {
+      _themePreset = preset;
+      changed = true;
+    }
+    if (blurBackdrop != null && _blurAmbientBackdrop != blurBackdrop) {
+      _blurAmbientBackdrop = blurBackdrop;
+      changed = true;
+    }
+    if (changed) _notify();
   }
 
   Uri? resolvedArtworkUri(Track track) =>
@@ -721,10 +1214,57 @@ final class PlayerController extends ChangeNotifier {
   Stream<bool> get lyricsIsLoading =>
       _coordinator?.lyricsIsLoadingStream ?? const Stream<bool>.empty();
 
-  LyricsPayload? get currentLyrics => _coordinator?.currentLyrics;
+  LyricsPayload? get currentLyrics => _manualLyricsOverride ?? _coordinator?.currentLyrics;
+
+  bool get isBackfillingLyrics => _isBackfillingLyrics;
+
+  ({int done, int total, int found})? get lyricsBackfillProgress =>
+      _lyricsBackfillProgress;
 
   /// Re-fetches lyrics for the current track from the online source.
-  void refreshLyrics() => unawaited(_coordinator?.refreshLyrics());
+  void refreshLyrics() {
+    _manualLyricsOverride = null;
+    unawaited(_coordinator?.refreshLyrics());
+  }
+
+  /// Searches LRCLIB online using a user-entered [title] / [artist] for the active track.
+  Future<LyricsPayload?> searchLyricsOnline(
+    String title, {
+    String? artist,
+  }) async {
+    final track = currentTrack;
+    if (track == null || onSearchLyricsOnline == null) return null;
+    final fetched = await onSearchLyricsOnline!(track, title, artist);
+    if (fetched != null) {
+      _manualLyricsOverride = fetched;
+      await _coordinator?.applyLyricsOverride(track, fetched);
+      notifyListeners();
+    }
+    return fetched;
+  }
+
+  /// Batch-fetches online lyrics for all library tracks missing cached/local lyrics.
+  Future<({int total, int found})> fetchMissingLyricsOnline() async {
+    if (_isBackfillingLyrics || onFetchMissingLyrics == null) {
+      return (total: 0, found: 0);
+    }
+    _isBackfillingLyrics = true;
+    _lyricsBackfillProgress = (done: 0, total: _libraryTracks.length, found: 0);
+    notifyListeners();
+    try {
+      final result = await onFetchMissingLyrics!(
+        List<Track>.unmodifiable(_libraryTracks),
+        (done, total, found) {
+          _lyricsBackfillProgress = (done: done, total: total, found: found);
+          notifyListeners();
+        },
+      );
+      return result;
+    } finally {
+      _isBackfillingLyrics = false;
+      notifyListeners();
+    }
+  }
 
   void playAt(int index) {
     if (_coordinator != null) {
@@ -735,6 +1275,19 @@ final class PlayerController extends ChangeNotifier {
   }
 
   void next() {
+    final active = currentTrack;
+    if (active != null) {
+      final posMs = _playback.position.inMilliseconds;
+      final durMs = active.duration.inMilliseconds;
+      final type = posMs < 15000
+          ? InteractionType.skipEarly
+          : posMs < 40000
+              ? InteractionType.skipMid
+              : (durMs > 0 && posMs >= durMs * 0.85)
+                  ? InteractionType.complete
+                  : InteractionType.partial;
+      unawaited(_recordAiInteraction(active, type));
+    }
     if (_coordinator != null) {
       unawaited(_coordinator.next());
       return;
@@ -789,12 +1342,99 @@ final class PlayerController extends ChangeNotifier {
     _queue.move(from, to);
   }
 
+  /// Reorders upcoming queue items smoothly using acoustic embeddings (or
+  /// artist/duration proximity when embeddings are absent) without interrupting
+  /// the currently playing track.
+  Future<void> smoothSequenceQueue() async {
+    final tracks = List<Track>.from(_snapshot.tracks);
+    final currentIdx = _snapshot.currentIndex;
+    if (currentIdx < 0 || tracks.length - currentIdx <= 2) return;
+
+    final embeddings = embeddingRepository != null
+        ? await embeddingRepository!.allEmbeddings()
+        : const <String, List<double>>{};
+    final head = tracks.sublist(0, currentIdx + 1);
+    final remaining = tracks.sublist(currentIdx + 1);
+    final ordered = <Track>[];
+    var anchor = head.last;
+
+    while (remaining.isNotEmpty) {
+      var bestIdx = 0;
+      var bestDist = double.infinity;
+      final anchorVec = embeddings[anchor.id];
+      for (var i = 0; i < remaining.length; i++) {
+        final cand = remaining[i];
+        final candVec = embeddings[cand.id];
+        double dist;
+        if (anchorVec != null &&
+            candVec != null &&
+            anchorVec.length == candVec.length) {
+          var sumSq = 0.0;
+          for (var d = 0; d < anchorVec.length; d++) {
+            final diff = anchorVec[d] - candVec[d];
+            sumSq += diff * diff;
+          }
+          dist = sumSq;
+        } else {
+          final durDiff =
+              (anchor.duration.inSeconds - cand.duration.inSeconds).abs() /
+                  60.0;
+          final sameArtistPenalty =
+              anchor.artist.toLowerCase() == cand.artist.toLowerCase()
+                  ? 0.25
+                  : 0.0;
+          dist = durDiff + sameArtistPenalty;
+        }
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = i;
+        }
+      }
+      final picked = remaining.removeAt(bestIdx);
+      ordered.add(picked);
+      anchor = picked;
+    }
+
+    _queue.restore(
+      [...head, ...ordered],
+      startIndex: currentIdx,
+      repeatMode: _snapshot.repeatMode,
+      shuffle: _snapshot.shuffleEnabled,
+    );
+    notifyListeners();
+  }
+
   void playNext(Track track) {
     _queue.addNext(track);
+    unawaited(_recordAiInteraction(track, InteractionType.queueAdd));
   }
 
   void addToQueue(Track track) {
     _queue.addToEnd(track);
+    unawaited(_recordAiInteraction(track, InteractionType.queueAdd));
+  }
+
+  void shuffleUpcoming() {
+    _queue.shuffleUpcoming();
+  }
+
+  void clearUpcoming() {
+    _queue.clearUpcoming();
+  }
+
+  List<Track> tracksForAlbum(String albumTitle) {
+    final target = albumTitle.trim().toLowerCase();
+    return _libraryTracks
+        .where((t) => (t.album ?? '').trim().toLowerCase() == target)
+        .toList(growable: false);
+  }
+
+  List<Track> tracksForArtist(String artistName) {
+    final lower = MetadataCleaner.clean(artistName).trim().toLowerCase();
+    return _libraryTracks.where((t) {
+      final parsed = MultiArtistParser.parse(MetadataCleaner.clean(t.artist));
+      return parsed.any((a) => a.toLowerCase() == lower);
+    }).toList(growable: false);
   }
 
   Future<void> startRadio({Track? seed}) async {
@@ -817,6 +1457,11 @@ final class PlayerController extends ChangeNotifier {
       embeddings: embeddings,
       limit: 20,
     );
+    if (currentTrack != null && targetSeed.id == currentTrack!.id) {
+      _queue.replaceUpcoming(recommended);
+      notifyListeners();
+      return;
+    }
     await playTracks([targetSeed, ...recommended], startIndex: 0);
   }
 

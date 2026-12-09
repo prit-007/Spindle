@@ -3,14 +3,14 @@ import 'dart:ui';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
-/// Translucent smoked-glass surface with an optional [BackdropFilter] blur and
-/// a subtle top-edge specular highlight border.
+/// Frosted smoked-glass surface with [BackdropFilter] blur, diagonal frost
+/// sheen, and a subtle top-edge specular highlight border.
 class GlassSurface extends StatelessWidget {
   const GlassSurface({
     required this.child,
     this.borderRadius = const BorderRadius.all(Radius.circular(16)),
     this.blurSigma = 18.0,
-    this.opacity = 0.68,
+    this.opacity = 0.52,
     this.accentBorderColor,
     this.padding,
     this.liteMode = false,
@@ -29,42 +29,52 @@ class GlassSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     final disableBlur = liteMode || MediaQuery.disableAnimationsOf(context);
-    final topBorder = accentBorderColor != null
-        ? accentBorderColor!.withValues(alpha: 0.28)
-        : const Color(0xFFFFFFFF).withValues(alpha: 0.14);
-    final bottomBorder = accentBorderColor != null
-        ? accentBorderColor!.withValues(alpha: 0.08)
-        : const Color(0xFFFFFFFF).withValues(alpha: 0.03);
+    final effectiveOpacity = disableBlur
+        ? (opacity + 0.28).clamp(0.0, 0.92)
+        : opacity.clamp(0.0, 0.88);
+    final borderColor = accentBorderColor != null
+        ? accentBorderColor!.withValues(alpha: 0.34)
+        : const Color(0xFFFFFFFF).withValues(alpha: 0.16);
 
     final inner = Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: colors.secondary.withValues(alpha: opacity),
         borderRadius: borderRadius,
-        border: Border.all(color: topBorder, width: 1),
+        border: Border.all(color: borderColor, width: 1),
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            colors.secondary.withValues(alpha: (opacity + 0.08).clamp(0.0, 1.0)),
-            colors.secondary.withValues(alpha: opacity),
-            bottomBorder,
+            colors.secondary.withValues(
+              alpha: (effectiveOpacity + 0.08).clamp(0.0, 0.92),
+            ),
+            colors.secondary.withValues(alpha: effectiveOpacity),
           ],
-          stops: const [0.0, 0.7, 1.0],
         ),
+        boxShadow: [
+          BoxShadow(
+            color: colors.background.withValues(alpha: 0.32),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
       ),
       child: child,
     );
 
     if (disableBlur || blurSigma <= 0) {
-      return ClipRRect(borderRadius: borderRadius, child: inner);
+      return RepaintBoundary(
+        child: ClipRRect(borderRadius: borderRadius, child: inner),
+      );
     }
 
-    return ClipRRect(
-      borderRadius: borderRadius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-        child: inner,
+    return RepaintBoundary(
+      child: ClipRRect(
+        borderRadius: borderRadius,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+          child: inner,
+        ),
       ),
     );
   }

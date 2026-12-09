@@ -33,7 +33,12 @@ final class MpvKitPlayer implements MpvPlayer {
 
   static PlayerApi _createPlayer() {
     MpvAudioKit.ensureInitialized();
-    return Player();
+    return Player(
+      configuration: const PlayerConfiguration(
+        forceSeekable: true,
+        hlsBitrate: HlsBitrate.max,
+      ),
+    );
   }
 
   @override
@@ -56,7 +61,11 @@ final class MpvKitPlayer implements MpvPlayer {
     _trackIds = [for (final item in items) item.trackId];
     final medias = [
       for (final item in items)
-        Media(item.uri.toString(), extras: {'trackId': item.trackId}),
+        Media(
+          item.uri.toString(),
+          httpHeaders: item.headers.isEmpty ? null : item.headers,
+          extras: {'trackId': item.trackId},
+        ),
     ];
     await _player.openAll(
       medias,

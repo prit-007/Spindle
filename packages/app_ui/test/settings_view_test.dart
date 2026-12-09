@@ -34,7 +34,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Audio engine'), findsOneWidget);
-    expect(find.byType(EqPanel), findsOneWidget);
     expect(find.byType(FSwitch), findsNWidgets(3));
 
     await tester.tap(find.byKey(const Key('loudness_switch')));
@@ -46,6 +45,14 @@ void main() {
     await tester.tap(find.byKey(const Key('online_artwork_switch')));
     await tester.pumpAndSettle();
     expect(controller.onlineArtworkConsent, isTrue);
+
+    await tester.scrollUntilVisible(
+      find.byType(EqPanel),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(EqPanel), findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.text('Bass Boost'),

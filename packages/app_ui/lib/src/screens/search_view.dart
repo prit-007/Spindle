@@ -5,6 +5,10 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import 'package:app_ui/src/player_controller.dart';
+import 'package:app_ui/src/screens/artist_view.dart';
+import 'package:app_ui/src/widgets/glass_surface.dart';
+import 'package:app_ui/src/widgets/studio_skeleton.dart';
+import 'package:app_ui/src/widgets/track_action_sheet.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
 
 enum _SearchScope {
@@ -17,10 +21,26 @@ enum _SearchScope {
   final String label;
 }
 
+enum _SearchEntityFilter {
+  all('Everything'),
+  songs('Songs'),
+  albums('Albums'),
+  artists('Artists');
+
+  const _SearchEntityFilter(this.label);
+
+  final String label;
+}
+
 class SearchView extends StatefulWidget {
-  const SearchView({required this.controller, super.key});
+  const SearchView({
+    required this.controller,
+    this.onOpenAlbum,
+    super.key,
+  });
 
   final PlayerController controller;
+  final void Function(String albumTitle, List<Track> tracks)? onOpenAlbum;
 
   @override
   State<SearchView> createState() => _SearchViewState();
@@ -30,8 +50,10 @@ class _SearchViewState extends State<SearchView> {
   final TextEditingController _textController = TextEditingController();
   String _query = '';
   _SearchScope _scope = _SearchScope.all;
+  _SearchEntityFilter _entityFilter = _SearchEntityFilter.all;
   List<Track> _localResults = const [];
   List<Track> _onlineResults = const [];
+  bool _isLoadingOnline = false;
   int _searchGeneration = 0;
 
   @override
@@ -64,6 +86,7 @@ class _SearchViewState extends State<SearchView> {
     final generation = ++_searchGeneration;
     if (value.trim().isEmpty) {
       setState(() {
+        _isLoadingOnline = false;
         _localResults = _defaultOffline();
         _onlineResults = widget.controller.suggestedTracks;
       });
@@ -76,24 +99,33 @@ class _SearchViewState extends State<SearchView> {
   }
 
   Future<void> _runAsyncSearch(String value, int generation) async {
+    final shouldSearchOnline =
+        _scope != _SearchScope.offline &&
+        value.trim().length >= 2 &&
+        widget.controller.onSearchPlugins != null;
+    if (shouldSearchOnline && mounted) {
+      setState(() => _isLoadingOnline = true);
+    }
     final local = _scope == _SearchScope.online
         ? const <Track>[]
         : await widget.controller.searchLibraryAsync(value);
-    final online = _scope != _SearchScope.offline &&
-            value.trim().length >= 2 &&
-            widget.controller.onSearchPlugins != null
+    final online = shouldSearchOnline
         ? await widget.controller.searchPlugins(value)
         : const <Track>[];
     if (!mounted || generation != _searchGeneration) {
       return;
     }
     setState(() {
+      _isLoadingOnline = false;
       _localResults = local;
       _onlineResults = online;
     });
   }
 
   List<Track> _visibleResults() {
+    if (_query.trim().isEmpty && _scope != _SearchScope.online) {
+      _localResults = _defaultOffline();
+    }
     return switch (_scope) {
       _SearchScope.offline => _localResults,
       _SearchScope.online => _onlineResults,
@@ -110,165 +142,495 @@ class _SearchViewState extends State<SearchView> {
     };
   }
 
+  List<({String albumTitle, List<Track> tracks})> _matchedAlbums(
+    List<Track> tracks,
+  ) {
+    final grouped = <String, List<Track>>{};
+    final q = _query.trim().toLowerCase();
+    for (final t in tracks) {
+      final album = t.album?.trim();
+      if (album == null || album.isEmpty) continue;
+      if (q.isNotEmpty &&
+          !album.toLowerCase().contains(q) &&
+          !t.artist.toLowerCase().contains(q) &&
+          !t.title.toLowerCase().contains(q)) {
+        continue;
+      }
+      grouped.putIfAbsent(album, () => <Track>[]).add(t);
+    }
+    return [
+      for (final e in grouped.entries) (albumTitle: e.key, tracks: e.value),
+    ];
+  }
+
+  List<({String artistName, List<Track> tracks})> _matchedArtists(
+    List<Track> tracks,
+  ) {
+    final grouped = <String, ({String displayName, List<Track> tracks})>{};
+    final q = _query.trim().toLowerCase();
+    for (final t in tracks) {
+      final parsed = MultiArtistParser.parse(MetadataCleaner.clean(t.artist));
+      final names = parsed.isEmpty
+          ? [MultiArtistParser.normalizeDisplay(MetadataCleaner.clean(t.artist))]
+          : parsed;
+      for (final name in names) {
+        if (q.isNotEmpty &&
+            !name.toLowerCase().contains(q) &&
+            !t.title.toLowerCase().contains(q)) {
+          continue;
+        }
+        final key = MultiArtistParser.canonicalKey(name);
+        if (key.isEmpty) continue;
+        final existing = grouped[key];
+        if (existing == null) {
+          grouped[key] = (displayName: name, tracks: <Track>[t]);
+        } else if (!existing.tracks.any((x) => x.id == t.id)) {
+          existing.tracks.add(t);
+        }
+      }
+    }
+    return [
+      for (final v in grouped.values)
+        (artistName: v.displayName, tracks: v.tracks),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
-    final colors = context.theme.colors;
-    final results = _visibleResults();
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final results = _visibleResults();
+        final albums = _matchedAlbums(results);
+        final artists = _matchedArtists(results);
+        final isSearching =
+            _isLoadingOnline || widget.controller.isSearchingPlugins;
+        final colors = context.theme.colors;
+        final accent = widget.controller.activeAccentColor(colors.primary);
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 960),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              FTextField(
-                control: FTextFieldControl.managed(
-                  controller: _textController,
-                  onChange: (value) => _onQueryChanged(value.text),
-                ),
-                hint: 'Search offline library & online streams...',
-                clearable: (value) => value.text.isNotEmpty,
-                prefixBuilder: (context, style, variants) =>
-                    FTextField.prefixIconBuilder(
-                      context,
-                      style,
-                      variants,
-                      const Icon(FLucideIcons.search),
-                    ),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
+        final showSongs =
+            _entityFilter == _SearchEntityFilter.all ||
+            _entityFilter == _SearchEntityFilter.songs;
+        final showAlbums =
+            _entityFilter == _SearchEntityFilter.all ||
+            _entityFilter == _SearchEntityFilter.albums;
+        final showArtists =
+            _entityFilter == _SearchEntityFilter.all ||
+            _entityFilter == _SearchEntityFilter.artists;
+
+        final hasAnyMatch =
+            (showSongs && results.isNotEmpty) ||
+            (showAlbums && albums.isNotEmpty) ||
+            (showArtists && artists.isNotEmpty);
+
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 960),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final scope in _SearchScope.values)
-                    FButton(
-                      size: FButtonSizeVariant.xs,
-                      mainAxisSize: MainAxisSize.min,
-                      variant: _scope == scope
-                          ? FButtonVariant.primary
-                          : FButtonVariant.outline,
-                      onPress: () {
-                        setState(() => _scope = scope);
-                        if (_query.trim().isNotEmpty) {
-                          unawaited(
-                            _runAsyncSearch(_query, ++_searchGeneration),
-                          );
-                        }
-                      },
-                      child: Text(scope.label),
+                  GlassSurface(
+                    key: const Key('search_hero_banner'),
+                    borderRadius: BorderRadius.circular(18),
+                    accentBorderColor: accent,
+                    opacity: 0.72,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
                     ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Expanded(
-                child: results.isEmpty
-                    ? Center(
-                        child: Text(
-                          'No matching tracks for "$_query".',
-                          style: TextStyle(color: colors.mutedForeground),
+                    child: Row(
+                      children: [
+                        Icon(FLucideIcons.sparkles, size: 18, color: accent),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'DISCOVER & QUERY',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.2,
+                                  color: accent,
+                                ),
+                              ),
+                              const Text(
+                                'Offline AI & Online Sources',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      )
-                    : ListView.separated(
-                        itemCount: results.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 6),
-                        itemBuilder: (context, index) {
-                          final track = results[index];
-                          return FTile(
-                            title: Text(
-                              track.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            subtitle: Text(
-                              track.album == null
-                                  ? track.artist
-                                  : '${track.artist} • ${track.album}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            prefix: TrackArtwork(
-                              uri: widget.controller.resolvedArtworkUri(track),
-                              size: 42,
-                              borderRadius: 10,
-                              colorSeed: track.album ?? track.artist,
-                            ),
-                            details: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (track.sourceId != 'local') ...[
-                                  FBadge(
-                                    variant: FBadgeVariant.secondary,
-                                    child: Text(track.sourceId.toUpperCase()),
-                                  ),
-                                  const SizedBox(width: 6),
-                                ],
-                                Text(_format(track.duration)),
-                                const SizedBox(width: 4),
-                                FPopoverMenu(
-                                  menu: [
-                                    FItemGroup(
-                                      children: [
-                                        FItem(
-                                          prefix: const Icon(
-                                            FLucideIcons.listPlus,
-                                            size: 15,
-                                          ),
-                                          title: const Text('Play next'),
-                                          onPress: () => widget.controller
-                                              .playNext(track),
-                                        ),
-                                        FItem(
-                                          prefix: const Icon(
-                                            FLucideIcons.plus,
-                                            size: 15,
-                                          ),
-                                          title: const Text('Add to queue'),
-                                          onPress: () => widget.controller
-                                              .addToQueue(track),
-                                        ),
-                                        FItem(
-                                          prefix: const Icon(
-                                            FLucideIcons.radio,
-                                            size: 15,
-                                          ),
-                                          title: const Text('Start radio'),
-                                          onPress: () => widget.controller
-                                              .startRadio(seed: track),
-                                        ),
-                                      ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  FTextField(
+                    control: FTextFieldControl.managed(
+                      controller: _textController,
+                      onChange: (value) => _onQueryChanged(value.text),
+                    ),
+                    hint: 'Search songs, albums, artists & online streams...',
+                    clearable: (value) => value.text.isNotEmpty,
+                    prefixBuilder: (context, style, variants) =>
+                        FTextField.prefixIconBuilder(
+                          context,
+                          style,
+                          variants,
+                          const Icon(FLucideIcons.search),
+                        ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final scope in _SearchScope.values)
+                        FButton(
+                          size: FButtonSizeVariant.xs,
+                          mainAxisSize: MainAxisSize.min,
+                          variant: _scope == scope
+                              ? FButtonVariant.primary
+                              : FButtonVariant.outline,
+                          onPress: () {
+                            setState(() => _scope = scope);
+                            if (_query.trim().isNotEmpty) {
+                              unawaited(
+                                _runAsyncSearch(_query, ++_searchGeneration),
+                              );
+                            }
+                          },
+                          child: Text(scope.label),
+                        ),
+                      for (final entity in _SearchEntityFilter.values)
+                        FButton(
+                          key: Key('search_entity_${entity.name}'),
+                          size: FButtonSizeVariant.xs,
+                          mainAxisSize: MainAxisSize.min,
+                          variant: _entityFilter == entity
+                              ? FButtonVariant.secondary
+                              : FButtonVariant.ghost,
+                          onPress: () =>
+                              setState(() => _entityFilter = entity),
+                          child: Text(entity.label),
+                        ),
+                    ],
+                  ),
+                  if (isSearching) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      key: const Key('online_search_loader'),
+                      children: [
+                        Icon(FLucideIcons.loaderCircle, size: 14, color: accent),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Searching online sources…',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: colors.mutedForeground,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  Expanded(
+                    child: !hasAnyMatch
+                        ? Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 420),
+                              child: isSearching
+                                  ? const TrackListSkeleton(itemCount: 5)
+                                  : FAlert(
+                                      icon: const Icon(FLucideIcons.searchX),
+                                      title: Text(
+                                        'No matching results for "$_query"',
+                                      ),
+                                      subtitle: const Text(
+                                        'Try a broader keyword or switch search scope.',
+                                      ),
                                     ),
-                                  ],
-                                  builder: (context, popoverController, _) =>
-                                      FButton.icon(
-                                        variant: FButtonVariant.ghost,
-                                        size: FButtonSizeVariant.xs,
-                                        onPress: popoverController.toggle,
-                                        child: const Icon(
-                                          FLucideIcons.ellipsisVertical,
-                                          size: 16,
+                            ),
+                          )
+                        : ListView(
+                            padding: const EdgeInsets.only(bottom: 104),
+                            children: [
+                              if (showAlbums && albums.isNotEmpty) ...[
+                                _sectionLabel(context, 'ALBUMS'),
+                                const SizedBox(height: 6),
+                                for (final entry in albums.take(
+                                  _entityFilter == _SearchEntityFilter.albums
+                                      ? albums.length
+                                      : 4,
+                                ))
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 6),
+                                    child: FTile(
+                                      key: Key(
+                                        'search_album_${entry.albumTitle}',
+                                      ),
+                                      prefix: TrackArtwork(
+                                        uri: widget.controller
+                                            .resolvedArtworkUri(
+                                              entry.tracks.first,
+                                            ),
+                                        size: 42,
+                                        borderRadius: 10,
+                                        icon: FLucideIcons.disc3,
+                                        colorSeed: entry.albumTitle,
+                                      ),
+                                      title: Text(
+                                        MetadataCleaner.clean(entry.albumTitle),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      subtitle: Text(
+                                        '${MultiArtistParser.normalizeDisplay(MetadataCleaner.clean(entry.tracks.first.artist))} • ${entry.tracks.length} ${entry.tracks.length == 1 ? 'track' : 'tracks'}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      suffix: const Icon(
+                                        FLucideIcons.chevronRight,
+                                        size: 16,
+                                      ),
+                                      onPress: () {
+                                        if (widget.onOpenAlbum != null) {
+                                          widget.onOpenAlbum!(
+                                            entry.albumTitle,
+                                            entry.tracks,
+                                          );
+                                        } else {
+                                          widget.controller.playTracks(
+                                            entry.tracks,
+                                          );
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                const SizedBox(height: 10),
+                              ],
+                              if (showArtists && artists.isNotEmpty) ...[
+                                _sectionLabel(context, 'ARTISTS'),
+                                const SizedBox(height: 6),
+                                for (final entry in artists.take(
+                                  _entityFilter == _SearchEntityFilter.artists
+                                      ? artists.length
+                                      : 4,
+                                ))
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 6),
+                                    child: FTile(
+                                      key: Key(
+                                        'search_artist_${entry.artistName}',
+                                      ),
+                                      prefix: TrackArtwork(
+                                        uri: widget.controller
+                                            .resolvedArtworkUri(
+                                              entry.tracks.first,
+                                            ),
+                                        size: 42,
+                                        borderRadius: 999,
+                                        icon: FLucideIcons.userRound,
+                                        colorSeed: entry.artistName,
+                                      ),
+                                      title: Text(
+                                        entry.artistName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      subtitle: Text(
+                                        '${entry.tracks.length} ${entry.tracks.length == 1 ? 'track' : 'tracks'}',
+                                      ),
+                                      suffix: const Icon(
+                                        FLucideIcons.chevronRight,
+                                        size: 16,
+                                      ),
+                                      onPress: () => Navigator.of(context).push(
+                                        PageRouteBuilder<void>(
+                                          pageBuilder: (_, _, _) => ArtistView(
+                                            artistName: entry.artistName,
+                                            tracks: entry.tracks,
+                                            controller: widget.controller,
+                                            onOpenAlbum: widget.onOpenAlbum,
+                                          ),
+                                          transitionsBuilder:
+                                              (_, animation, _, child) =>
+                                                  FadeTransition(
+                                                    opacity: animation,
+                                                    child: child,
+                                                  ),
                                         ),
                                       ),
-                                ),
+                                    ),
+                                  ),
+                                const SizedBox(height: 10),
                               ],
-                            ),
-                            onPress: () => widget.controller.playTrack(track),
-                          );
-                        },
-                      ),
+                              if (showSongs && results.isNotEmpty) ...[
+                                if (_entityFilter == _SearchEntityFilter.all)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 6),
+                                    child: _sectionLabel(context, 'SONGS'),
+                                  ),
+                                for (final track in results)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 6),
+                                    child: GestureDetector(
+                                      onLongPress: () => showTrackActionSheet(
+                                        context,
+                                        controller: widget.controller,
+                                        track: track,
+                                        onOpenAlbum: widget.onOpenAlbum,
+                                      ),
+                                      child: FTile(
+                                        title: Text(
+                                          MetadataCleaner.clean(track.title),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        subtitle: Text(
+                                          track.album == null
+                                              ? MultiArtistParser.normalizeDisplay(
+                                                  MetadataCleaner.clean(
+                                                    track.artist,
+                                                  ),
+                                                )
+                                              : '${MultiArtistParser.normalizeDisplay(MetadataCleaner.clean(track.artist))} • ${MetadataCleaner.clean(track.album!)}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        prefix: TrackArtwork(
+                                          uri: widget.controller
+                                              .resolvedArtworkUri(track),
+                                          size: 42,
+                                          borderRadius: 10,
+                                          colorSeed: track.album ?? track.artist,
+                                        ),
+                                        details: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            if (track.sourceId != 'local') ...[
+                                              FBadge(
+                                                variant: FBadgeVariant.secondary,
+                                                child: Text(
+                                                  track.sourceId.toUpperCase(),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 6),
+                                            ],
+                                            Text(_format(track.duration)),
+                                            const SizedBox(width: 4),
+                                            FPopoverMenu(
+                                              menu: [
+                                                FItemGroup(
+                                                  children: [
+                                                    FItem(
+                                                      prefix: const Icon(
+                                                        FLucideIcons.listPlus,
+                                                        size: 15,
+                                                      ),
+                                                      title: const Text(
+                                                        'Play next',
+                                                      ),
+                                                      onPress: () => widget
+                                                          .controller
+                                                          .playNext(track),
+                                                    ),
+                                                    FItem(
+                                                      prefix: const Icon(
+                                                        FLucideIcons.plus,
+                                                        size: 15,
+                                                      ),
+                                                      title: const Text(
+                                                        'Add to queue',
+                                                      ),
+                                                      onPress: () => widget
+                                                          .controller
+                                                          .addToQueue(track),
+                                                    ),
+                                                    FItem(
+                                                      prefix: const Icon(
+                                                        FLucideIcons.radio,
+                                                        size: 15,
+                                                      ),
+                                                      title: const Text(
+                                                        'Start radio',
+                                                      ),
+                                                      onPress: () => widget
+                                                          .controller
+                                                          .startRadio(
+                                                            seed: track,
+                                                          ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ],
+                                              builder: (
+                                                context,
+                                                popoverController,
+                                                _,
+                                              ) =>
+                                                  FButton.icon(
+                                                    variant:
+                                                        FButtonVariant.ghost,
+                                                    size: FButtonSizeVariant.xs,
+                                                    onPress:
+                                                        popoverController.toggle,
+                                                    child: const Icon(
+                                                      FLucideIcons
+                                                          .ellipsisVertical,
+                                                      size: 16,
+                                                    ),
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
+                                        onPress: () => widget.controller
+                                            .playTrack(track),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                              if (isSearching)
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 8),
+                                  child: TrackListSkeleton(itemCount: 4),
+                                ),
+                            ],
+                          ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
-        ),
+        );
+      },
+    );
+  }
+
+  Widget _sectionLabel(BuildContext context, String title) {
+    return Text(
+      title,
+      style: TextStyle(
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 1.1,
+        color: context.theme.colors.mutedForeground,
       ),
     );
   }
-}
 
-String _format(Duration duration) {
-  final minutes = duration.inMinutes;
-  final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
-  return '$minutes:$seconds';
+  String _format(Duration duration) {
+    final minutes = duration.inMinutes;
+    final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
 }

@@ -1,6 +1,15 @@
 export 'src/audius_plugin.dart';
 export 'src/internet_archive_plugin.dart';
+export 'src/jellyfin_plugin.dart';
+export 'src/listenbrainz_plugin.dart';
 export 'src/local_library_plugin.dart';
+export 'src/local_stream_proxy.dart';
 export 'src/opensubsonic_plugin.dart';
+export 'src/plugin_archive_installer.dart';
 export 'src/plugin_host.dart';
+export 'src/plugin_repository_client.dart';
 export 'src/plugin_security.dart';
+export 'src/radio_browser_plugin.dart';
+export 'src/sandbox_external_plugin.dart';
+export 'src/sandbox_http_bridge.dart';
+export 'src/webdav_plugin.dart';

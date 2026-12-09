@@ -1,0 +1,214 @@
+import 'dart:async';
+
+import 'package:app_ui/src/player_controller.dart';
+import 'package:app_ui/src/screens/artist_view.dart';
+import 'package:app_ui/src/widgets/track_artwork.dart';
+import 'package:core_domain/core_domain.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:forui/forui.dart';
+
+/// Opens a modal bottom sheet with contextual actions for [track]:
+/// Play Next, Add to Queue, Start Radio, Go to Album, Go to Artist, and
+/// optional queue-specific actions.
+Future<void> showTrackActionSheet(
+  BuildContext context, {
+  required PlayerController controller,
+  required Track track,
+  void Function(String albumTitle, List<Track> tracks)? onOpenAlbum,
+  VoidCallback? onRemoveFromQueue,
+  VoidCallback? onMoveToNextInQueue,
+}) {
+  unawaited(HapticFeedback.mediumImpact());
+  final primaryArtist =
+      MultiArtistParser.parse(MetadataCleaner.clean(track.artist)).firstOrNull ??
+          MetadataCleaner.clean(track.artist);
+  final albumName = track.album?.trim();
+  final hasAlbum = albumName != null && albumName.isNotEmpty;
+
+  return showFSheet<void>(
+    context: context,
+    side: FLayout.btt,
+    mainAxisMaxRatio: 0.72,
+    builder: (sheetContext) {
+      final colors = sheetContext.theme.colors;
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 14),
+                    decoration: BoxDecoration(
+                      color: colors.mutedForeground.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    TrackArtwork(
+                      uri: controller.resolvedArtworkUri(track),
+                      size: 52,
+                      borderRadius: 12,
+                      icon: FLucideIcons.disc3,
+                      colorSeed: track.album ?? track.artist,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            MetadataCleaner.clean(track.title),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            MetadataCleaner.clean(track.artist),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: colors.mutedForeground,
+                            ),
+                          ),
+                          if (hasAlbum) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              albumName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: colors.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                FTileGroup(
+                  children: [
+                    if (onMoveToNextInQueue != null)
+                      FTile(
+                        key: const Key('track_action_move_next'),
+                        prefix: const Icon(FLucideIcons.arrowUpToLine, size: 18),
+                        title: const Text('Move to Play Next'),
+                        onPress: () {
+                          Navigator.of(sheetContext).pop();
+                          onMoveToNextInQueue();
+                        },
+                      )
+                    else
+                      FTile(
+                        key: const Key('track_action_play_next'),
+                        prefix: const Icon(FLucideIcons.listStart, size: 18),
+                        title: const Text('Play Next'),
+                        onPress: () {
+                          Navigator.of(sheetContext).pop();
+                          controller.playNext(track);
+                        },
+                      ),
+                    FTile(
+                      key: const Key('track_action_add_queue'),
+                      prefix: const Icon(FLucideIcons.listPlus, size: 18),
+                      title: const Text('Add to Queue'),
+                      onPress: () {
+                        Navigator.of(sheetContext).pop();
+                        controller.addToQueue(track);
+                      },
+                    ),
+                    FTile(
+                      key: const Key('track_action_start_radio'),
+                      prefix: const Icon(FLucideIcons.radio, size: 18),
+                      title: const Text('Start Radio'),
+                      subtitle: const Text('Keep current playback if active'),
+                      onPress: () {
+                        Navigator.of(sheetContext).pop();
+                        unawaited(controller.startRadio(seed: track));
+                      },
+                    ),
+                    if (hasAlbum && onOpenAlbum != null)
+                      FTile(
+                        key: const Key('track_action_go_album'),
+                        prefix: const Icon(FLucideIcons.disc3, size: 18),
+                        title: const Text('Go to Album'),
+                        subtitle: Text(albumName),
+                        onPress: () {
+                          Navigator.of(sheetContext).pop();
+                          final albumTracks = controller.tracksForAlbum(albumName);
+                          onOpenAlbum(
+                            albumName,
+                            albumTracks.isEmpty ? [track] : albumTracks,
+                          );
+                        },
+                      ),
+                    FTile(
+                      key: const Key('track_action_go_artist'),
+                      prefix: const Icon(FLucideIcons.userRound, size: 18),
+                      title: const Text('Go to Artist'),
+                      subtitle: Text(primaryArtist),
+                      onPress: () {
+                        Navigator.of(sheetContext).pop();
+                        final artistTracks = controller.tracksForArtist(primaryArtist);
+                        unawaited(
+                          Navigator.of(context).push(
+                            PageRouteBuilder<void>(
+                              pageBuilder: (_, _, _) => ArtistView(
+                                artistName: primaryArtist,
+                                tracks: artistTracks.isEmpty ? [track] : artistTracks,
+                                controller: controller,
+                                onOpenAlbum: onOpenAlbum,
+                              ),
+                              transitionsBuilder: (_, animation, _, child) =>
+                                  FadeTransition(opacity: animation, child: child),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    if (onRemoveFromQueue != null)
+                      FTile(
+                        key: const Key('track_action_remove_queue'),
+                        prefix: Icon(
+                          FLucideIcons.trash2,
+                          size: 18,
+                          color: colors.destructive,
+                        ),
+                        title: Text(
+                          'Remove from Queue',
+                          style: TextStyle(color: colors.destructive),
+                        ),
+                        onPress: () {
+                          Navigator.of(sheetContext).pop();
+                          onRemoveFromQueue();
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}

@@ -217,21 +217,23 @@ pub fn extract_waveform_peaks(
     Ok(downsample_rms_peaks(&samples, bars))
 }
 
+/// Extracts an L2-normalized 16-dimensional hybrid (YAMNet ONNX + DSP)
+/// embedding and optional AudioSet semantic tags from [path].
+pub fn extract_audio_embedding_with_yamnet(
+    path: &Path,
+    yamnet: Option<&yamnet::YamnetModel>,
+) -> Result<yamnet::HybridAudioAnalysis, IndexerError> {
+    let (samples, sample_rate) = decode_mono_samples(path)?;
+    Ok(yamnet::extract_hybrid_analysis(&samples, sample_rate, yamnet))
+}
+
 /// Extracts an L2-normalized 16-dimensional DSP acoustic feature embedding from [path]
 /// (`tempo_bpm_norm`, `rms_energy`, `dynamic_crest`, `spectral_centroid`,
 /// `spectral_rolloff`, `spectral_flux`, `zero_crossing_rate`, 3-band ratios,
 /// `onset_density`, `vocal_prominence`, and metadata prior slots).
 pub fn extract_audio_embedding(path: &Path) -> Result<Vec<f32>, IndexerError> {
-    let (samples, sample_rate) = decode_mono_samples(path)?;
-    let raw = features::extract_acoustic_features(&samples, sample_rate);
-    let mut vec = raw.to_vec();
-    let norm = vec.iter().map(|v| v * v).sum::<f32>().sqrt();
-    if norm > 0.0 {
-        for v in &mut vec {
-            *v /= norm;
-        }
-    }
-    Ok(vec)
+    let analysis = extract_audio_embedding_with_yamnet(path, None)?;
+    Ok(analysis.embedding_16d.to_vec())
 }
 
 fn downsample_rms_peaks(samples: &[f32], bars: usize) -> Vec<u8> {

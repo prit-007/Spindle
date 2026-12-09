@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
+import 'package:app_ui/src/widgets/studio_skeleton.dart';
+
 /// Renders a track's artwork poster from `file://` or `http`/`https` URIs,
 /// falling back to a Walkman-styled placeholder icon when absent or unreadable.
 class TrackArtwork extends StatelessWidget {
@@ -13,6 +15,7 @@ class TrackArtwork extends StatelessWidget {
     this.icon = FLucideIcons.music,
     this.active = false,
     this.colorSeed,
+    this.heroTag,
     super.key,
   });
 
@@ -22,6 +25,7 @@ class TrackArtwork extends StatelessWidget {
   final IconData icon;
   final bool active;
   final String? colorSeed;
+  final String? heroTag;
 
   @override
   Widget build(BuildContext context) {
@@ -61,9 +65,10 @@ class TrackArtwork extends StatelessWidget {
     final filterQuality = size <= 96 ? FilterQuality.low : FilterQuality.medium;
 
     final resolved = uri;
+    Widget child;
     if (resolved != null &&
         (resolved.scheme == 'http' || resolved.scheme == 'https')) {
-      return ClipRRect(
+      child = ClipRRect(
         borderRadius: BorderRadius.circular(borderRadius),
         child: Image.network(
           resolved.toString(),
@@ -72,12 +77,27 @@ class TrackArtwork extends StatelessWidget {
           cacheWidth: decodePx,
           filterQuality: filterQuality,
           fit: BoxFit.cover,
+          frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+            if (wasSynchronouslyLoaded || frame != null) {
+              return AnimatedOpacity(
+                opacity: 1.0,
+                duration: const Duration(milliseconds: 180),
+                child: child,
+              );
+            }
+            return StudioShimmer(
+              child: SkeletonBox(
+                width: size,
+                height: size,
+                borderRadius: borderRadius,
+              ),
+            );
+          },
           errorBuilder: (_, _, _) => fallback(),
         ),
       );
-    }
-    if (resolved != null && resolved.scheme == 'file') {
-      return ClipRRect(
+    } else if (resolved != null && resolved.scheme == 'file') {
+      child = ClipRRect(
         borderRadius: BorderRadius.circular(borderRadius),
         child: Image.file(
           File.fromUri(resolved),
@@ -89,7 +109,14 @@ class TrackArtwork extends StatelessWidget {
           errorBuilder: (_, _, _) => fallback(),
         ),
       );
+    } else {
+      child = fallback();
     }
-    return fallback();
+
+    final tag = heroTag;
+    if (tag != null) {
+      return Hero(tag: tag, child: child);
+    }
+    return child;
   }
 }

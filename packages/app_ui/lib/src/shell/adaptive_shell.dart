@@ -11,6 +11,7 @@ import 'package:app_ui/src/screens/album_view.dart';
 import 'package:app_ui/src/screens/home_view.dart';
 import 'package:app_ui/src/screens/library_view.dart';
 import 'package:app_ui/src/screens/now_playing_view.dart';
+import 'package:app_ui/src/screens/plugins_view.dart';
 import 'package:app_ui/src/screens/search_view.dart';
 import 'package:app_ui/src/screens/settings_view.dart';
 import 'package:app_ui/src/widgets/command_palette_dialog.dart';
@@ -36,6 +37,7 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
     (label: 'Home', icon: FLucideIcons.house),
     (label: 'Library', icon: FLucideIcons.libraryBig),
     (label: 'Search', icon: FLucideIcons.search),
+    (label: 'Plugins', icon: FLucideIcons.blocks),
     (label: 'Settings', icon: FLucideIcons.settings),
   ];
 
@@ -133,47 +135,117 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
           controller: widget.controller,
           onOpenAlbum: _openAlbumView,
         ),
-        2 => SearchView(controller: widget.controller),
-        _ => SettingsView(controller: widget.controller),
+        2 => SearchView(
+          controller: widget.controller,
+          onOpenAlbum: _openAlbumView,
+        ),
+        3 => PluginsView(controller: widget.controller),
+        _ => SettingsView(
+          controller: widget.controller,
+          onOpenPlugins: () => setState(() {
+            _index = 3;
+            _openAlbum = null;
+          }),
+        ),
       };
     }
 
-    final content = Column(
+    final content = Stack(
       children: [
-        Expanded(
-          child: AnimatedSwitcher(
-            duration: disableAnimations
-                ? Duration.zero
-                : const Duration(milliseconds: 240),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            transitionBuilder: (child, animation) {
-              final isAlbum = child.key is ValueKey<String> &&
-                  (child.key as ValueKey<String>).value.startsWith('album:');
-              final slide = Tween<Offset>(
-                begin: isAlbum
-                    ? const Offset(0.08, 0)
-                    : const Offset(0, 0.02),
-                end: Offset.zero,
-              ).animate(animation);
-              return FadeTransition(
-                opacity: animation,
-                child: SlideTransition(position: slide, child: child),
-              );
-            },
-            child: KeyedSubtree(
-              key: ValueKey(
-                _openAlbum != null
-                    ? 'album:${_openAlbum!.title}'
-                    : 'tab:$_index',
-              ),
-              child: body,
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ListenableBuilder(
+              listenable: widget.controller,
+              builder: (context, _) {
+                final primary = context.theme.colors.primary;
+                final accent = widget.controller.currentTrack != null
+                    ? widget.controller.activeAccentColor(primary)
+                    : primary;
+                return AnimatedContainer(
+                  key: const Key('shell_ambient_wash'),
+                  duration: disableAnimations
+                      ? Duration.zero
+                      : const Duration(milliseconds: 500),
+                  curve: Curves.easeInOutCubic,
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: const Alignment(0, -0.85),
+                      radius: 1.25,
+                      colors: [
+                        accent.withValues(
+                          alpha: widget.controller.isPlaying ? 0.14 : 0.08,
+                        ),
+                        accent.withValues(alpha: 0.02),
+                        const Color(0x00000000),
+                      ],
+                      stops: const [0.0, 0.45, 1.0],
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         ),
-        MiniPlayer(
-          controller: widget.controller,
-          onOpenNowPlaying: () => setState(() => _nowPlayingOpen = true),
+        Positioned.fill(
+          child: SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                if (compact)
+                  _ImmersiveTopHeader(
+                    key: const Key('immersive_shell_header'),
+                    title: _openAlbum?.title ?? _destinations[_index].label,
+                    controller: widget.controller,
+                    onBack: _openAlbum != null
+                        ? () => setState(() => _openAlbum = null)
+                        : null,
+                  ),
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: disableAnimations
+                        ? Duration.zero
+                        : const Duration(milliseconds: 240),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, animation) {
+                      final isAlbum = child.key is ValueKey<String> &&
+                          (child.key as ValueKey<String>)
+                              .value
+                              .startsWith('album:');
+                      final slide = Tween<Offset>(
+                        begin: isAlbum
+                            ? const Offset(0.08, 0)
+                            : const Offset(0, 0.02),
+                        end: Offset.zero,
+                      ).animate(animation);
+                      return FadeTransition(
+                        opacity: animation,
+                        child: SlideTransition(position: slide, child: child),
+                      );
+                    },
+                    child: KeyedSubtree(
+                      key: ValueKey(
+                        _openAlbum != null
+                            ? 'album:${_openAlbum!.title}'
+                            : 'tab:$_index',
+                      ),
+                      child: body,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Positioned(
+          key: const Key('floating_mini_player_overlay'),
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: MiniPlayer(
+            controller: widget.controller,
+            onOpenNowPlaying: () => setState(() => _nowPlayingOpen = true),
+          ),
         ),
       ],
     );
@@ -181,9 +253,7 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
     final shellRoot = compact
         ? FScaffold(
             key: const ValueKey('shell_root'),
-            header: FHeader(
-              title: Text(_openAlbum?.title ?? _destinations[_index].label),
-            ),
+            childPad: false,
             footer: FBottomNavigationBar(
               index: _index,
               onChange: (index) => setState(() {
@@ -219,7 +289,21 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
                     ),
                     child: FSidebarItem(
                       icon: Icon(destination.icon),
-                      label: Text(destination.label),
+                      label: index == 3 &&
+                              widget.controller.activePluginCount > 0
+                          ? Row(
+                              children: [
+                                Text(destination.label),
+                                const Spacer(),
+                                FBadge(
+                                  variant: FBadgeVariant.secondary,
+                                  child: Text(
+                                    '${widget.controller.activePluginCount} active',
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Text(destination.label),
                       selected: _index == index && _openAlbum == null,
                       onPress: () => setState(() {
                         _index = index;
@@ -227,6 +311,38 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
                       }),
                     ),
                   ),
+                if (widget.controller.pinnedItems.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+                    child: Text(
+                      'PINNED',
+                      key: const Key('sidebar_pinned_header'),
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.2,
+                        color: context.theme.colors.mutedForeground,
+                      ),
+                    ),
+                  ),
+                  for (final item in widget.controller.pinnedItems)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      child: FSidebarItem(
+                        key: Key('sidebar_pinned_$item'),
+                        icon: const Icon(FLucideIcons.pin, size: 15),
+                        label: Text(
+                          item,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        onPress: () => widget.controller.startRadio(),
+                      ),
+                    ),
+                ],
               ],
             ),
             header: FHeader(
@@ -335,6 +451,10 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
                       child: NowPlayingView(
                         controller: widget.controller,
                         liteMode: _performanceMonitor.liteMode,
+                        onOpenAlbum: (albumTitle, tracks) {
+                          setState(() => _nowPlayingOpen = false);
+                          _openAlbumView(albumTitle, tracks);
+                        },
                         onClose: () =>
                             setState(() => _nowPlayingOpen = false),
                       ),
@@ -348,4 +468,135 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
       ),
     );
   }
+}
+
+class _ImmersiveTopHeader extends StatelessWidget {
+  const _ImmersiveTopHeader({
+    required this.title,
+    required this.controller,
+    this.onBack,
+    super.key,
+  });
+
+  final String title;
+  final PlayerController controller;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final accent = controller.currentTrack != null
+            ? controller.activeAccentColor(colors.primary)
+            : colors.primary;
+        return CustomPaint(
+          painter: _ImmersiveHeaderPainter(
+            accent: accent,
+            isPlaying: controller.isPlaying,
+          ),
+          child: SizedBox(
+            height: 46,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  if (onBack != null) ...[
+                    FButton.icon(
+                      variant: FButtonVariant.ghost,
+                      size: FButtonSizeVariant.xs,
+                      onPress: onBack,
+                      child: const Icon(FLucideIcons.chevronLeft, size: 18),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.4,
+                        color: colors.foreground,
+                      ),
+                    ),
+                  ),
+                  if (controller.currentTrack != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: controller.isPlaying
+                                  ? accent
+                                  : colors.mutedForeground,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            controller.isPlaying ? 'LIVE AUDIO' : 'PAUSED',
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.8,
+                              color: controller.isPlaying
+                                  ? accent
+                                  : colors.mutedForeground,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ImmersiveHeaderPainter extends CustomPainter {
+  const _ImmersiveHeaderPainter({
+    required this.accent,
+    required this.isPlaying,
+  });
+
+  final Color accent;
+  final bool isPlaying;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final paint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          accent.withValues(alpha: isPlaying ? 0.14 : 0.06),
+          accent.withValues(alpha: 0.0),
+        ],
+      ).createShader(rect);
+    canvas.drawRect(rect, paint);
+  }
+
+  @override
+  bool shouldRepaint(_ImmersiveHeaderPainter oldDelegate) =>
+      oldDelegate.accent != accent || oldDelegate.isPlaying != isPlaying;
 }

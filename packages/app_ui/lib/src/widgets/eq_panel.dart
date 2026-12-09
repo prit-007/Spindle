@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:core_domain/core_domain.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
@@ -111,6 +112,9 @@ class _EqBandSlider extends StatelessWidget {
                 }
                 final fraction = 1.0 - (dy / constraints.maxHeight).clamp(0.0, 1.0);
                 final gain = ((fraction * 24.0) - 12.0).roundToDouble();
+                if (gain == 0.0 && band.gainDb != 0.0) {
+                  HapticFeedback.selectionClick();
+                }
                 onChanged(gain.clamp(-12.0, 12.0));
               }
 

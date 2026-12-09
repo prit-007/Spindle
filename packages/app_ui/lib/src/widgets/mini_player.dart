@@ -6,6 +6,8 @@ import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/theme/now_playing_palette.dart';
 import 'package:app_ui/src/widgets/audio_equalizer_bars.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
+import 'package:app_ui/src/widgets/marquee_text.dart';
+import 'package:app_ui/src/widgets/solid_play_icon.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
 import 'package:app_ui/src/window_size_class.dart';
 
@@ -73,6 +75,10 @@ class MiniPlayer extends StatelessWidget {
             1.0,
           )
         : 0.0;
+    final playback = controller.playback;
+    final remaining = (track.duration - playback.position).isNegative
+        ? Duration.zero
+        : track.duration - playback.position;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
@@ -90,134 +96,166 @@ class MiniPlayer extends StatelessWidget {
             controller.previous();
           }
         },
-        child: GlassSurface(
-          key: const Key('mini_player'),
-          borderRadius: BorderRadius.circular(22),
-          blurSigma: 20,
-          opacity: 0.82,
-          accentBorderColor: accent,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOutCubic,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: accent.withValues(
+                  alpha: controller.isPlaying ? 0.22 : 0.08,
+                ),
+                blurRadius: controller.isPlaying ? 20 : 10,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: GlassSurface(
+            key: const Key('mini_player'),
+            borderRadius: BorderRadius.circular(20),
+            blurSigma: 0,
+            opacity: 0.90,
+            accentBorderColor: accent.withValues(
+              alpha: controller.isPlaying ? 0.42 : 0.22,
+            ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 11,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: GestureDetector(
-                        key: const Key('mini_player_info'),
-                        behavior: HitTestBehavior.opaque,
-                        onTap: onOpenNowPlaying,
-                        child: Row(
-                          children: [
-                            AnimatedScale(
-                              scale: controller.isPlaying ? 1.0 : 0.94,
-                              duration: const Duration(milliseconds: 240),
-                              curve: Curves.easeOutCubic,
-                              child: TrackArtwork(
+              SizedBox(
+                height: 61.5,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: GestureDetector(
+                          key: const Key('mini_player_info'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: onOpenNowPlaying,
+                          child: Row(
+                            children: [
+                              TrackArtwork(
                                 uri: controller.resolvedArtworkUri(track),
-                                size: 42,
+                                size: 44,
                                 borderRadius: 12,
                                 icon: FLucideIcons.music2,
                                 colorSeed: track.album ?? track.artist,
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    track.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    MarqueeText(
+                                      MetadataCleaner.clean(track.title),
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
-                                  ),
-                                  Text(
-                                    track.artist,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: colors.mutedForeground,
+                                    MarqueeText(
+                                      MetadataCleaner.clean(track.artist),
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: colors.mutedForeground,
+                                      ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (controller.isPlaying) ...[
-                              const SizedBox(width: 8),
-                              AudioEqualizerBars(
-                                isPlaying: true,
-                                color: accent,
-                                size: 15,
+                                  ],
+                                ),
                               ),
                             ],
-                          ],
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    FButton.icon(
-                      key: const Key('mini_player_radio'),
-                      variant: FButtonVariant.ghost,
-                      size: FButtonSizeVariant.xs,
-                      onPress: () => controller.startRadio(),
-                      child: Icon(
-                        FLucideIcons.radio,
-                        size: 16,
-                        color: colors.mutedForeground,
-                      ),
-                    ),
-                    const SizedBox(width: 2),
-                    FButton.icon(
-                      variant: FButtonVariant.ghost,
-                      size: FButtonSizeVariant.xs,
-                      onPress: controller.previous,
-                      child: const Icon(FLucideIcons.skipBack, size: 17),
-                    ),
-                    const SizedBox(width: 6),
-                    GestureDetector(
-                      onTap: controller.togglePlay,
-                      child: Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: accent,
-                          shape: BoxShape.circle,
-                        ),
-                        alignment: Alignment.center,
-                        child: Icon(
-                          controller.isPlaying
-                              ? FLucideIcons.pause
-                              : FLucideIcons.play,
-                          size: 18,
-                          color: onAccent,
+                      const SizedBox(width: 8),
+                      GestureDetector(
+                        key: const Key('mini_player_play_pause'),
+                        onTap: controller.togglePlay,
+                        child: Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: accent,
+                            shape: BoxShape.circle,
+                          ),
+                          alignment: Alignment.center,
+                          child: controller.isPlaying
+                              ? Icon(
+                                  FLucideIcons.pause,
+                                  size: 18,
+                                  color: onAccent,
+                                )
+                              : SolidPlayIcon(
+                                  size: 18,
+                                  color: onAccent,
+                                ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 4),
-                    FButton.icon(
-                      variant: FButtonVariant.ghost,
-                      size: FButtonSizeVariant.xs,
-                      onPress: controller.next,
-                      child: const Icon(FLucideIcons.skipForward, size: 17),
-                    ),
-                  ],
+                      const SizedBox(width: 4),
+                      SizedBox(
+                        width: 36,
+                        height: 36,
+                        child: FButton.icon(
+                          key: const Key('mini_player_next'),
+                          variant: FButtonVariant.ghost,
+                          size: FButtonSizeVariant.xs,
+                          onPress: controller.next,
+                          child: const Icon(FLucideIcons.skipForward, size: 17),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
+              if (controller.dspProfile.crossfade > Duration.zero &&
+                  playback.isPlaying &&
+                  remaining > Duration.zero &&
+                  remaining <= controller.dspProfile.crossfade &&
+                  controller.queue.currentIndex >= 0 &&
+                  controller.queue.currentIndex + 1 <
+                      controller.queue.tracks.length) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  child: FBadge(
+                    key: const Key('crossfade_peek_pill'),
+                    variant: FBadgeVariant.secondary,
+                    child: Text(
+                      'Fading into: ${controller.queue.tracks[controller.queue.currentIndex + 1].title}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ],
               SizedBox(
-                height: 3,
+                height: 2.5,
                 width: double.infinity,
                 child: ValueListenableBuilder<PlaybackSnapshot>(
                   valueListenable: controller.playbackListenable,
                   builder: (context, snapshot, _) {
+                    if (snapshot.status == PlaybackStatus.loading) {
+                      return ColoredBox(
+                        key: const Key('mini_player_buffering_bar'),
+                        color: colors.border.withValues(alpha: 0.45),
+                        child: Align(
+                          alignment: Alignment.center,
+                          child: FractionallySizedBox(
+                            widthFactor: 0.35,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: accent,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }
                     final p = durationMs > 0
                         ? (snapshot.position.inMilliseconds / durationMs)
                             .clamp(0.0, 1.0)
@@ -246,6 +284,7 @@ class MiniPlayer extends StatelessWidget {
               ),
             ],
           ),
+        ),
         ),
       ),
     );
@@ -278,12 +317,19 @@ class _DesktopPlayerBar extends StatelessWidget {
         '${(track.sampleRate! / 1000).toStringAsFixed(track.sampleRate! % 1000 == 0 ? 0 : 1)} kHz',
     ].join(' • ');
 
+    final playback = controller.playback;
+    final remaining = (track.duration - playback.position).isNegative
+        ? Duration.zero
+        : track.duration - playback.position;
+
     return GlassSurface(
       key: const Key('desktop_player_bar'),
       borderRadius: BorderRadius.zero,
       blurSigma: 20,
       opacity: 0.84,
-      accentBorderColor: accent,
+      accentBorderColor: accent.withValues(
+        alpha: controller.isPlaying ? 0.36 : 0.18,
+      ),
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
       child: Row(
         children: [
@@ -312,10 +358,8 @@ class _DesktopPlayerBar extends StatelessWidget {
                         Row(
                           children: [
                             Flexible(
-                              child: Text(
-                                track.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                              child: MarqueeText(
+                                MetadataCleaner.clean(track.title),
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -347,10 +391,8 @@ class _DesktopPlayerBar extends StatelessWidget {
                             ],
                           ],
                         ),
-                        Text(
-                          track.artist,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        MarqueeText(
+                          MetadataCleaner.clean(track.artist),
                           style: TextStyle(
                             fontSize: 12,
                             color: colors.mutedForeground,
@@ -370,6 +412,26 @@ class _DesktopPlayerBar extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (controller.dspProfile.crossfade > Duration.zero &&
+                    playback.isPlaying &&
+                    remaining > Duration.zero &&
+                    remaining <= controller.dspProfile.crossfade &&
+                    controller.queue.currentIndex >= 0 &&
+                    controller.queue.currentIndex + 1 <
+                        controller.queue.tracks.length) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: FBadge(
+                      key: const Key('crossfade_peek_pill'),
+                      variant: FBadgeVariant.secondary,
+                      child: Text(
+                        'Fading into: ${controller.queue.tracks[controller.queue.currentIndex + 1].title}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -403,13 +465,16 @@ class _DesktopPlayerBar extends StatelessWidget {
                           shape: BoxShape.circle,
                         ),
                         alignment: Alignment.center,
-                        child: Icon(
-                          controller.isPlaying
-                              ? FLucideIcons.pause
-                              : FLucideIcons.play,
-                          size: 18,
-                          color: onAccent,
-                        ),
+                        child: controller.isPlaying
+                            ? Icon(
+                                FLucideIcons.pause,
+                                size: 18,
+                                color: onAccent,
+                              )
+                            : SolidPlayIcon(
+                                size: 18,
+                                color: onAccent,
+                              ),
                       ),
                     ),
                     const SizedBox(width: 8),

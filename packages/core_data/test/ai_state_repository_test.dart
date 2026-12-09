@@ -34,5 +34,27 @@ void main() {
     expect(loadedDsp, isNotNull);
     expect(loadedDsp!.crossfade, const Duration(seconds: 4));
     expect(loadedDsp.eqBands.first.gainDb, profile.eqBands.first.gainDb);
+
+    final scrobbleRepo = DriftScrobbleRepository(db);
+    const track = Track(
+      id: 's1',
+      title: 'Night Drive',
+      artist: 'Aurora',
+      duration: Duration(minutes: 4),
+    );
+    await scrobbleRepo.enqueuePlay(
+      track,
+      playedDuration: const Duration(seconds: 30),
+    );
+    expect(await scrobbleRepo.pendingBatch(), isEmpty);
+
+    await scrobbleRepo.enqueuePlay(
+      track,
+      playedDuration: const Duration(minutes: 3),
+    );
+    final batch = await scrobbleRepo.pendingBatch();
+    expect(batch, hasLength(1));
+    await scrobbleRepo.markSubmitted([batch.first.id]);
+    expect(await scrobbleRepo.pendingBatch(), isEmpty);
   });
 }

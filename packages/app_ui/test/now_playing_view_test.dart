@@ -3,18 +3,21 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' hide RepeatMode;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart' show MaterialApp;
 
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/screens/now_playing_view.dart';
 import 'package:app_ui/src/theme/studio_dark_theme.dart';
 import 'package:app_ui/src/widgets/ambient_backdrop.dart';
+import 'package:app_ui/src/widgets/lyrics_view.dart';
 import 'package:app_ui/src/widgets/waveform_seekbar.dart';
 
 Widget _wrap(Widget child) {
   final theme = buildStudioDarkTheme(touch: true);
-  return Directionality(
-    textDirection: TextDirection.ltr,
-    child: FTheme(data: theme, child: child),
+  return MaterialApp(
+    debugShowCheckedModeBanner: false,
+    builder: (context, inner) => FTheme(data: theme, child: inner!),
+    home: child,
   );
 }
 
@@ -70,45 +73,47 @@ void main() {
   testWidgets('long album and composer metadata does not overflow on compact width', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(360, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    for (final size in const [Size(360, 640), Size(390, 844)]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
 
-    final controller = PlayerController(
-      tracks: [
-        Track(
-          id: 'long-1',
-          title: 'Jaan Se Guzarte Hain (Extended Soundtrack Version)',
-          artist: 'Shashwat Sachdev & Khan Saab',
-          album: 'Dhurandhar The Revenge (Original Motion Picture Soundtrack)',
-          composer: 'Shashwat Sachdev & Nusrat Fateh Ali Khan',
-          genre: 'Bollywood, Indian Classical, Motion Picture Soundtrack',
-          format: 'FLAC',
-          sampleRate: 48000,
-          bitrate: 1764,
-          duration: const Duration(minutes: 5, seconds: 32),
-        ),
-      ],
-    );
-    addTearDown(controller.dispose);
+      final controller = PlayerController(
+        tracks: [
+          Track(
+            id: 'long-1',
+            title: 'Jaan Se Guzarte Hain (Extended Soundtrack Version)',
+            artist: 'Shashwat Sachdev & Khan Saab',
+            album: 'Dhurandhar The Revenge (Original Motion Picture Soundtrack)',
+            composer: 'Shashwat Sachdev & Nusrat Fateh Ali Khan',
+            genre: 'Bollywood, Indian Classical, Motion Picture Soundtrack',
+            format: 'FLAC',
+            sampleRate: 48000,
+            bitrate: 1764,
+            duration: const Duration(minutes: 5, seconds: 32),
+          ),
+        ],
+      );
 
-    await tester.pumpWidget(
-      _wrap(NowPlayingView(controller: controller)),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        _wrap(NowPlayingView(controller: controller)),
+      );
+      await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Info'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Info'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('open_tools_sheet')));
+      await tester.pumpAndSettle();
 
-    expect(
-      find.text('Dhurandhar The Revenge (Original Motion Picture Soundtrack)'),
-      findsWidgets,
-    );
-    expect(find.byType(AmbientBackdrop), findsOneWidget);
-    expect(tester.takeException(), isNull);
+      expect(
+        find.text('Dhurandhar The Revenge (Original Motion Picture Soundtrack)'),
+        findsWidgets,
+      );
+      expect(find.byType(AmbientBackdrop), findsOneWidget);
+      await tester.tap(find.byKey(const Key('close_bottom_sheet')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      addTearDown(controller.dispose);
+    }
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
   });
 
   testWidgets('NowPlayingView provides Start Radio, ReorderableListView queue, and Walkman specs card', (
@@ -124,17 +129,14 @@ void main() {
     await tester.tap(find.byKey(const Key('start_radio_button')));
     await tester.pump(const Duration(milliseconds: 300));
 
-    await tester.ensureVisible(find.text('Queue'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Queue'));
+    await tester.tap(find.byKey(const Key('open_queue_sheet')));
     await tester.pumpAndSettle();
     expect(find.byType(ReorderableList), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Info'));
+    await tester.tap(find.byKey(const Key('close_bottom_sheet')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Info'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Info'));
+
+    await tester.tap(find.byKey(const Key('open_tools_sheet')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('walkman_specs_card')), findsOneWidget);
   });
@@ -182,12 +184,7 @@ void main() {
     await tester.pumpWidget(_wrap(NowPlayingView(controller: controller)));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('UP NEXT • LYRICS • SPECS'));
-    await tester.pumpAndSettle();
-
-    await tester.ensureVisible(find.text('Queue'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Queue'));
+    await tester.tap(find.byKey(const Key('open_queue_sheet')));
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.byKey(const Key('remove_queue_0')));
@@ -203,5 +200,43 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(controller.queue.length, initialCount);
     expect(find.byKey(const Key('queue_undo_bar')), findsNothing);
+  });
+
+  testWidgets('mobile bottom sheets open and vertical drag dismisses cleanly', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    var closed = false;
+    final controller = PlayerController();
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      _wrap(
+        NowPlayingView(
+          controller: controller,
+          onClose: () => closed = true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('open_lyrics_sheet')));
+    await tester.pumpAndSettle();
+    expect(find.byType(LyricsView), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('close_bottom_sheet')));
+    await tester.pumpAndSettle();
+
+    await tester.fling(
+      find.byType(NowPlayingView),
+      const Offset(0, 260),
+      1200,
+    );
+    await tester.pumpAndSettle();
+    expect(closed, isTrue);
   });
 }

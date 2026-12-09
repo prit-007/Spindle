@@ -1,6 +1,4 @@
-import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:app_ui/src/theme/now_playing_palette.dart';
 import 'package:flutter/widgets.dart';
@@ -25,10 +23,10 @@ class MeshBackdropPainter extends CustomPainter {
 
     final hsl = HSLColor.fromColor(tint);
     final blobColors = <Color>[
-      tint.withValues(alpha: 0.44),
-      hsl.withHue((hsl.hue + 34) % 360).toColor().withValues(alpha: 0.34),
-      hsl.withHue((hsl.hue + 320) % 360).withLightness(0.26).toColor().withValues(alpha: 0.32),
-      hsl.withSaturation(0.55).withLightness(0.20).toColor().withValues(alpha: 0.36),
+      tint.withValues(alpha: 0.26),
+      hsl.withHue((hsl.hue + 34) % 360).toColor().withValues(alpha: 0.20),
+      hsl.withHue((hsl.hue + 320) % 360).withLightness(0.26).toColor().withValues(alpha: 0.18),
+      hsl.withSaturation(0.55).withLightness(0.20).toColor().withValues(alpha: 0.22),
     ];
 
     final t = phase * 2 * math.pi;
@@ -131,28 +129,10 @@ class _AmbientBackdropState extends State<AmbientBackdrop>
     super.dispose();
   }
 
-  ImageProvider? _imageProvider() {
-    final uri = widget.artworkUri;
-    if (uri == null) return null;
-    if (uri.scheme == 'http' || uri.scheme == 'https') {
-      return ResizeImage(NetworkImage(uri.toString()), width: 96, height: 96);
-    }
-    if (uri.scheme == 'file') {
-      return ResizeImage(FileImage(File.fromUri(uri)), width: 96, height: 96);
-    }
-    return null;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final provider = _imageProvider();
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final resolvedTint = NowPlayingPalette.resolveTint(widget.tint);
-    final crossFadeDuration = disableAnimations
-        ? Duration.zero
-        : (widget.liteMode
-            ? const Duration(milliseconds: 300)
-            : const Duration(milliseconds: 600));
     final tintDuration = disableAnimations
         ? Duration.zero
         : (widget.liteMode
@@ -173,35 +153,9 @@ class _AmbientBackdropState extends State<AmbientBackdrop>
                   phase: _meshController.value,
                 ),
               ),
-            ),
-          AnimatedSwitcher(
-            duration: crossFadeDuration,
-            switchInCurve: Curves.easeInOut,
-            switchOutCurve: Curves.easeInOut,
-            child: (widget.enableBlur &&
-                    !widget.liteMode &&
-                    provider != null &&
-                    !disableAnimations)
-                ? SizedBox.expand(
-                    key: ValueKey(widget.artworkUri.toString()),
-                    child: Transform.scale(
-                      scale: 1.15,
-                      child: ImageFiltered(
-                        imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                        child: Opacity(
-                          opacity: 0.45,
-                          child: Image(
-                            image: provider,
-                            fit: BoxFit.cover,
-                            filterQuality: FilterQuality.low,
-                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                          ),
-                        ),
-                      ),
-                    ),
-                  )
-                : const SizedBox.expand(key: ValueKey('no-blur-backdrop')),
-          ),
+            )
+          else
+            ColoredBox(color: widget.baseColor),
           AnimatedContainer(
             duration: tintDuration,
             curve: Curves.easeInOutCubic,
@@ -210,8 +164,8 @@ class _AmbientBackdropState extends State<AmbientBackdrop>
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  resolvedTint.withValues(alpha: 0.28),
-                  widget.baseColor.withValues(alpha: 0.84),
+                  resolvedTint.withValues(alpha: 0.22),
+                  widget.baseColor.withValues(alpha: 0.82),
                   widget.baseColor,
                 ],
                 stops: const [0.0, 0.62, 1.0],

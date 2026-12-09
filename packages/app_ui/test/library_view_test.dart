@@ -72,4 +72,21 @@ void main() {
     expect(find.byKey(const Key('library_radio_button')), findsOneWidget);
     expect(find.text('Most Played'), findsOneWidget);
   });
+
+  testWidgets('LibraryView shows animated ScanProgressRing while loading', (
+    tester,
+  ) async {
+    final controller = PlayerController(
+      libraryTracks: const <Track>[],
+      onRescanLibrary: () async {},
+    );
+    addTearDown(controller.dispose);
+
+    controller.setLibraryLoading(true);
+    await tester.pumpWidget(_wrap(LibraryView(controller: controller)));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.byType(ScanProgressRing), findsOneWidget);
+    expect(find.text('Scanning your library…'), findsOneWidget);
+  });
 }
