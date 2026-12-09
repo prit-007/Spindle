@@ -6,7 +6,7 @@ import 'package:app_ui/src/theme/studio_dark_theme.dart';
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show Color;
-
+import 'package:local_ai/local_ai.dart';
 enum LibrarySortMode {
   title('Title'),
   artist('Artist'),
@@ -24,6 +24,7 @@ final class PlayerController extends ChangeNotifier {
     List<Track>? tracks,
     List<Track>? libraryTracks,
     PlaybackCoordinator? coordinator,
+    this._playlistRepository,
     this.libraryRepository,
     this.playHistoryRepository,
     this.embeddingRepository,
@@ -38,19 +39,24 @@ final class PlayerController extends ChangeNotifier {
     this.onSearchPlugins,
     this.onResolveTrackStream,
     this.onFetchSuggestedTracks,
+    this.onSaveDeviceDsp,
+    this.onLoadDeviceDsp,
+    LocalAiTrainer? aiTrainer,
     bool initialOnlineArtworkConsent = false,
   }) : _coordinator = coordinator,
        _radioRecommender = radioRecommender ?? RadioRecommender(),
+       _aiTrainer = aiTrainer ?? LocalAiTrainer(),
        _smartReplaceEnabled = initialSmartReplaceEnabled,
        _onlineArtworkConsent = initialOnlineArtworkConsent,
        _queue =
            coordinator?.queue ??
            QueueController(initialTracks: tracks ?? demoLibrary),
-       _ownsQueue = coordinator == null,
-       _libraryTracks = List<Track>.of(
-         libraryTracks ??
-             (coordinator == null ? demoLibrary : const <Track>[]),
-       ) {
+        _ownsQueue = coordinator == null,
+        _libraryTracks = List<Track>.of(
+          libraryTracks ??
+              (coordinator == null ? demoLibrary : const <Track>[]),
+        ),
+        _playlists = <Playlist>[] {
     _snapshot = _queue.snapshot;
     _playback =
         coordinator?.currentState ??
@@ -86,6 +92,9 @@ final class PlayerController extends ChangeNotifier {
     }
     if (_libraryTracks.isNotEmpty) {
       unawaited(refreshAiRecommendations());
+    }
+    if (_playlistRepository != null) {
+      unawaited(_loadPlaylists());
     }
   }
 
@@ -152,8 +161,17 @@ final class PlayerController extends ChangeNotifier {
   final Future<List<Track>> Function(String query)? onSearchPlugins;
   final Future<Track> Function(Track track)? onResolveTrackStream;
   final Future<List<Track>> Function()? onFetchSuggestedTracks;
+  final Future<void> Function(String deviceId, DspProfile profile)?
+  onSaveDeviceDsp;
+  final Future<DspProfile?> Function(String deviceId)? onLoadDeviceDsp;
+  final LocalAiTrainer _aiTrainer;
+  final PlaylistCurator _playlistCurator = const PlaylistCurator();
   final List<Track> _suggestedTracks = <Track>[];
   final List<Track> _aiRecommendations = <Track>[];
+  MoodFilter _homeMoodFilter = MoodFilter.all;
+  Timer? _sleepTimer;
+  DateTime? _sleepTimerEndsAt;
+  double? _preFadeVolume;
   final Map<String, Uri?> _onlineArtworkCache = <String, Uri?>{};
   final Map<String, Color> _extractedColorCache = <String, Color>{};
   final Set<String> _extractingColors = <String>{};
@@ -180,6 +198,12 @@ final class PlayerController extends ChangeNotifier {
   final Map<String, int> _playCounts = <String, int>{};
   Duration _lyricOffset = Duration.zero;
   bool _disposed = false;
+
+  final PlaylistRepository? _playlistRepository;
+  final List<Playlist> _playlists;
+
+  bool get hasPlaylists => _playlists.isNotEmpty;
+  List<Playlist> get playlists => List<Playlist>.unmodifiable(_playlists);
 
   QueueSnapshot get queue => _snapshot;
 
@@ -219,6 +243,133 @@ final class PlayerController extends ChangeNotifier {
 
   List<Track> get aiRecommendations =>
       List<Track>.unmodifiable(_aiRecommendations);
+
+  MoodFilter get homeMoodFilter => _homeMoodFilter;
+
+  Duration? get sleepTimerRemaining {
+    final ends = _sleepTimerEndsAt;
+    if (ends == null) return null;
+    final rem = ends.difference(DateTime.now());
+    return rem.isNegative ? Duration.zero : rem;
+  }
+
+  void setHomeMoodFilter(MoodFilter mood) {
+    if (_homeMoodFilter == mood) return;
+    _homeMoodFilter = mood;
+    _notify();
+    unawaited(refreshAiRecommendations());
+  }
+
+  void startSleepTimer(Duration duration) {
+    cancelSleepTimer();
+    _sleepTimerEndsAt = DateTime.now().add(duration);
+    _preFadeVolume = _volume;
+    _sleepTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      final rem = sleepTimerRemaining;
+      if (rem == null || rem <= Duration.zero) {
+        cancelSleepTimer();
+        if (isPlaying) {
+          unawaited(togglePlay());
+        }
+        return;
+      }
+      if (rem <= const Duration(seconds: 20) && _preFadeVolume != null) {
+        final t = rem.inMilliseconds / 20000.0;
+        final logScale = (t * t).clamp(0.0, 1.0);
+        setVolume(_preFadeVolume! * logScale);
+      } else {
+        _notify();
+      }
+    });
+    _notify();
+  }
+
+  void cancelSleepTimer() {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    _sleepTimerEndsAt = null;
+    if (_preFadeVolume != null) {
+      _volume = _preFadeVolume!;
+      _preFadeVolume = null;
+    }
+    _notify();
+  }
+
+  Future<PlaylistCopilotResult> suggestBetterPlaylistTracks(
+    List<Track> playlistTracks,
+  ) async {
+    final embeddings = embeddingRepository != null
+        ? await embeddingRepository!.allEmbeddings()
+        : const <String, List<double>>{};
+    final ctx = AiContext.fromHour(
+      DateTime.now().hour,
+      dayOfWeek: DateTime.now().weekday,
+      mood: _homeMoodFilter,
+    );
+    final scores = <String, double>{
+      for (final t in _libraryTracks)
+        if (embeddings[t.id] case final vec?)
+          t.id: _aiTrainer.predictAffinity(vec, ctx),
+    };
+    return _playlistCurator.suggestBetterSongsForPlaylist(
+      playlistTracks: playlistTracks,
+      libraryCandidates: _libraryTracks,
+      embeddings: embeddings,
+      affinityScores: scores,
+    );
+  }
+
+  /// Number of playback interactions learned by the on-device AI trainer.
+  int get trainedAiEvents => _aiTrainer.trainedEventCount;
+
+  /// Human-readable description of the audio embedding & tagging stack.
+  String get aiEmbeddingModelLabel =>
+      'YAMNet ONNX (Apache-2.0, 521 classes) + 16D Rust DSP';
+
+  /// Human-readable description of the offline personalization ranker.
+  String get aiPersonalizerLabel =>
+      'Two-Tower Online SGD + LinUCB Bandit + MMR Reranker';
+
+  /// Returns tracks most acoustically & behaviorally similar to [seed].
+  Future<List<({Track track, double similarity})>> similarTracksFor(
+    Track seed, {
+    int limit = 10,
+  }) async {
+    final embeddings = embeddingRepository != null
+        ? await embeddingRepository!.allEmbeddings()
+        : const <String, List<double>>{};
+    final ctx = AiContext.fromHour(
+      DateTime.now().hour,
+      dayOfWeek: DateTime.now().weekday,
+      mood: _homeMoodFilter,
+    );
+    final scores = <String, double>{
+      for (final t in _libraryTracks)
+        if (embeddings[t.id] case final vec?)
+          t.id: _aiTrainer.predictAffinity(vec, ctx),
+    };
+    return _playlistCurator.similarTracks(
+      seed: seed,
+      libraryCandidates: _libraryTracks,
+      embeddings: embeddings,
+      affinityScores: scores,
+      limit: limit,
+    );
+  }
+
+  /// Starts playback on [seed] followed by AI-ranked similar tracks.
+  Future<void> startSimilarRadio(Track seed) async {
+    final similar = await similarTracksFor(seed, limit: 19);
+    final queue = <Track>[seed, for (final entry in similar) entry.track];
+    await playTracks(queue);
+  }
+
+  /// Resets learned AI taste weights to a fresh neutral state.
+  void resetAiTaste() {
+    _aiTrainer.reset();
+    unawaited(refreshAiRecommendations());
+    _notify();
+  }
 
   Future<void> refreshAiRecommendations({Track? seed}) async {
     final targetSeed =
@@ -789,6 +940,14 @@ final class PlayerController extends ChangeNotifier {
 
   Future<void> setAudioOutputDevice(String? deviceId) async {
     _audioOutputDevice = deviceId;
+    if (deviceId != null && onLoadDeviceDsp != null) {
+      final saved = await onLoadDeviceDsp!(deviceId);
+      if (saved != null && !_disposed) {
+        _dspProfile = saved;
+        _selectedPreset = null;
+        await _coordinator?.setDspProfile(_dspProfile);
+      }
+    }
     _notify();
     await _coordinator?.setAudioOutputDevice(deviceId);
   }
@@ -797,6 +956,107 @@ final class PlayerController extends ChangeNotifier {
     _dspProfile = _dspProfile.copyWith(crossfade: crossfade);
     _notify();
     await _coordinator?.setDspProfile(_dspProfile);
+    if (_audioOutputDevice case final dev?) {
+      await onSaveDeviceDsp?.call(dev, _dspProfile);
+    }
+  }
+
+  Future<void> _loadPlaylists() async {
+    if (_playlistRepository == null) return;
+    final playlists = await _playlistRepository.allPlaylists();
+    _playlists
+      ..clear()
+      ..addAll(playlists);
+    _notify();
+  }
+
+  Future<Playlist> createPlaylist(String name) async {
+    if (_playlistRepository == null) {
+      throw StateError('PlaylistRepository is not available.');
+    }
+    final playlist = await _playlistRepository.createPlaylist(name);
+    _playlists.add(playlist);
+    _playlists.sort(
+      (a, b) => (b.updatedAt?.millisecondsSinceEpoch ?? 0)
+          .compareTo(a.updatedAt?.millisecondsSinceEpoch ?? 0),
+    );
+    _notify();
+    return playlist;
+  }
+
+  Future<bool> renamePlaylist(String id, String newName) async {
+    if (_playlistRepository == null) return false;
+    final ok = await _playlistRepository.renamePlaylist(id, newName);
+    if (ok) {
+      final index = _playlists.indexWhere((p) => p.id == id);
+      if (index != -1) {
+        _playlists[index] = _playlists[index].copyWith(name: newName);
+        _notify();
+      }
+    }
+    return ok;
+  }
+
+  Future<bool> deletePlaylist(String id) async {
+    if (_playlistRepository == null) return false;
+    final ok = await _playlistRepository.deletePlaylist(id);
+    if (ok) {
+      _playlists.removeWhere((p) => p.id == id);
+      _notify();
+    }
+    return ok;
+  }
+
+  Future<bool> setPlaylistTracks(String id, List<Track> tracks) async {
+    if (_playlistRepository == null) return false;
+    final ok = await _playlistRepository.setTracks(id, tracks);
+    if (ok) {
+      await _loadPlaylists();
+    }
+    return ok;
+  }
+
+  Future<int> addTracksToPlaylist(String id, List<Track> tracks) async {
+    if (_playlistRepository == null) return 0;
+    final added = await _playlistRepository.addTracks(id, tracks);
+    if (added > 0) {
+      await _loadPlaylists();
+    }
+    return added;
+  }
+
+  Future<bool> removeTrackFromPlaylist(String id, String trackId) async {
+    if (_playlistRepository == null) return false;
+    final ok = await _playlistRepository.removeTrack(id, trackId);
+    if (ok) {
+      await _loadPlaylists();
+    }
+    return ok;
+  }
+
+  Future<bool> reorderPlaylistTrack(String id, int oldIndex, int newIndex) async {
+    if (_playlistRepository == null) return false;
+    final ok = await _playlistRepository.reorderTrack(id, oldIndex, newIndex);
+    if (ok) {
+      await _loadPlaylists();
+    }
+    return ok;
+  }
+
+  Future<void> playPlaylist(String id, {int startIndex = 0}) async {
+    Playlist? found;
+    for (final p in _playlists) {
+      if (p.id == id) {
+        found = p;
+        break;
+      }
+    }
+    final playlist = found;
+    if (playlist == null || playlist.tracks.isEmpty) {
+      return;
+    }
+    final index = startIndex.clamp(0, playlist.tracks.length - 1);
+    await playTracks(playlist.tracks, startIndex: index);
   }
 
   Future<void> playTracks(List<Track> tracks, {int startIndex = 0}) async {
@@ -908,6 +1168,7 @@ final class PlayerController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _sleepTimer?.cancel();
     _playbackNotifier.dispose();
     unawaited(_subscription.cancel());
     unawaited(_engineSubscription.cancel());

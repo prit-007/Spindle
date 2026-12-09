@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:local_ai/local_ai.dart';
 
 import 'package:app_ui/src/player_controller.dart';
 
@@ -501,6 +502,44 @@ void main() {
     await controller.refreshAiRecommendations();
     expect(controller.aiRecommendations, isNotEmpty);
     expect(controller.aiRecommendations.first.id, 'e1');
+  });
+
+  test('sleepTimer, mood filter, device auto-EQ, and playlist co-pilot work', () async {
+    DspProfile? savedProfile;
+    String? savedDevice;
+    final loadedProfile = DspProfile.fromPreset(
+      EqPreset.vocal,
+      crossfade: const Duration(seconds: 6),
+    );
+    final controller = PlayerController(
+      onSaveDeviceDsp: (deviceId, profile) async {
+        savedDevice = deviceId;
+        savedProfile = profile;
+      },
+      onLoadDeviceDsp: (deviceId) async =>
+          deviceId == 'usb_dac' ? loadedProfile : null,
+    );
+    addTearDown(controller.dispose);
+
+    controller.setHomeMoodFilter(MoodFilter.focus);
+    expect(controller.homeMoodFilter, MoodFilter.focus);
+
+    controller.startSleepTimer(const Duration(minutes: 15));
+    expect(controller.sleepTimerRemaining, isNotNull);
+    controller.cancelSleepTimer();
+    expect(controller.sleepTimerRemaining, isNull);
+
+    await controller.setAudioOutputDevice('usb_dac');
+    expect(controller.dspProfile.crossfade, const Duration(seconds: 6));
+
+    await controller.setCrossfade(const Duration(seconds: 3));
+    expect(savedDevice, 'usb_dac');
+    expect(savedProfile?.crossfade, const Duration(seconds: 3));
+
+    final copilot = await controller.suggestBetterPlaylistTracks(
+      PlayerController.demoLibrary.take(2).toList(),
+    );
+    expect(copilot.suggestions, isNotEmpty);
   });
 }
 

@@ -15,6 +15,9 @@ use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 use walkdir::WalkDir;
 
+pub mod features;
+pub mod yamnet;
+
 /// Metadata and pre-computed waveform peaks extracted from a single audio file.
 ///
 /// Returned as flat owned data so Dart can persist it into Drift SQLite
@@ -110,8 +113,8 @@ pub fn compute_dedup_hash(path: &Path) -> Result<u64, IndexerError> {
     Ok(hash)
 }
 
-/// Decodes an audio file into mono `f32` PCM samples using `symphonia`.
-fn decode_mono_samples(path: &Path) -> Result<Vec<f32>, IndexerError> {
+/// Decodes an audio file into mono `f32` PCM samples and its sample rate.
+fn decode_mono_samples(path: &Path) -> Result<(Vec<f32>, u32), IndexerError> {
     let file = File::open(path).map_err(|e| IndexerError::Io(e.to_string()))?;
     let len = file
         .metadata()
@@ -141,6 +144,7 @@ fn decode_mono_samples(path: &Path) -> Result<Vec<f32>, IndexerError> {
         .default_track()
         .ok_or_else(|| IndexerError::UnsupportedOrCorrupt("no default audio track".into()))?;
     let track_id = track.id;
+    let sample_rate = track.codec_params.sample_rate.unwrap_or(44_100);
 
     let mut decoder = symphonia::default::get_codecs()
         .make(&track.codec_params, &DecoderOptions::default())
@@ -199,7 +203,7 @@ fn decode_mono_samples(path: &Path) -> Result<Vec<f32>, IndexerError> {
         ));
     }
 
-    Ok(samples)
+    Ok((samples, sample_rate))
 }
 
 /// Extracts `target_bars` (clamped to `120..=200`) normalized RMS peaks (`0..=255`)
@@ -209,45 +213,18 @@ pub fn extract_waveform_peaks(
     target_bars: usize,
 ) -> Result<Vec<u8>, IndexerError> {
     let bars = target_bars.clamp(120, 200);
-    let samples = decode_mono_samples(path)?;
+    let (samples, _) = decode_mono_samples(path)?;
     Ok(downsample_rms_peaks(&samples, bars))
 }
 
-/// Extracts an L2-normalized 16-dimensional acoustic feature embedding from [path]
-/// (8 temporal RMS energy bins + 4 zero-crossing bins + 4 spectral-delta bins).
+/// Extracts an L2-normalized 16-dimensional DSP acoustic feature embedding from [path]
+/// (`tempo_bpm_norm`, `rms_energy`, `dynamic_crest`, `spectral_centroid`,
+/// `spectral_rolloff`, `spectral_flux`, `zero_crossing_rate`, 3-band ratios,
+/// `onset_density`, `vocal_prominence`, and metadata prior slots).
 pub fn extract_audio_embedding(path: &Path) -> Result<Vec<f32>, IndexerError> {
-    let samples = decode_mono_samples(path)?;
-    const DIMS: usize = 16;
-    let mut vec = vec![0.0_f32; DIMS];
-    let total = samples.len();
-
-    // 8 temporal RMS energy bins + 4 zero-crossing rate bins + 4 first-difference energy bins.
-    for (i, slot) in vec.iter_mut().enumerate().take(8) {
-        let start = (i * total) / 8;
-        let end = (((i + 1) * total) / 8).max(start + 1).min(total);
-        let slice = &samples[start..end];
-        let rms = (slice.iter().map(|s| s * s).sum::<f32>() / slice.len() as f32).sqrt();
-        *slot = rms;
-    }
-
-    for i in 0..4 {
-        let start = (i * total) / 4;
-        let end = (((i + 1) * total) / 4).max(start + 1).min(total);
-        let slice = &samples[start..end];
-        let mut crossings = 0usize;
-        let mut diff_energy = 0.0_f32;
-        for pair in slice.windows(2) {
-            if (pair[0] >= 0.0) != (pair[1] >= 0.0) {
-                crossings += 1;
-            }
-            let d = pair[1] - pair[0];
-            diff_energy += d * d;
-        }
-        let denom = (slice.len().saturating_sub(1)).max(1) as f32;
-        vec[8 + i] = crossings as f32 / denom;
-        vec[12 + i] = (diff_energy / denom).sqrt();
-    }
-
+    let (samples, sample_rate) = decode_mono_samples(path)?;
+    let raw = features::extract_acoustic_features(&samples, sample_rate);
+    let mut vec = raw.to_vec();
     let norm = vec.iter().map(|v| v * v).sum::<f32>().sqrt();
     if norm > 0.0 {
         for v in &mut vec {
@@ -641,6 +618,42 @@ mod tests {
         assert_eq!(embedding.len(), 16);
         let norm: f32 = embedding.iter().map(|v| v * v).sum::<f32>().sqrt();
         assert!((norm - 1.0).abs() < 1e-4, "expected unit norm, got {norm}");
+
+        // Pure 440Hz sine has higher ZCR/centroid than 80Hz sub-bass sine
+        let low = features::extract_acoustic_features(
+            &(0..4410).map(|i| (2.0 * std::f32::consts::PI * 80.0 * i as f32 / 44100.0).sin()).collect::<Vec<_>>(),
+            44100,
+        );
+        let high = features::extract_acoustic_features(
+            &(0..4410).map(|i| (2.0 * std::f32::consts::PI * 3000.0 * i as f32 / 44100.0).sin()).collect::<Vec<_>>(),
+            44100,
+        );
+        assert!(high[6] > low[6], "3kHz ZCR should exceed 80Hz ZCR");
+        assert!(high[3] > low[3], "3kHz centroid should exceed 80Hz centroid");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn yamnet_frontend_resamples_computes_log_mel_and_falls_back_cleanly() {
+        let samples_48k: Vec<f32> = (0..48_000)
+            .map(|i| (2.0 * std::f32::consts::PI * 440.0 * i as f32 / 48_000.0).sin() * 0.5)
+            .collect();
+        let resampled = yamnet::resample_to_16khz(&samples_48k, 48_000);
+        assert_eq!(resampled.len(), yamnet::YAMNET_SAMPLE_RATE as usize);
+
+        let patches = yamnet::compute_log_mel_patches(&resampled, 4);
+        assert!(!patches.is_empty());
+        assert_eq!(
+            patches[0].len(),
+            yamnet::YAMNET_PATCH_FRAMES * yamnet::YAMNET_MEL_BINS
+        );
+        assert!(patches[0].iter().all(|v| v.is_finite()));
+
+        assert!(yamnet::YamnetModel::from_onnx_path(Path::new("/nonexistent/yamnet.onnx")).is_err());
+
+        let hybrid = yamnet::extract_hybrid_analysis(&samples_48k, 48_000, None);
+        assert!(!hybrid.used_yamnet);
+        let norm: f32 = hybrid.embedding_16d.iter().map(|v| v * v).sum::<f32>().sqrt();
+        assert!((norm - 1.0).abs() < 1e-4);
     }
 }

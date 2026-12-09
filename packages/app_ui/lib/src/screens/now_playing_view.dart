@@ -14,6 +14,7 @@ import 'package:core_domain/core_domain.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' hide RepeatMode;
 import 'package:forui/forui.dart';
+import 'package:local_ai/local_ai.dart';
 
 String? _dapBadgeText(Track track) {
   final format = track.format?.toUpperCase();
@@ -77,6 +78,8 @@ class _NowPlayingViewState extends State<NowPlayingView>
       DraggableScrollableController();
   ({Track track, int index})? _pendingRemoved;
   Timer? _undoTimer;
+  PlaylistCopilotResult? _copilotResult;
+  bool _loadingCopilot = false;
 
   PlayerController get controller => widget.controller;
   VoidCallback? get onClose => widget.onClose;
@@ -766,7 +769,75 @@ class _NowPlayingViewState extends State<NowPlayingView>
               }
               return SingleChildScrollView(
                 padding: const EdgeInsets.only(top: 8),
-                child: _metadata(context, track),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    GlassSurface(
+                      borderRadius: BorderRadius.circular(16),
+                      accentBorderColor: context.theme.colors.primary,
+                      opacity: 0.72,
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                FLucideIcons.sparkles,
+                                size: 15,
+                                color: context.theme.colors.primary,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  'AI SONIC INTELLIGENCE',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 1.1,
+                                    color: context.theme.colors.mutedForeground,
+                                  ),
+                                ),
+                              ),
+                              FBadge(
+                                variant: FBadgeVariant.secondary,
+                                child: Text('${controller.trainedAiEvents} events'),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            controller.aiEmbeddingModelLabel,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: context.theme.colors.foreground,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: FButton(
+                              key: const Key('now_playing_similar_radio_button'),
+                              size: FButtonSizeVariant.xs,
+                              mainAxisSize: MainAxisSize.min,
+                              variant: FButtonVariant.outline,
+                              prefix: const Icon(FLucideIcons.radio, size: 14),
+                              onPress: () => controller.startSimilarRadio(track),
+                              child: const Text(
+                                'More Like This',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _metadata(context, track),
+                  ],
+                ),
               );
             },
           ),
@@ -788,6 +859,117 @@ class _NowPlayingViewState extends State<NowPlayingView>
     }
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
+            children: [
+              FButton(
+                key: const Key('suggest_better_songs_btn'),
+                size: FButtonSizeVariant.xs,
+                mainAxisSize: MainAxisSize.min,
+                variant: FButtonVariant.outline,
+                onPress: _loadingCopilot
+                    ? null
+                    : () async {
+                        setState(() => _loadingCopilot = true);
+                        final result = await controller
+                            .suggestBetterPlaylistTracks(queue.tracks);
+                        if (!mounted) return;
+                        setState(() {
+                          _copilotResult = result;
+                          _loadingCopilot = false;
+                        });
+                      },
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(FLucideIcons.sparkles, size: 13, color: colors.primary),
+                    const SizedBox(width: 6),
+                    Text(
+                      _loadingCopilot
+                          ? 'Analyzing Taste...'
+                          : 'Suggest Better Songs',
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              if (_copilotResult != null)
+                FButton.icon(
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.xs,
+                  onPress: () => setState(() => _copilotResult = null),
+                  child: const Icon(FLucideIcons.x, size: 14),
+                ),
+            ],
+          ),
+        ),
+        if (_copilotResult != null && _copilotResult!.suggestions.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: GlassSurface(
+              borderRadius: BorderRadius.circular(14),
+              accentBorderColor: colors.primary,
+              opacity: 0.72,
+              padding: const EdgeInsets.all(10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'AI CO-PILOT PICKS',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.1,
+                      color: colors.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  for (final s in _copilotResult!.suggestions.take(3))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${s.track.title} • ${s.track.artist}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: colors.foreground,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            '${(s.matchScore * 100).round()}% Match',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: colors.primary,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          FButton(
+                            size: FButtonSizeVariant.xs,
+                            mainAxisSize: MainAxisSize.min,
+                            variant: FButtonVariant.primary,
+                            onPress: () => controller.addToQueue(s.track),
+                            child: const Text('+ Add'),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
         Expanded(
           child: Overlay(
             initialEntries: [
@@ -982,28 +1164,40 @@ class _NowPlayingViewState extends State<NowPlayingView>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Icon(FLucideIcons.disc3, size: 15, color: colors.primary),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'SIGNAL PATH & METADATA',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.1,
-                      color: colors.mutedForeground,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(FLucideIcons.disc3, size: 15, color: colors.primary),
+                    const SizedBox(width: 6),
+                    Text(
+                      'SIGNAL PATH & METADATA',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.1,
+                        color: colors.mutedForeground,
+                      ),
                     ),
-                  ),
+                  ],
                 ),
                 if (dapBadge != null)
-                  Text(
-                    dapBadge,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: colors.primary,
+                  FBadge(
+                    variant: FBadgeVariant.secondary,
+                    child: Text(
+                      dapBadge,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: colors.primary,
+                      ),
                     ),
                   ),
               ],
@@ -1333,6 +1527,31 @@ class _NowPlayingViewState extends State<NowPlayingView>
                   variant: FButtonVariant.outline,
                   onPress: () => controller.startRadio(),
                   child: const Text('Radio'),
+                ),
+                FButton(
+                  key: const Key('sleep_timer_pill'),
+                  size: FButtonSizeVariant.xs,
+                  mainAxisSize: MainAxisSize.min,
+                  variant: controller.sleepTimerRemaining != null
+                      ? FButtonVariant.primary
+                      : FButtonVariant.outline,
+                  onPress: () {
+                    final rem = controller.sleepTimerRemaining;
+                    if (rem == null) {
+                      controller.startSleepTimer(const Duration(minutes: 15));
+                    } else if (rem.inMinutes < 20) {
+                      controller.startSleepTimer(const Duration(minutes: 30));
+                    } else if (rem.inMinutes < 45) {
+                      controller.startSleepTimer(const Duration(minutes: 60));
+                    } else {
+                      controller.cancelSleepTimer();
+                    }
+                  },
+                  child: Text(
+                    controller.sleepTimerRemaining == null
+                        ? 'Sleep'
+                        : 'Sleep ${(controller.sleepTimerRemaining!.inSeconds / 60).ceil()}m',
+                  ),
                 ),
               ],
             ),

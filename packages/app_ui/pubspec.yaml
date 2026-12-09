@@ -38,6 +38,8 @@ dependencies:
   forui: 0.28.1
   core_domain:
     path: ../core_domain
+  local_ai:
+    path: ../local_ai
 dev_dependencies:
   flutter_test:
     sdk: flutter

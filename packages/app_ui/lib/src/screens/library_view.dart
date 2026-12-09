@@ -1,12 +1,15 @@
 import 'package:core_domain/core_domain.dart';
-import 'package:flutter/widgets.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
 
 import 'package:app_ui/src/player_controller.dart';
+import 'package:app_ui/src/screens/playlist_view.dart';
 import 'package:app_ui/src/widgets/audio_equalizer_bars.dart';
+import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
 
-enum _LibraryTab { tracks, albums, artists }
+enum _LibraryTab { tracks, albums, artists, playlists }
 
 class LibraryView extends StatefulWidget {
   const LibraryView({
@@ -114,6 +117,7 @@ class _LibraryViewState extends State<LibraryView> {
                   _LibraryTab.tracks => _tracksList(context, tracks),
                   _LibraryTab.albums => _albumsGrid(context, tracks),
                   _LibraryTab.artists => _artistsList(context, tracks),
+                  _LibraryTab.playlists => _playlistsList(context),
                 },
               ),
             ],
@@ -125,60 +129,87 @@ class _LibraryViewState extends State<LibraryView> {
 
   Widget _headerControls(BuildContext context, int count) {
     final colors = context.theme.colors;
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Text(
-          '$count tracks',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: colors.mutedForeground,
-            fontWeight: FontWeight.w500,
+    final accent = widget.controller.activeAccentColor(colors.primary);
+    final losslessCount = widget.controller.libraryTracks.where((t) {
+      final fmt = t.format?.toUpperCase() ?? '';
+      return fmt == 'FLAC' ||
+          fmt == 'WAV' ||
+          fmt == 'ALAC' ||
+          (t.sampleRate ?? 0) > 44100;
+    }).length;
+    return GlassSurface(
+      borderRadius: BorderRadius.circular(18),
+      accentBorderColor: accent,
+      opacity: 0.72,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                '$count tracks',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: colors.foreground,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                ),
+              ),
+              if (losslessCount > 0)
+                FBadge(
+                  variant: FBadgeVariant.secondary,
+                  child: Text('$losslessCount Lossless'),
+                ),
+            ],
           ),
-        ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            if (widget.controller.canRescanLibrary)
-              FButton.icon(
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (widget.controller.canRescanLibrary)
+                FButton.icon(
+                  variant: FButtonVariant.outline,
+                  size: FButtonSizeVariant.sm,
+                  onPress: widget.controller.rescanLibrary,
+                  child: const Icon(FLucideIcons.refreshCw, size: 16),
+                ),
+              FButton(
+                size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.min,
+                prefix: const Icon(FLucideIcons.play, size: 16),
+                onPress: () => widget.controller.playAll(shuffle: false),
+                child: const Text('Play all'),
+              ),
+              FButton(
+                key: const Key('library_radio_button'),
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
-                onPress: widget.controller.rescanLibrary,
-                child: const Icon(FLucideIcons.refreshCw, size: 16),
+                mainAxisSize: MainAxisSize.min,
+                prefix: const Icon(FLucideIcons.radio, size: 16),
+                onPress: () => widget.controller.startRadio(),
+                child: const Text('Radio'),
               ),
-            FButton(
-              size: FButtonSizeVariant.sm,
-              mainAxisSize: MainAxisSize.min,
-              prefix: const Icon(FLucideIcons.play, size: 16),
-              onPress: () => widget.controller.playAll(shuffle: false),
-              child: const Text('Play all'),
-            ),
-            FButton(
-              key: const Key('library_radio_button'),
-              variant: FButtonVariant.outline,
-              size: FButtonSizeVariant.sm,
-              mainAxisSize: MainAxisSize.min,
-              prefix: const Icon(FLucideIcons.radio, size: 16),
-              onPress: () => widget.controller.startRadio(),
-              child: const Text('Radio'),
-            ),
-            FButton(
-              variant: FButtonVariant.outline,
-              size: FButtonSizeVariant.sm,
-              mainAxisSize: MainAxisSize.min,
-              prefix: const Icon(FLucideIcons.shuffle, size: 16),
-              onPress: () => widget.controller.playAll(shuffle: true),
-              child: const Text('Shuffle'),
-            ),
-          ],
-        ),
-      ],
+              FButton(
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.min,
+                prefix: const Icon(FLucideIcons.shuffle, size: 16),
+                onPress: () => widget.controller.playAll(shuffle: true),
+                child: const Text('Shuffle'),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -194,11 +225,24 @@ class _LibraryViewState extends State<LibraryView> {
             _tabChip('Tracks', _LibraryTab.tracks),
             _tabChip('Albums', _LibraryTab.albums),
             _tabChip('Artists', _LibraryTab.artists),
+            _tabChip('Playlists', _LibraryTab.playlists),
           ],
         ),
         Wrap(
           spacing: 4,
           children: [
+            if (widget.controller.hasPlaylists || _tab == _LibraryTab.playlists)
+              FButton.icon(
+                size: FButtonSizeVariant.xs,
+                variant: FButtonVariant.outline,
+                onPress: () async {
+                  final name = await _showNewPlaylistDialog(context);
+                  if (name != null && name.isNotEmpty) {
+                    await widget.controller.createPlaylist(name);
+                  }
+                },
+                child: const Text('New Playlist'),
+              ),
             for (final mode in LibrarySortMode.values)
               FButton(
                 size: FButtonSizeVariant.xs,
@@ -222,6 +266,32 @@ class _LibraryViewState extends State<LibraryView> {
     onPress: () => setState(() => _tab = tab),
     child: Text(label),
   );
+
+  Future<String?> _showNewPlaylistDialog(BuildContext context) async {
+    final textController = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('New Playlist'),
+        content: FTextField(
+          control: FTextFieldControl.managed(controller: textController),
+          autofocus: true,
+          label: const Text('Playlist name'),
+        ),
+        actions: [
+          FButton(
+            variant: FButtonVariant.ghost,
+            onPress: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FButton(
+            onPress: () => Navigator.pop(context, textController.text.trim()),
+            child: const Text('Create'),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _horizontalTrackShelf(
     BuildContext context, {
@@ -344,6 +414,13 @@ class _LibraryViewState extends State<LibraryView> {
           details: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (track.format != null && track.format!.isNotEmpty) ...[
+                FBadge(
+                  variant: FBadgeVariant.outline,
+                  child: Text(track.format!.toUpperCase()),
+                ),
+                const SizedBox(width: 6),
+              ],
               if (track.sourceId != 'local') ...[
                 FBadge(
                   variant: FBadgeVariant.secondary,
@@ -379,6 +456,12 @@ class _LibraryViewState extends State<LibraryView> {
                         prefix: const Icon(FLucideIcons.radio, size: 15),
                         title: const Text('Start radio'),
                         onPress: () => widget.controller.startRadio(seed: track),
+                      ),
+                      FItem(
+                        prefix: const Icon(FLucideIcons.sparkles, size: 15),
+                        title: const Text('More like this (AI)'),
+                        onPress: () =>
+                            widget.controller.startSimilarRadio(track),
                       ),
                     ],
                   ),
@@ -496,9 +579,9 @@ class _LibraryViewState extends State<LibraryView> {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              Text(
-                '${artistTracks.length}',
-                style: TextStyle(color: colors.mutedForeground),
+              FBadge(
+                variant: FBadgeVariant.secondary,
+                child: Text('${artistTracks.length}'),
               ),
             ],
           ),
@@ -545,6 +628,85 @@ class _LibraryViewState extends State<LibraryView> {
               ),
             ],
           ],
+        );
+      },
+    );
+  }
+
+  Widget _playlistsList(BuildContext context) {
+    final colors = context.theme.colors;
+    final playlists = widget.controller.playlists;
+
+    if (playlists.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: FCard(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    FLucideIcons.listMusic,
+                    size: 48,
+                    color: colors.mutedForeground,
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'No playlists yet',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Create a playlist to organize your favorite tracks.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: colors.mutedForeground, fontSize: 13),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return ListView.separated(
+      itemCount: playlists.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final playlist = playlists[index];
+        return FTile(
+          title: Text(
+            playlist.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(
+            '${playlist.length} ${playlist.length == 1 ? 'track' : 'tracks'}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: colors.mutedForeground, fontSize: 12),
+          ),
+          prefix: TrackArtwork(
+            uri: playlist.tracks.isNotEmpty
+                ? widget.controller.resolvedArtworkUri(playlist.tracks.first)
+                : null,
+            size: 42,
+            borderRadius: 8,
+          ),
+          onPress: playlist.tracks.isNotEmpty
+              ? () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => PlaylistView(
+                        controller: widget.controller,
+                        playlistId: playlist.id,
+                      ),
+                    ),
+                  )
+              : null,
         );
       },
     );
