@@ -1,0 +1,22 @@
+name: audio_engine
+description: libmpv playback engine, DSP graph, and OS media-session integration.
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.14.2
+  flutter: ">=3.50.0"
+
+dependencies:
+  audio_service: 0.18.19
+  core_domain:
+    path: ../core_domain
+  flutter:
+    sdk: flutter
+  http: 1.1.0
+  mpv_audio_kit: 0.8.1
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter

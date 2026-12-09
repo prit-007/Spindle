@@ -1,0 +1,19 @@
+name: core_data
+description: Drift SQLite persistence, FTS5 search, and caches for the music player.
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  core_domain:
+    path: ../core_domain
+  drift: ^2.28.0
+  sqlite3: ^2.9.0
+
+dev_dependencies:
+  build_runner: ^2.4.15
+  drift_dev: ^2.28.0
+  lints: ^6.0.0
+  test: ^1.25.0

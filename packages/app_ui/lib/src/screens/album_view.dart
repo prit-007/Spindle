@@ -1,0 +1,200 @@
+import 'package:core_domain/core_domain.dart';
+import 'package:flutter/widgets.dart';
+import 'package:forui/forui.dart';
+
+import 'package:app_ui/src/player_controller.dart';
+import 'package:app_ui/src/widgets/track_artwork.dart';
+
+/// Album Detail View: poster header, album metadata, Play/Shuffle actions,
+/// and numbered tracklist.
+class AlbumView extends StatelessWidget {
+  const AlbumView({
+    required this.controller,
+    required this.albumTitle,
+    required this.tracks,
+    required this.onBack,
+    super.key,
+  });
+
+  final PlayerController controller;
+  final String albumTitle;
+  final List<Track> tracks;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    final lead = tracks.first;
+    final totalDuration = tracks.fold<Duration>(
+      Duration.zero,
+      (sum, t) => sum + t.duration,
+    );
+    final accent = controller.activeAccentColor(colors.primary);
+
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final currentId = controller.currentTrack?.id;
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 960),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FButton.icon(
+                    key: const Key('album_back_button'),
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.sm,
+                    onPress: onBack,
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(FLucideIcons.arrowLeft, size: 16),
+                        SizedBox(width: 6),
+                        Text('Back'),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                FCard(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        TrackArtwork(
+                          uri: controller.resolvedArtworkUri(lead),
+                          size: 112,
+                          borderRadius: 12,
+                          icon: FLucideIcons.disc3,
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                albumTitle,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                lead.artist,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: colors.mutedForeground),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                [
+                                  if (lead.year != null) '${lead.year}',
+                                  '${tracks.length} ${tracks.length == 1 ? 'track' : 'tracks'}',
+                                  _formatTotal(totalDuration),
+                                ].join(' • '),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: colors.mutedForeground,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  FButton(
+                                    size: FButtonSizeVariant.sm,
+                                    mainAxisSize: MainAxisSize.min,
+                                    prefix: const Icon(FLucideIcons.play, size: 16),
+                                    onPress: () => controller.playTracks(tracks),
+                                    child: const Text('Play'),
+                                  ),
+                                  FButton(
+                                    variant: FButtonVariant.outline,
+                                    size: FButtonSizeVariant.sm,
+                                    mainAxisSize: MainAxisSize.min,
+                                    prefix: const Icon(
+                                      FLucideIcons.shuffle,
+                                      size: 16,
+                                    ),
+                                    onPress: () {
+                                      if (!controller.shuffleEnabled) {
+                                        controller.toggleShuffle();
+                                      }
+                                      controller.playTracks(tracks);
+                                    },
+                                    child: const Text('Shuffle'),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                for (final (index, track) in tracks.indexed) ...[
+                  FTile(
+                    title: Text(
+                      track.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: track.id == currentId
+                          ? TextStyle(
+                              color: accent,
+                              fontWeight: FontWeight.w600,
+                            )
+                          : null,
+                    ),
+                    subtitle: Text(
+                      track.artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    prefix: SizedBox(
+                      width: 28,
+                      child: Text(
+                        '${track.trackNumber ?? index + 1}',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: track.id == currentId
+                              ? accent
+                              : colors.mutedForeground,
+                        ),
+                      ),
+                    ),
+                    details: Text(_formatTrack(track.duration)),
+                    onPress: () =>
+                        controller.playTracks(tracks, startIndex: index),
+                  ),
+                  const SizedBox(height: 6),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+String _formatTrack(Duration d) {
+  final m = d.inMinutes;
+  final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+  return '$m:$s';
+}
+
+String _formatTotal(Duration d) {
+  final m = d.inMinutes;
+  return '$m min';
+}

@@ -1,0 +1,43 @@
+# Flutter/Dart
+.dart_tool/
+.packages
+build/
+*.iml
+.idea/
+.DS_Store
+
+# Android
+android/app/keystore*
+android/local.properties
+
+# iOS
+ios/Flutter/Generated.xcconfig
+ios/Flutter/app.flx
+ios/Flutter/app.zip
+ios/Flutter/groupContainers/
+ios/Runner/GeneratedPluginRegistrant.*
+
+# macOS
+macos/Flutter/GeneratedPluginRegistrant.*
+
+# Windows
+windows/runner/
+windows/*.exe
+
+# Rust
+rust/target/
+rust/Cargo.lock
+
+# FFI / generated
+**/*.g.dart
+**/*.freezed.dart
+**/*.gr.dart
+**/frb_generated.dart
+
+# Environment
+.env
+*.env.local
+
+# OS
+Thumbs.db
+ehthumbs.db

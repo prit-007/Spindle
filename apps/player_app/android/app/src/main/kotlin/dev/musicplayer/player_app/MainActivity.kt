@@ -1,0 +1,286 @@
+package dev.musicplayer.player_app
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.media.MediaMetadataRetriever
+import android.os.Build
+import android.provider.MediaStore
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import com.ryanheise.audioservice.AudioServiceFragmentActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.util.concurrent.Executors
+
+class MainActivity : AudioServiceFragmentActivity() {
+    private val channelName = "dev.musicplayer.player_app/media_scanner"
+    private val permissionRequestCode = 4102
+    private var pendingPermissionResult: MethodChannel.Result? = null
+    private val ioExecutor = Executors.newSingleThreadExecutor()
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "requestAudioPermission" -> handleRequestPermission(result)
+                    "queryMediaStoreAudio" -> handleQueryMediaStore(result)
+                    "moveTaskToBack" -> {
+                        moveTaskToBack(true)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun requiredAudioPermission(): String =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+
+    private fun handleRequestPermission(result: MethodChannel.Result) {
+        val permission = requiredAudioPermission()
+        if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) {
+            result.success(true)
+            return
+        }
+        if (pendingPermissionResult != null) {
+            result.success(false)
+            return
+        }
+        pendingPermissionResult = result
+        ActivityCompat.requestPermissions(this, arrayOf(permission), permissionRequestCode)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == permissionRequestCode) {
+            val granted = grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            pendingPermissionResult?.success(granted)
+            pendingPermissionResult = null
+        }
+    }
+
+    private fun handleQueryMediaStore(result: MethodChannel.Result) {
+        val permission = requiredAudioPermission()
+        if (ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED) {
+            result.success(emptyList<Map<String, Any?>>())
+            return
+        }
+
+        ioExecutor.execute {
+            val items = mutableListOf<Map<String, Any?>>()
+            val artCacheDir = File(cacheDir, "embedded_art").apply { mkdirs() }
+            val projection = mutableListOf(
+                MediaStore.Audio.Media._ID,
+                MediaStore.Audio.Media.TITLE,
+                MediaStore.Audio.Media.ARTIST,
+                MediaStore.Audio.Media.ALBUM,
+                MediaStore.Audio.Media.DURATION,
+                MediaStore.Audio.Media.DATA,
+                MediaStore.Audio.Media.SIZE,
+                MediaStore.Audio.Media.DATE_MODIFIED,
+                MediaStore.Audio.Media.MIME_TYPE,
+                MediaStore.Audio.Media.COMPOSER,
+                MediaStore.Audio.Media.YEAR,
+                MediaStore.Audio.Media.TRACK,
+                MediaStore.Audio.Media.ALBUM_ID,
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                projection.add(MediaStore.Audio.Media.BITRATE)
+                projection.add(MediaStore.Audio.Media.GENRE)
+            }
+            val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 OR ${MediaStore.Audio.Media.DURATION} >= 15000"
+            val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"
+
+            try {
+                contentResolver.query(
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    projection.toTypedArray(),
+                    selection,
+                    null,
+                    sortOrder,
+                )?.use { cursor ->
+                    val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                    val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                    val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+                    val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+                    val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+                    val dataCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
+                    val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
+                    val modifiedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
+                    val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE)
+                    val composerCol = cursor.getColumnIndex(MediaStore.Audio.Media.COMPOSER)
+                    val yearCol = cursor.getColumnIndex(MediaStore.Audio.Media.YEAR)
+                    val trackCol = cursor.getColumnIndex(MediaStore.Audio.Media.TRACK)
+                    val bitrateCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        cursor.getColumnIndex(MediaStore.Audio.Media.BITRATE)
+                    } else {
+                        -1
+                    }
+                    val genreCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        cursor.getColumnIndex(MediaStore.Audio.Media.GENRE)
+                    } else {
+                        -1
+                    }
+
+                    while (cursor.moveToNext()) {
+                        val path = cursor.getString(dataCol) ?: continue
+                        if (path.isEmpty()) continue
+                        val id = cursor.getLong(idCol)
+                        val title = cursor.getString(titleCol)?.takeIf { it.isNotBlank() }
+                            ?: path.substringAfterLast('/').substringBeforeLast('.')
+                        val artist = cursor.getString(artistCol)
+                            ?.takeIf { it.isNotBlank() && it != "<unknown>" }
+                            ?: "Unknown Artist"
+                        val album = cursor.getString(albumCol)
+                            ?.takeIf { it.isNotBlank() && it != "<unknown>" }
+                        var composer = if (composerCol >= 0) {
+                            cursor.getString(composerCol)?.takeIf { it.isNotBlank() && it != "<unknown>" }
+                        } else {
+                            null
+                        }
+                        var year = if (yearCol >= 0) cursor.getInt(yearCol).takeIf { it > 0 } else null
+                        val rawTrack = if (trackCol >= 0) cursor.getInt(trackCol) else 0
+                        val discNumber = if (rawTrack >= 1000) rawTrack / 1000 else null
+                        val trackNumber = (rawTrack % 1000).takeIf { it > 0 }
+                        var bitrateKbps = if (bitrateCol >= 0) {
+                            cursor.getInt(bitrateCol).takeIf { it > 0 }?.let { it / 1000 }
+                        } else {
+                            null
+                        }
+                        var genre = if (genreCol >= 0) {
+                            cursor.getString(genreCol)?.takeIf { it.isNotBlank() }
+                        } else {
+                            null
+                        }
+                        var sampleRate: Int? = null
+                        val durationMs = cursor.getLong(durationCol).coerceAtLeast(0L)
+                        val byteSize = cursor.getLong(sizeCol).coerceAtLeast(0L)
+                        val mtimeMs = cursor.getLong(modifiedCol).coerceAtLeast(0L) * 1000L
+                        val mime = cursor.getString(mimeCol)
+                        val format = path.substringAfterLast('.', "").uppercase()
+                            .takeIf { it.isNotEmpty() } ?: mime
+
+                        var artworkUri: String? = null
+                        var dominantColor: Int? = null
+                        val artFile = File(artCacheDir, "$id.jpg")
+                        if (artFile.exists() && artFile.length() > 0) {
+                            artworkUri = "file://${artFile.absolutePath}"
+                        } else {
+                            val mmr = MediaMetadataRetriever()
+                            try {
+                                mmr.setDataSource(path)
+                                mmr.embeddedPicture?.let { bytes ->
+                                    if (bytes.isNotEmpty()) {
+                                        artFile.writeBytes(bytes)
+                                        artworkUri = "file://${artFile.absolutePath}"
+                                        dominantColor = extractDominantColor(bytes)
+                                    }
+                                }
+                                if (composer == null) {
+                                    composer = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COMPOSER)
+                                        ?.takeIf { it.isNotBlank() }
+                                }
+                                if (genre == null) {
+                                    genre = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
+                                        ?.takeIf { it.isNotBlank() }
+                                }
+                                if (year == null) {
+                                    year = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)
+                                        ?.take(4)?.toIntOrNull()
+                                }
+                                if (bitrateKbps == null) {
+                                    bitrateKbps = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)
+                                        ?.toIntOrNull()?.let { it / 1000 }
+                                }
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    sampleRate = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)
+                                        ?.toIntOrNull()
+                                }
+                            } catch (_: Exception) {
+                            } finally {
+                                try {
+                                    mmr.release()
+                                } catch (_: Exception) {
+                                }
+                            }
+                        }
+
+                        items.add(
+                            mapOf(
+                                "id" to "mediastore:$id",
+                                "sourceId" to "local",
+                                "title" to title,
+                                "artist" to artist,
+                                "album" to album,
+                                "composer" to composer,
+                                "genre" to genre,
+                                "year" to year,
+                                "trackNumber" to trackNumber,
+                                "discNumber" to discNumber,
+                                "bitrate" to bitrateKbps,
+                                "sampleRate" to sampleRate,
+                                "durationMs" to durationMs,
+                                "byteSize" to byteSize,
+                                "mtimeMs" to mtimeMs,
+                                "format" to format,
+                                "uri" to "file://$path",
+                                "artworkUri" to artworkUri,
+                                "dominantColor" to dominantColor,
+                                "isExplicit" to false,
+                            ),
+                        )
+                    }
+                }
+                runOnUiThread { result.success(items) }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    result.error("MEDIA_STORE_ERROR", e.message, null)
+                }
+            }
+        }
+    }
+
+    private fun extractDominantColor(bytes: ByteArray): Int? {
+        return try {
+            val opts = BitmapFactory.Options().apply { inSampleSize = 16 }
+            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
+            var bestScore = -1f
+            var bestColor = Color.rgb(245, 158, 11)
+            val hsv = FloatArray(3)
+            for (y in 0 until bmp.height step 2) {
+                for (x in 0 until bmp.width step 2) {
+                    val px = bmp.getPixel(x, y)
+                    Color.colorToHSV(px, hsv)
+                    val lumWeight = 1f - kotlin.math.abs(hsv[2] - 0.55f) * 1.4f
+                    val score = hsv[1] * lumWeight.coerceAtLeast(0.1f)
+                    if (score > bestScore) {
+                        bestScore = score
+                        bestColor = px
+                    }
+                }
+            }
+            bmp.recycle()
+            if (bestScore > 0.15f) (0xFF000000.toInt() or (bestColor and 0x00FFFFFF)) else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    override fun onDestroy() {
+        ioExecutor.shutdown()
+        super.onDestroy()
+    }
+}

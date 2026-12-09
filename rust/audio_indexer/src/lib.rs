@@ -1,0 +1,646 @@
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::Path;
+use std::time::UNIX_EPOCH;
+
+use lofty::file::{AudioFile, TaggedFileExt};
+use lofty::probe::Probe;
+use lofty::tag::{Accessor, ItemKey};
+use symphonia::core::audio::SampleBuffer;
+use symphonia::core::codecs::DecoderOptions;
+use symphonia::core::errors::Error as SymphoniaError;
+use symphonia::core::formats::FormatOptions;
+use symphonia::core::io::MediaSourceStream;
+use symphonia::core::meta::MetadataOptions;
+use symphonia::core::probe::Hint;
+use walkdir::WalkDir;
+
+/// Metadata and pre-computed waveform peaks extracted from a single audio file.
+///
+/// Returned as flat owned data so Dart can persist it into Drift SQLite
+/// without Rust touching the database.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IndexedTrack {
+    pub path: String,
+    pub title: String,
+    pub artist: String,
+    pub album: Option<String>,
+    pub composer: Option<String>,
+    pub genre: Option<String>,
+    pub year: Option<u32>,
+    pub track_number: Option<u32>,
+    pub disc_number: Option<u32>,
+    pub duration_ms: u64,
+    pub sample_rate: Option<u32>,
+    pub bitrate_kbps: Option<u32>,
+    pub bit_depth: Option<u8>,
+    pub channels: Option<u8>,
+    pub format: Option<String>,
+    pub embedded_lyrics: Option<String>,
+    pub cover_art: Option<Vec<u8>>,
+    /// Dominant vibrant ARGB color (`0xFFRRGGBB`) extracted from `cover_art`.
+    pub dominant_color: Option<u32>,
+    pub byte_size: u64,
+    pub mtime_ms: i64,
+    /// Partial-frame dedup hash (FNV-1a 64-bit over first + middle 64 KB).
+    pub dedup_hash: u64,
+    /// 120–200 RMS waveform peaks normalized to `0..=255`.
+    pub waveform_peaks: Vec<u8>,
+}
+
+/// Typed errors returned by the indexer; untrusted bytes never panic.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum IndexerError {
+    Io(String),
+    EmptyFile,
+    UnsupportedOrCorrupt(String),
+}
+
+impl std::fmt::Display for IndexerError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Io(msg) => write!(f, "I/O error: {msg}"),
+            Self::EmptyFile => write!(f, "audio file is empty"),
+            Self::UnsupportedOrCorrupt(msg) => write!(f, "decode error: {msg}"),
+        }
+    }
+}
+
+impl std::error::Error for IndexerError {}
+
+/// Supported audio file extensions (lowercase, without leading dot).
+pub const SUPPORTED_EXTENSIONS: &[&str] = &["flac", "mp3", "ogg", "m4a", "aac", "wav", "opus"];
+
+const DEDUP_WINDOW_BYTES: usize = 64 * 1024;
+const DEFAULT_WAVEFORM_BARS: usize = 160;
+const FNV_OFFSET_BASIS: u64 = 0xcbf29ce484222325;
+const FNV_PRIME: u64 = 0x100000001b3;
+
+fn fnv1a_update(mut hash: u64, bytes: &[u8]) -> u64 {
+    for &b in bytes {
+        hash ^= u64::from(b);
+        hash = hash.wrapping_mul(FNV_PRIME);
+    }
+    hash
+}
+
+/// Computes a fast 64-bit dedup hash over the first 64 KB and middle 64 KB of [path].
+pub fn compute_dedup_hash(path: &Path) -> Result<u64, IndexerError> {
+    let mut file = File::open(path).map_err(|e| IndexerError::Io(e.to_string()))?;
+    let meta = file.metadata().map_err(|e| IndexerError::Io(e.to_string()))?;
+    let len = meta.len();
+    if len == 0 {
+        return Err(IndexerError::EmptyFile);
+    }
+
+    let mut hash = FNV_OFFSET_BASIS;
+    let mut buf = vec![0u8; DEDUP_WINDOW_BYTES];
+
+    let head_read = file.read(&mut buf).map_err(|e| IndexerError::Io(e.to_string()))?;
+    hash = fnv1a_update(hash, &buf[..head_read]);
+
+    if len > DEDUP_WINDOW_BYTES as u64 {
+        let mid_offset = (len / 2).saturating_sub((DEDUP_WINDOW_BYTES / 2) as u64);
+        file.seek(SeekFrom::Start(mid_offset))
+            .map_err(|e| IndexerError::Io(e.to_string()))?;
+        let mid_read = file.read(&mut buf).map_err(|e| IndexerError::Io(e.to_string()))?;
+        hash = fnv1a_update(hash, &buf[..mid_read]);
+    }
+
+    Ok(hash)
+}
+
+/// Decodes an audio file into mono `f32` PCM samples using `symphonia`.
+fn decode_mono_samples(path: &Path) -> Result<Vec<f32>, IndexerError> {
+    let file = File::open(path).map_err(|e| IndexerError::Io(e.to_string()))?;
+    let len = file
+        .metadata()
+        .map_err(|e| IndexerError::Io(e.to_string()))?
+        .len();
+    if len == 0 {
+        return Err(IndexerError::EmptyFile);
+    }
+
+    let mss = MediaSourceStream::new(Box::new(file), Default::default());
+    let mut hint = Hint::new();
+    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        hint.with_extension(ext);
+    }
+
+    let probed = symphonia::default::get_probe()
+        .format(
+            &hint,
+            mss,
+            &FormatOptions::default(),
+            &MetadataOptions::default(),
+        )
+        .map_err(|e| IndexerError::UnsupportedOrCorrupt(e.to_string()))?;
+
+    let mut format = probed.format;
+    let track = format
+        .default_track()
+        .ok_or_else(|| IndexerError::UnsupportedOrCorrupt("no default audio track".into()))?;
+    let track_id = track.id;
+
+    let mut decoder = symphonia::default::get_codecs()
+        .make(&track.codec_params, &DecoderOptions::default())
+        .map_err(|e| IndexerError::UnsupportedOrCorrupt(e.to_string()))?;
+
+    let mut samples: Vec<f32> = Vec::new();
+    let mut sample_buf: Option<SampleBuffer<f32>> = None;
+
+    loop {
+        let packet = match format.next_packet() {
+            Ok(packet) => packet,
+            Err(SymphoniaError::IoError(ref err))
+                if err.kind() == std::io::ErrorKind::UnexpectedEof =>
+            {
+                break;
+            }
+            Err(SymphoniaError::ResetRequired) => break,
+            Err(e) => {
+                if samples.is_empty() {
+                    return Err(IndexerError::UnsupportedOrCorrupt(e.to_string()));
+                }
+                break;
+            }
+        };
+
+        if packet.track_id() != track_id {
+            continue;
+        }
+
+        let decoded = match decoder.decode(&packet) {
+            Ok(d) => d,
+            Err(SymphoniaError::DecodeError(_)) => continue,
+            Err(e) => {
+                if samples.is_empty() {
+                    return Err(IndexerError::UnsupportedOrCorrupt(e.to_string()));
+                }
+                break;
+            }
+        };
+
+        let spec = *decoded.spec();
+        let channels = spec.channels.count().max(1);
+        let buf = sample_buf.get_or_insert_with(|| {
+            SampleBuffer::<f32>::new(decoded.capacity() as u64, spec)
+        });
+        buf.copy_interleaved_ref(decoded);
+        for frame in buf.samples().chunks(channels) {
+            let mono = frame.iter().copied().sum::<f32>() / channels as f32;
+            samples.push(mono);
+        }
+    }
+
+    if samples.is_empty() {
+        return Err(IndexerError::UnsupportedOrCorrupt(
+            "decoded zero audio samples".into(),
+        ));
+    }
+
+    Ok(samples)
+}
+
+/// Extracts `target_bars` (clamped to `120..=200`) normalized RMS peaks (`0..=255`)
+/// from an audio file using `symphonia`.
+pub fn extract_waveform_peaks(
+    path: &Path,
+    target_bars: usize,
+) -> Result<Vec<u8>, IndexerError> {
+    let bars = target_bars.clamp(120, 200);
+    let samples = decode_mono_samples(path)?;
+    Ok(downsample_rms_peaks(&samples, bars))
+}
+
+/// Extracts an L2-normalized 16-dimensional acoustic feature embedding from [path]
+/// (8 temporal RMS energy bins + 4 zero-crossing bins + 4 spectral-delta bins).
+pub fn extract_audio_embedding(path: &Path) -> Result<Vec<f32>, IndexerError> {
+    let samples = decode_mono_samples(path)?;
+    const DIMS: usize = 16;
+    let mut vec = vec![0.0_f32; DIMS];
+    let total = samples.len();
+
+    // 8 temporal RMS energy bins + 4 zero-crossing rate bins + 4 first-difference energy bins.
+    for (i, slot) in vec.iter_mut().enumerate().take(8) {
+        let start = (i * total) / 8;
+        let end = (((i + 1) * total) / 8).max(start + 1).min(total);
+        let slice = &samples[start..end];
+        let rms = (slice.iter().map(|s| s * s).sum::<f32>() / slice.len() as f32).sqrt();
+        *slot = rms;
+    }
+
+    for i in 0..4 {
+        let start = (i * total) / 4;
+        let end = (((i + 1) * total) / 4).max(start + 1).min(total);
+        let slice = &samples[start..end];
+        let mut crossings = 0usize;
+        let mut diff_energy = 0.0_f32;
+        for pair in slice.windows(2) {
+            if (pair[0] >= 0.0) != (pair[1] >= 0.0) {
+                crossings += 1;
+            }
+            let d = pair[1] - pair[0];
+            diff_energy += d * d;
+        }
+        let denom = (slice.len().saturating_sub(1)).max(1) as f32;
+        vec[8 + i] = crossings as f32 / denom;
+        vec[12 + i] = (diff_energy / denom).sqrt();
+    }
+
+    let norm = vec.iter().map(|v| v * v).sum::<f32>().sqrt();
+    if norm > 0.0 {
+        for v in &mut vec {
+            *v /= norm;
+        }
+    }
+    Ok(vec)
+}
+
+fn downsample_rms_peaks(samples: &[f32], bars: usize) -> Vec<u8> {
+    let mut rms_values = Vec::with_capacity(bars);
+    let total = samples.len();
+    for i in 0..bars {
+        let start = (i * total) / bars;
+        let end = (((i + 1) * total) / bars).max(start + 1).min(total);
+        let slice = &samples[start..end];
+        let sum_sq: f32 = slice.iter().map(|s| s * s).sum();
+        let rms = (sum_sq / slice.len() as f32).sqrt();
+        rms_values.push(rms);
+    }
+
+    let max_rms = rms_values.iter().copied().fold(0.0_f32, f32::max);
+    if max_rms <= f32::EPSILON {
+        return vec![0; bars];
+    }
+
+    rms_values
+        .into_iter()
+        .map(|v| ((v / max_rms).clamp(0.0, 1.0) * 255.0).round() as u8)
+        .collect()
+}
+
+/// Reads tags via `lofty` and waveform peaks via `symphonia` for a single file.
+pub fn index_file(path: &Path) -> Result<IndexedTrack, IndexerError> {
+    let meta = std::fs::metadata(path).map_err(|e| IndexerError::Io(e.to_string()))?;
+    let byte_size = meta.len();
+    if byte_size == 0 {
+        return Err(IndexerError::EmptyFile);
+    }
+
+    let mtime_ms = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+
+    let dedup_hash = compute_dedup_hash(path)?;
+    let waveform_peaks = extract_waveform_peaks(path, DEFAULT_WAVEFORM_BARS)?;
+
+    let fallback_title = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Unknown Title")
+        .to_string();
+    let format = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_uppercase());
+
+    let (
+        title,
+        artist,
+        album,
+        composer,
+        genre,
+        year,
+        track_number,
+        disc_number,
+        duration_ms,
+        sample_rate,
+        bitrate_kbps,
+        bit_depth,
+        channels,
+        embedded_lyrics,
+        cover_art,
+    ) = match Probe::open(path).and_then(|p| p.read()) {
+        Ok(tagged) => {
+            let tag = tagged.primary_tag().or_else(|| tagged.first_tag());
+            let title = tag
+                .and_then(|t| t.title().map(|s| s.into_owned()))
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| fallback_title.clone());
+            let artist = tag
+                .and_then(|t| t.artist().map(|s| s.into_owned()))
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| "Unknown Artist".to_string());
+            let album = tag
+                .and_then(|t| t.album().map(|s| s.into_owned()))
+                .filter(|s| !s.trim().is_empty());
+            let composer = tag
+                .and_then(|t| t.get_string(&ItemKey::Composer).map(str::to_owned))
+                .filter(|s| !s.trim().is_empty());
+            let genre = tag
+                .and_then(|t| t.genre().map(|s| s.into_owned()))
+                .filter(|s| !s.trim().is_empty());
+            let year = tag.and_then(|t| t.year());
+            let track_number = tag.and_then(|t| t.track());
+            let disc_number = tag.and_then(|t| t.disk());
+            let embedded_lyrics = tag
+                .and_then(|t| t.get_string(&ItemKey::Lyrics).map(str::to_owned))
+                .filter(|s| !s.trim().is_empty());
+            let cover_art = tag
+                .and_then(|t| t.pictures().first())
+                .map(|p| p.data().to_vec())
+                .filter(|b| !b.is_empty());
+            let props = tagged.properties();
+            (
+                title,
+                artist,
+                album,
+                composer,
+                genre,
+                year,
+                track_number,
+                disc_number,
+                props.duration().as_millis() as u64,
+                props.sample_rate(),
+                props.audio_bitrate(),
+                props.bit_depth(),
+                props.channels(),
+                embedded_lyrics,
+                cover_art,
+            )
+        }
+        Err(_) => (
+            fallback_title,
+            "Unknown Artist".to_string(),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            0,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        ),
+    };
+
+    let dominant_color = cover_art.as_deref().and_then(extract_dominant_color);
+
+    Ok(IndexedTrack {
+        path: path.to_string_lossy().into_owned(),
+        title,
+        artist,
+        album,
+        composer,
+        genre,
+        year,
+        track_number,
+        disc_number,
+        duration_ms,
+        sample_rate,
+        bitrate_kbps,
+        bit_depth,
+        channels,
+        format,
+        embedded_lyrics,
+        cover_art,
+        dominant_color,
+        byte_size,
+        mtime_ms,
+        dedup_hash,
+        waveform_peaks,
+    })
+}
+
+/// Extracts a vibrant dominant ARGB (`0xFFRRGGBB`) color from encoded cover art bytes.
+pub fn extract_dominant_color(bytes: &[u8]) -> Option<u32> {
+    let img = image::load_from_memory(bytes).ok()?;
+    let thumb = img.thumbnail(16, 16).to_rgb8();
+    let mut best_score = -1.0_f32;
+    let mut best_rgb = (0_u8, 0_u8, 0_u8);
+    let mut sum_r = 0_u64;
+    let mut sum_g = 0_u64;
+    let mut sum_b = 0_u64;
+    let mut count = 0_u64;
+
+    for px in thumb.pixels() {
+        let [r, g, b] = px.0;
+        sum_r += u64::from(r);
+        sum_g += u64::from(g);
+        sum_b += u64::from(b);
+        count += 1;
+
+        let max_c = r.max(g).max(b) as f32 / 255.0;
+        let min_c = r.min(g).min(b) as f32 / 255.0;
+        let lum = (max_c + min_c) * 0.5;
+        let sat = if (max_c - min_c).abs() < f32::EPSILON {
+            0.0
+        } else {
+            (max_c - min_c) / (1.0 - (2.0 * lum - 1.0).abs()).max(0.05)
+        };
+        let lum_weight = 1.0 - (lum - 0.5).abs() * 1.4;
+        let score = sat * lum_weight.max(0.1);
+        if score > best_score {
+            best_score = score;
+            best_rgb = (r, g, b);
+        }
+    }
+
+    if count == 0 {
+        return None;
+    }
+    let (r, g, b) = if best_score > 0.15 {
+        best_rgb
+    } else {
+        (
+            (sum_r / count) as u8,
+            (sum_g / count) as u8,
+            (sum_b / count) as u8,
+        )
+    };
+    Some(0xFF00_0000 | (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b))
+}
+
+/// Walks [root] recursively, indexing supported audio files in batches without
+/// aborting on individual unreadable/corrupt files.
+pub fn scan_directory_batched<F>(root: &Path, batch_size: usize, mut on_batch: F)
+where
+    F: FnMut(Vec<IndexedTrack>),
+{
+    let batch_cap = batch_size.max(1);
+    let mut batch = Vec::with_capacity(batch_cap);
+
+    for entry in WalkDir::new(root).follow_links(false).into_iter().flatten() {
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        let path = entry.path();
+        let is_supported = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| SUPPORTED_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+            .unwrap_or(false);
+        if !is_supported {
+            continue;
+        }
+
+        if let Ok(indexed) = index_file(path) {
+            batch.push(indexed);
+            if batch.len() >= batch_cap {
+                on_batch(std::mem::take(&mut batch));
+            }
+        }
+    }
+
+    if !batch.is_empty() {
+        on_batch(batch);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::io::Write;
+    use std::path::PathBuf;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "audio_indexer_test_{name}_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create temp dir");
+        dir
+    }
+
+    fn write_test_wav(path: &Path, freq_hz: f32, seconds: f32) {
+        let sample_rate: u32 = 8000;
+        let num_samples = (sample_rate as f32 * seconds) as u32;
+        let data_bytes = num_samples * 2;
+        let mut f = fs::File::create(path).expect("create wav");
+        f.write_all(b"RIFF").unwrap();
+        f.write_all(&(36 + data_bytes).to_le_bytes()).unwrap();
+        f.write_all(b"WAVEfmt ").unwrap();
+        f.write_all(&16u32.to_le_bytes()).unwrap();
+        f.write_all(&1u16.to_le_bytes()).unwrap(); // PCM
+        f.write_all(&1u16.to_le_bytes()).unwrap(); // mono
+        f.write_all(&sample_rate.to_le_bytes()).unwrap();
+        f.write_all(&(sample_rate * 2).to_le_bytes()).unwrap();
+        f.write_all(&2u16.to_le_bytes()).unwrap();
+        f.write_all(&16u16.to_le_bytes()).unwrap();
+        f.write_all(b"data").unwrap();
+        f.write_all(&data_bytes.to_le_bytes()).unwrap();
+        for i in 0..num_samples {
+            let t = i as f32 / sample_rate as f32;
+            let sample = ((2.0 * std::f32::consts::PI * freq_hz * t).sin() * 16000.0) as i16;
+            f.write_all(&sample.to_le_bytes()).unwrap();
+        }
+    }
+
+    #[test]
+    fn zero_byte_file_returns_empty_error() {
+        let dir = temp_dir("zero");
+        let file = dir.join("empty.flac");
+        fs::write(&file, b"").unwrap();
+
+        let err = index_file(&file).unwrap_err();
+        assert_eq!(err, IndexerError::EmptyFile);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn truncated_flac_and_mp3_do_not_panic() {
+        let dir = temp_dir("trunc");
+        let flac = dir.join("bad.flac");
+        let mp3 = dir.join("bad.mp3");
+        fs::write(&flac, b"fLaC\x00\x00\x00").unwrap();
+        fs::write(&mp3, b"ID3\x03\x00\x00\x00\x00\x00").unwrap();
+
+        assert!(index_file(&flac).is_err());
+        assert!(index_file(&mp3).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn extracts_normalized_rms_peaks_for_valid_wav() {
+        let dir = temp_dir("wav");
+        let wav = dir.join("tone.wav");
+        write_test_wav(&wav, 440.0, 1.0);
+
+        let track = index_file(&wav).expect("valid wav should index");
+        assert_eq!(track.title, "tone");
+        assert_eq!(track.waveform_peaks.len(), 160);
+        assert!(track.waveform_peaks.iter().any(|&p| p > 0));
+        assert!(track.duration_ms >= 900);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn duplicate_files_under_different_names_share_dedup_hash() {
+        let dir = temp_dir("dedup");
+        let a = dir.join("first.wav");
+        let b = dir.join("copy.wav");
+        write_test_wav(&a, 220.0, 0.5);
+        fs::copy(&a, &b).unwrap();
+
+        let ha = compute_dedup_hash(&a).unwrap();
+        let hb = compute_dedup_hash(&b).unwrap();
+        assert_eq!(ha, hb);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn scan_directory_batched_skips_corrupt_and_batches_valid() {
+        let dir = temp_dir("batch");
+        write_test_wav(&dir.join("a.wav"), 330.0, 0.5);
+        write_test_wav(&dir.join("b.wav"), 440.0, 0.5);
+        fs::write(dir.join("corrupt.mp3"), b"not-audio").unwrap();
+        fs::write(dir.join("notes.txt"), b"ignore").unwrap();
+
+        let mut batches = Vec::new();
+        scan_directory_batched(&dir, 1, |batch| batches.push(batch));
+
+        let total: usize = batches.iter().map(Vec::len).sum();
+        assert_eq!(total, 2);
+        assert_eq!(batches.len(), 2);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn extracts_dominant_color_from_png_cover_art() {
+        let mut img = image::RgbImage::new(8, 8);
+        for px in img.pixels_mut() {
+            *px = image::Rgb([245, 158, 11]);
+        }
+        let mut buf = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgb8(img)
+            .write_to(&mut buf, image::ImageFormat::Png)
+            .unwrap();
+
+        let color = extract_dominant_color(buf.get_ref()).unwrap();
+        assert_eq!(color, 0xFFF59E0B);
+    }
+
+    #[test]
+    fn extracts_normalized_16_dim_audio_embedding_for_valid_wav() {
+        let dir = temp_dir("embed");
+        let wav = dir.join("tone.wav");
+        write_test_wav(&wav, 440.0, 0.5);
+
+        let embedding = extract_audio_embedding(&wav).expect("valid wav should embed");
+        assert_eq!(embedding.len(), 16);
+        let norm: f32 = embedding.iter().map(|v| v * v).sum::<f32>().sqrt();
+        assert!((norm - 1.0).abs() < 1e-4, "expected unit norm, got {norm}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
