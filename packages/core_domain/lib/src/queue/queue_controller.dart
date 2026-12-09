@@ -162,8 +162,12 @@ final class QueueController {
     _emit();
   }
 
-  /// Insert [track] after the current track.
-  void addNext(Track track) {
+  /// Insert [track] after the current track. Returns false when [track] is
+  /// already queued (current or upcoming).
+  bool addNext(Track track) {
+    if (_trackIndexById(track.id) != null) {
+      return false;
+    }
     _tracks.add(track);
     final newOriginal = _tracks.length - 1;
     if (_order.isEmpty) {
@@ -173,16 +177,68 @@ final class QueueController {
       _order.insert(_cursor + 1, newOriginal);
     }
     _emit();
+    return true;
   }
 
-  /// Append [track] to the end.
-  void addToEnd(Track track) {
+  /// Replace the track [oldId] with [replacement] in place.
+  ///
+  /// Returns false when [oldId] is not queued. If [replacement] is already
+  /// queued elsewhere, that duplicate copy is dropped so ids stay unique.
+  bool replaceTrack(String oldId, Track replacement) {
+    final oldDisplay = _order.indexWhere((o) => _tracks[o].id == oldId);
+    if (oldDisplay == -1) {
+      return false;
+    }
+    final oldOriginal = _order[oldDisplay];
+
+    int? dupDisplay;
+    if (replacement.id != oldId) {
+      final found = _order.indexWhere(
+        (o) => o != oldOriginal && _tracks[o].id == replacement.id,
+      );
+      dupDisplay = found == -1 ? null : found;
+    }
+
+    // Mutate in place so the display position of [oldId] is preserved.
+    _tracks[oldOriginal] = replacement;
+
+    if (dupDisplay != null) {
+      _order.removeAt(dupDisplay);
+      if (_cursor == dupDisplay) {
+        // Current track was the duplicate copy; it now lives at [oldDisplay].
+        _cursor = oldDisplay > dupDisplay ? oldDisplay - 1 : oldDisplay;
+      } else if (_cursor > dupDisplay) {
+        _cursor--;
+      }
+      if (_order.isEmpty) {
+        _cursor = 0;
+      } else if (_cursor >= _order.length) {
+        _cursor = _order.length - 1;
+      }
+    }
+
+    _emit();
+    return true;
+  }
+
+  /// Returns the display index of the queued track with [id], or null.
+  int? _trackIndexById(String id) {
+    final idx = _order.indexWhere((o) => _tracks[o].id == id);
+    return idx == -1 ? null : idx;
+  }
+
+  /// Append [track] to the end. Returns false when [track] is already queued.
+  bool addToEnd(Track track) {
+    if (_trackIndexById(track.id) != null) {
+      return false;
+    }
     _tracks.add(track);
     _order.add(_tracks.length - 1);
     if (_order.length == 1) {
       _cursor = 0;
     }
     _emit();
+    return true;
   }
 
   /// Remove the track at display [index], returning it.

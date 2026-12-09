@@ -204,6 +204,50 @@ void main() {
       expect(q.snapshot.currentTrack, track('b'));
     });
 
+    test('addToEnd skips a track already queued', () {
+      final q = QueueController(initialTracks: [track('a'), track('b')]);
+      expect(q.addToEnd(track('b')), isFalse);
+      expect(q.snapshot.tracks, [track('a'), track('b')]);
+      expect(q.addToEnd(track('c')), isTrue);
+      expect(q.snapshot.tracks, [track('a'), track('b'), track('c')]);
+    });
+
+    test('addNext skips a track already queued and inserts after current', () {
+      final q = QueueController(initialTracks: [track('a'), track('b'), track('c')], initialIndex: 0);
+      expect(q.addNext(track('b')), isFalse); // already upcoming
+      expect(q.snapshot.tracks, [track('a'), track('b'), track('c')]);
+      expect(q.addNext(track('x')), isTrue);
+      expect(q.snapshot.tracks, [track('a'), track('x'), track('b'), track('c')]);
+      expect(q.snapshot.currentTrack, track('a'));
+    });
+
+    test('addNext latest plays first when stacked', () {
+      final q = QueueController(initialTracks: [track('a')]);
+      q.addNext(track('b'));
+      q.addNext(track('c'));
+      expect(q.snapshot.tracks, [track('a'), track('c'), track('b')]);
+    });
+
+    test('replaceTrack swaps in place and returns true', () {
+      final q = QueueController(initialTracks: [track('a'), track('b'), track('c')], initialIndex: 1);
+      expect(q.replaceTrack('b', track('z')), isTrue);
+      expect(q.snapshot.tracks, [track('a'), track('z'), track('c')]);
+      expect(q.snapshot.currentTrack, track('z'));
+    });
+
+    test('replaceTrack drops a duplicate copy of the replacement', () {
+      final q = QueueController(initialTracks: [track('a'), track('b'), track('c')]);
+      expect(q.replaceTrack('a', track('c')), isTrue); // 'c' already at end
+      expect(q.snapshot.tracks, [track('c'), track('b')]); // end copy dropped
+      expect(q.snapshot.currentTrack, track('c'));
+    });
+
+    test('replaceTrack returns false when oldId not queued', () {
+      final q = QueueController(initialTracks: [track('a')]);
+      expect(q.replaceTrack('missing', track('z')), isFalse);
+      expect(q.snapshot.tracks, [track('a')]);
+    });
+
     test('emits a snapshot for each mutation', () async {
       final q = QueueController();
       final events = <QueueSnapshot>[];
