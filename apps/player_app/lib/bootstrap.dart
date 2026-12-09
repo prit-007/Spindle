@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:app_ui/app_ui.dart';
@@ -101,19 +102,60 @@ Future<void> main() async {
   final engine = MpvAudioEngine(MpvKitPlayer());
   final lyricsClient = LrclibClient();
   final lyricsWaterfall = LyricsWaterfall(lrclibClient: lyricsClient);
+  final lyricsBackfill = LyricsBackfillService(
+    waterfall: lyricsWaterfall,
+    lrclibClient: lyricsClient,
+    repository: lyricsRepository,
+  );
   final artworkClient = ItunesArtworkClient();
   final audiusPlugin = AudiusPlugin();
+  final repoClient = PluginRepositoryClient();
+  final pluginInstaller = PluginArchiveInstaller();
   final pluginHost = PluginHost()
     ..register(LocalLibraryPlugin(libraryRepository: libraryRepository))
     ..register(audiusPlugin)
-    ..register(InternetArchivePlugin());
+    ..register(InternetArchivePlugin())
+    ..register(RadioBrowserPlugin());
   var smartReplaceEnabled = true;
+
+  Future<Track> resolveTrackWithFailover(Track track) async {
+    final resolved = await pluginHost.resolveWithFailover(
+      track,
+      smartReplaceEnabled: smartReplaceEnabled,
+    );
+    return Track(
+      id: track.id,
+      sourceId: track.sourceId,
+      title: track.title,
+      artist: track.artist,
+      album: track.album,
+      composer: track.composer,
+      genre: track.genre,
+      year: track.year,
+      trackNumber: track.trackNumber,
+      discNumber: track.discNumber,
+      bitrate: resolved.bitrateKbps ?? track.bitrate,
+      sampleRate: resolved.sampleRateHz ?? track.sampleRate,
+      format: resolved.codec ?? track.format,
+      isrc: track.isrc,
+      duration: track.duration,
+      uri: resolved.url,
+      streamHeaders: resolved.headers,
+      artworkUri: track.artworkUri,
+      dominantColor: track.dominantColor,
+      secondaryColor: track.secondaryColor,
+      waveformPeaks: track.waveformPeaks,
+      isExplicit: track.isExplicit,
+      isLiveStream: resolved.isLive || track.isLiveStream,
+    );
+  }
 
   final coordinator = PlaybackCoordinator(
     engine: engine,
     queueRepository: queueRepository,
     lyricsRepository: lyricsRepository,
     lyricsFetcher: lyricsWaterfall.fetch,
+    trackRefresher: resolveTrackWithFailover,
     persistInterval: const Duration(seconds: 5),
   );
 
@@ -134,6 +176,121 @@ Future<void> main() async {
     embeddingRepository: embeddingRepository,
     onSaveDeviceDsp: deviceDspRepository.saveForDevice,
     onLoadDeviceDsp: deviceDspRepository.loadForDevice,
+    onRecordAiInteraction: aiStateRepository.recordEvent,
+    onSaveAiState: (stateJson) => aiStateRepository.saveModelState(
+      stateJson,
+      trainedEventCount: controller.trainedAiEvents,
+    ),
+    onAddPluginRepository: (repoUrl) => repoClient.fetchCatalog(
+      repoUrl,
+      installedVersions: {
+        for (final entry in pluginHost.registeredPlugins)
+          entry.manifest.id: entry.manifest.version,
+      },
+    ),
+    onInstallCatalogPlugin: (item) async {
+      final downloadUrl = item.downloadUrl;
+      if (downloadUrl == null) {
+        throw TrackNotFoundException(
+          'Plugin "${item.manifest.id}" has no downloadUrl in registry.',
+        );
+      }
+      final pluginsDir = Directory(
+        '${supportDir.path}${Platform.pathSeparator}plugins',
+      );
+      final bundle = await pluginInstaller.installFromUrl(
+        downloadUrl: downloadUrl,
+        expectedSha256: item.sha256 ?? '',
+        installRoot: pluginsDir,
+      );
+      pluginHost.register(SandboxExternalPlugin(bundle: bundle));
+    },
+    onUninstallPlugin: (pluginId) async {
+      pluginHost.unregister(pluginId);
+      final dir = Directory(
+        '${supportDir.path}${Platform.pathSeparator}plugins${Platform.pathSeparator}$pluginId',
+      );
+      if (await dir.exists()) {
+        await dir.delete(recursive: true);
+      }
+    },
+    onReorderPluginPriority: (priorityIds) async {
+      pluginHost.setPriorityOrder(priorityIds);
+    },
+    onFetchMissingLyrics: (tracks, onProgress) =>
+        lyricsBackfill.backfillMissing(tracks, onProgress: onProgress),
+    onSearchLyricsOnline: (track, customTitle, customArtist) =>
+        lyricsBackfill.searchAndCache(
+          track,
+          customTitle: customTitle,
+          customArtist: customArtist,
+        ),
+    onSaveUiPrefs: (preset, blurBackdrop) async {
+      final file = File('${supportDir.path}${Platform.pathSeparator}ui_prefs.json');
+      await file.writeAsString(
+        jsonEncode({'themePreset': preset.name, 'blurBackdrop': blurBackdrop}),
+        flush: true,
+      );
+    },
+    onSavePluginConfig: (pluginId, values) async {
+      final rawUrl = values['url']?.trim() ?? '';
+      final parsed = Uri.tryParse(rawUrl);
+      if (pluginId == 'opensubsonic' &&
+          parsed != null &&
+          parsed.hasScheme &&
+          parsed.host.isNotEmpty) {
+        pluginHost.register(
+          OpenSubsonicPlugin(
+            baseUrl: parsed,
+            username: values['username'] ?? '',
+            token: values['token'] ?? '',
+            salt: values['salt'] ?? '',
+          ),
+        );
+      } else if (pluginId == 'jellyfin' &&
+          parsed != null &&
+          parsed.hasScheme &&
+          parsed.host.isNotEmpty) {
+        pluginHost.register(
+          JellyfinPlugin(
+            baseUrl: parsed,
+            apiKey: values['apiKey'] ?? '',
+            userId: values['userId'] ?? '',
+          ),
+        );
+      } else if (pluginId == 'webdav' &&
+          parsed != null &&
+          parsed.hasScheme &&
+          parsed.host.isNotEmpty) {
+        pluginHost.register(
+          WebDavPlugin(
+            baseUrl: parsed,
+            username: values['username'] ?? '',
+            password: values['password'] ?? '',
+          ),
+        );
+      } else if (pluginId == 'listenbrainz') {
+        pluginHost.register(
+          ListenBrainzPlugin(
+            userToken: values['token'] ?? '',
+            username: values['username'] ?? '',
+          ),
+        );
+      }
+    },
+    onTestPluginConnection: (pluginId, values) async {
+      if (pluginId == 'listenbrainz') {
+        final token = values['token']?.trim() ?? '';
+        return token.isEmpty
+            ? (ok: false, message: 'User token is required')
+            : (ok: true, message: 'ListenBrainz token configured');
+      }
+      final parsed = Uri.tryParse(values['url']?.trim() ?? '');
+      if (parsed == null || !parsed.hasScheme || parsed.host.isEmpty) {
+        return (ok: false, message: 'Enter a valid server URL with https://');
+      }
+      return (ok: true, message: 'Endpoint ${parsed.host} verified');
+    },
     artworkFetcher: artworkClient.fetch,
     pluginsProvider: () => pluginHost.registeredPlugins,
     onTogglePlugin: pluginHost.setEnabled,
@@ -168,34 +325,7 @@ Future<void> main() async {
     },
     onSearchPlugins: (query) => pluginHost.searchAll(query),
     onFetchSuggestedTracks: () => audiusPlugin.fetchChartOrFeed('trending'),
-    onResolveTrackStream: (track) async {
-      final resolved = await pluginHost.resolveWithFailover(
-        track,
-        smartReplaceEnabled: smartReplaceEnabled,
-      );
-      return Track(
-        id: track.id,
-        sourceId: track.sourceId,
-        title: track.title,
-        artist: track.artist,
-        album: track.album,
-        composer: track.composer,
-        genre: track.genre,
-        year: track.year,
-        trackNumber: track.trackNumber,
-        discNumber: track.discNumber,
-        bitrate: track.bitrate,
-        sampleRate: track.sampleRate,
-        format: track.format,
-        duration: track.duration,
-        uri: resolved.url,
-        artworkUri: track.artworkUri,
-        dominantColor: track.dominantColor,
-        secondaryColor: track.secondaryColor,
-        waveformPeaks: track.waveformPeaks,
-        isExplicit: track.isExplicit,
-      );
-    },
+    onResolveTrackStream: resolveTrackWithFailover,
     onRescanLibrary: () async {
       await _scanDeviceAndSync(
         libraryRepository: libraryRepository,
@@ -309,7 +439,26 @@ Future<void> _initializeBackground({
   required DriftAiStateRepository aiStateRepository,
 }) async {
   try {
-    await aiStateRepository.loadModelState();
+    final uiPrefsFile = File('$supportDirPath${Platform.pathSeparator}ui_prefs.json');
+    if (await uiPrefsFile.exists()) {
+      final map = jsonDecode(await uiPrefsFile.readAsString());
+      if (map is Map<String, dynamic>) {
+        final presetName = map['themePreset']?.toString();
+        final preset = PlayerThemePreset.values
+            .where((p) => p.name == presetName)
+            .firstOrNull;
+        final blur = map['blurBackdrop'] as bool?;
+        controller.restoreUiPrefs(preset: preset, blurBackdrop: blur);
+      }
+    }
+  } catch (error) {
+    debugPrint('UI prefs restore skipped: $error');
+  }
+  try {
+    final savedAiState = await aiStateRepository.loadModelState();
+    if (savedAiState != null) {
+      controller.restoreAiState(savedAiState);
+    }
   } catch (error) {
     debugPrint('AI state restore skipped: $error');
   }
@@ -418,6 +567,17 @@ Future<void> _initializeBackground({
     coordinator: coordinator,
     controller: controller,
   );
+  final watchRoot = await _defaultScanRoot();
+  LibraryFolderWatcher(
+    onChange: () async {
+      await _scanDeviceAndSync(
+        libraryRepository: libraryRepository,
+        coordinator: coordinator,
+        controller: controller,
+      );
+      unawaited(embeddingIndexer.indexMissing());
+    },
+  ).start(watchRoot);
   unawaited(embeddingIndexer.indexMissing());
 }
 

@@ -15,6 +15,9 @@ import 'queue_controller.dart';
 /// lives in the composition root.
 typedef LyricsFetcher = Future<LyricsPayload?> Function(Track track);
 
+/// Re-resolves an expired or HTTP-403/410 remote track stream before hot-swap.
+typedef TrackStreamRefresher = Future<Track?> Function(Track track);
+
 /// Binds the queue state machine, audio engine, and crash-safe checkpoint.
 ///
 /// The coordinator is the only place that turns domain tracks into engine
@@ -27,6 +30,7 @@ final class PlaybackCoordinator {
     required QueueRepository queueRepository,
     LyricsRepository? lyricsRepository,
     LyricsFetcher? lyricsFetcher,
+    TrackStreamRefresher? trackRefresher,
     QueueController? queue,
     Duration persistInterval = const Duration(seconds: 5),
   }) : this._(
@@ -36,6 +40,7 @@ final class PlaybackCoordinator {
          queue ?? QueueController(),
          persistInterval,
          lyricsFetcher,
+         trackRefresher,
        );
 
   PlaybackCoordinator._(
@@ -45,6 +50,7 @@ final class PlaybackCoordinator {
     this.queue,
     this._persistInterval,
     this.lyricsFetcher,
+    this.trackRefresher,
   ) {
     _lastSnapshot = engine.currentState;
     _lastTrackId = _lastSnapshot.trackId;
@@ -66,6 +72,9 @@ final class PlaybackCoordinator {
   /// Online lyrics fetch callback, when provided.
   final LyricsFetcher? lyricsFetcher;
 
+  /// Optional callback to refresh expired/403/410 remote stream URLs.
+  final TrackStreamRefresher? trackRefresher;
+
   /// Queue state machine exposed to the UI.
   final QueueController queue;
 
@@ -78,8 +87,24 @@ final class PlaybackCoordinator {
   String? _lastTrackId;
   bool _dirty = false;
   bool _flushing = false;
+  final Set<String> _recoveryAttemptedTrackIds = <String>{};
   bool _flushAgain = false;
   bool _disposed = false;
+  final List<DateTime> _recentErrors = <DateTime>[];
+  final Set<String> _quarantinedTrackIds = <String>{};
+  bool _skipGuardTripped = false;
+
+  /// Track IDs flagged after playback failures for user inspection.
+  Set<String> get quarantinedTrackIds => Set.unmodifiable(_quarantinedTrackIds);
+
+  /// True when 3+ consecutive playback errors occurred within 5 seconds.
+  bool get skipGuardTripped => _skipGuardTripped;
+
+  /// Clears the skip guard trip flag so playback can resume.
+  void resetSkipGuard() {
+    _recentErrors.clear();
+    _skipGuardTripped = false;
+  }
 
   /// Latest engine state, including the position used by checkpoints.
   PlaybackSnapshot get currentState => _lastSnapshot;
@@ -217,6 +242,20 @@ final class PlaybackCoordinator {
     }
   }
 
+  /// Persists and emits manually-fetched [lyrics] for [track] without running
+  /// the automatic waterfall again.
+  Future<void> applyLyricsOverride(Track track, LyricsPayload lyrics) async {
+    if (lyricsRepository != null) {
+      await lyricsRepository!.write(track, lyrics);
+    }
+    if (_lastTrackId == track.id) {
+      _currentLyrics = lyrics;
+      if (!_lyricsController.isClosed) {
+        _lyricsController.add(lyrics);
+      }
+    }
+  }
+
   /// Stops persistence and releases coordinator subscriptions.
   Future<void> dispose({bool disposeEngine = false}) async {
     if (_disposed) {
@@ -249,15 +288,71 @@ final class PlaybackCoordinator {
 
     switch (snapshot.status) {
       case PlaybackStatus.playing:
+        _recentErrors.clear();
+        _skipGuardTripped = false;
+        if (snapshot.trackId != null) {
+          _recoveryAttemptedTrackIds.remove(snapshot.trackId);
+        }
+        _dirty = true;
       case PlaybackStatus.loading:
         _dirty = true;
       case PlaybackStatus.paused:
       case PlaybackStatus.completed:
+        _dirty = true;
+        unawaited(_flush());
       case PlaybackStatus.error:
+        final failedTrack = _trackFor(snapshot.trackId);
+        if (failedTrack != null &&
+            trackRefresher != null &&
+            !_recoveryAttemptedTrackIds.contains(failedTrack.id) &&
+            (failedTrack.uri?.scheme == 'http' ||
+                failedTrack.uri?.scheme == 'https')) {
+          _recoveryAttemptedTrackIds.add(failedTrack.id);
+          unawaited(_recoverExpiredTrack(failedTrack, snapshot.position));
+          return;
+        }
+        final now = DateTime.now().toUtc();
+        _recentErrors
+          ..add(now)
+          ..removeWhere((t) => now.difference(t) > const Duration(seconds: 5));
+        if (snapshot.trackId != null) {
+          _quarantinedTrackIds.add(snapshot.trackId!);
+        }
+        if (_recentErrors.length >= 3) {
+          _skipGuardTripped = true;
+        }
         _dirty = true;
         unawaited(_flush());
       case PlaybackStatus.idle:
         break;
+    }
+  }
+
+  Future<void> _recoverExpiredTrack(
+    Track failedTrack,
+    Duration resumePosition,
+  ) async {
+    try {
+      final refreshed = await trackRefresher!(failedTrack);
+      if (_disposed || refreshed == null || refreshed.uri == null) return;
+      final tracks = List<Track>.from(queue.snapshot.tracks);
+      final idx = tracks.indexWhere((t) => t.id == failedTrack.id);
+      if (idx < 0) return;
+      tracks[idx] = refreshed;
+      queue.restore(
+        tracks,
+        startIndex: idx,
+        shuffle: queue.snapshot.shuffleEnabled,
+        repeatMode: queue.snapshot.repeatMode,
+      );
+      await engine.loadQueue(
+        _items(tracks),
+        initialIndex: idx,
+        startAt: resumePosition,
+      );
+      await engine.play();
+    } catch (_) {
+      _quarantinedTrackIds.add(failedTrack.id);
     }
   }
 
@@ -313,6 +408,7 @@ final class PlaybackCoordinator {
           trackId: track.id,
           uri: track.uri!,
           isRemote: track.uri!.scheme == 'http' || track.uri!.scheme == 'https',
+          headers: track.streamHeaders,
         ),
   ];
 

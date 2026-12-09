@@ -371,6 +371,76 @@ void main() {
       expect(coordinator.currentLyrics, isNull);
       await coordinator.dispose();
     });
+
+    test('forwards Track.streamHeaders to AudioSourceItem.headers', () async {
+      final engine = FakeAudioEngine();
+      final queue = QueueController();
+      final coordinator = PlaybackCoordinator(
+        engine: engine,
+        queueRepository: FakeQueueRepository(),
+        queue: queue,
+      );
+      final remoteTrack = Track(
+        id: 'r1',
+        title: 'Streamed',
+        artist: 'Artist',
+        sourceId: 'community.jiosaavn',
+        uri: Uri.parse('https://aac.saavncdn.com/track.aac'),
+        streamHeaders: const {'User-Agent': 'MusicPlayer/1.0', 'Referer': 'https://www.jiosaavn.com'},
+      );
+      queue.restore([remoteTrack]);
+      await coordinator.playAt(0);
+      expect(engine.loadedItems.single.headers['User-Agent'], 'MusicPlayer/1.0');
+      expect(engine.loadedItems.single.headers['Referer'], 'https://www.jiosaavn.com');
+      await coordinator.dispose();
+    });
+
+    test('recovers expired/403 remote stream at last position via trackRefresher', () async {
+      final engine = FakeAudioEngine();
+      final queue = QueueController();
+      final coordinator = PlaybackCoordinator(
+        engine: engine,
+        queueRepository: FakeQueueRepository(),
+        queue: queue,
+        trackRefresher: (failed) async => Track(
+          id: failed.id,
+          title: failed.title,
+          artist: failed.artist,
+          sourceId: 'backup.audio',
+          uri: Uri.parse('https://backup.cdn.test/fresh.opus'),
+          streamHeaders: const {'Authorization': 'Bearer fresh'},
+        ),
+      );
+      final remoteTrack = Track(
+        id: 'r2',
+        title: 'Expiring Stream',
+        artist: 'Artist',
+        sourceId: 'primary.audio',
+        uri: Uri.parse('https://primary.cdn.test/expired.opus'),
+      );
+      queue.restore([remoteTrack]);
+      await coordinator.playAt(0);
+      final playedBeforeError = engine.played;
+
+      engine.emit(
+        const PlaybackSnapshot(
+          trackId: 'r2',
+          status: PlaybackStatus.error,
+          position: Duration(seconds: 42),
+          error: 'HTTP 403 Forbidden',
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(
+        engine.loadedItems.single.uri,
+        Uri.parse('https://backup.cdn.test/fresh.opus'),
+      );
+      expect(engine.loadedItems.single.headers['Authorization'], 'Bearer fresh');
+      expect(engine.loadedStartAt, const Duration(seconds: 42));
+      expect(engine.played, playedBeforeError + 1);
+      await coordinator.dispose();
+    });
   });
 }
 

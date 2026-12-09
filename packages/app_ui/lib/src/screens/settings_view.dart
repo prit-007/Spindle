@@ -1,3 +1,4 @@
+import 'package:core_domain/core_domain.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
@@ -7,9 +8,14 @@ import 'package:app_ui/src/widgets/eq_panel.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 
 class SettingsView extends StatefulWidget {
-  const SettingsView({required this.controller, super.key});
+  const SettingsView({
+    required this.controller,
+    this.onOpenPlugins,
+    super.key,
+  });
 
   final PlayerController controller;
+  final VoidCallback? onOpenPlugins;
 
   @override
   State<SettingsView> createState() => _SettingsViewState();
@@ -57,6 +63,7 @@ class _SettingsViewState extends State<SettingsView> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
               children: [
                 GlassSurface(
+                  key: const Key('settings_hero_banner'),
                   borderRadius: BorderRadius.circular(22),
                   accentBorderColor: accent,
                   opacity: 0.78,
@@ -160,6 +167,40 @@ class _SettingsViewState extends State<SettingsView> {
                       ),
                     ),
                     FTile(
+                      prefix: const Icon(FLucideIcons.disc, size: 17),
+                      title: const Text('ReplayGain mode'),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Smart switches between Album & Track gain automatically',
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final mode in ReplayGainMode.values)
+                                FButton(
+                                  key: Key('replaygain_${mode.name}'),
+                                  size: FButtonSizeVariant.xs,
+                                  mainAxisSize: MainAxisSize.min,
+                                  variant: dsp.replayGainMode == mode
+                                      ? FButtonVariant.primary
+                                      : FButtonVariant.outline,
+                                  onPress: () =>
+                                      controller.setReplayGainMode(mode),
+                                  child: Text(
+                                    mode.name[0].toUpperCase() +
+                                        mode.name.substring(1),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    FTile(
                       prefix: const Icon(FLucideIcons.shieldCheck, size: 17),
                       title: const Text('Anti-clipping limiter'),
                       subtitle: const Text('Protect output at -0.5 dBFS'),
@@ -172,71 +213,137 @@ class _SettingsViewState extends State<SettingsView> {
                     FTile(
                       prefix: const Icon(FLucideIcons.gauge, size: 17),
                       title: const Text('Playback speed'),
-                      subtitle: const Text('Pitch-preserved scaletempo2'),
-                      details: Wrap(
-                        spacing: 6,
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          for (final speed in _speeds)
-                            FButton(
-                              size: FButtonSizeVariant.xs,
-                              mainAxisSize: MainAxisSize.min,
-                              variant:
-                                  (dsp.playbackSpeed - speed).abs() < 0.01
-                                  ? FButtonVariant.primary
-                                  : FButtonVariant.outline,
-                              onPress: () => controller.setPlaybackSpeed(speed),
-                              child: Text('${speed}x'),
-                            ),
+                          const Text('Pitch-preserved scaletempo2'),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final speed in _speeds)
+                                FButton(
+                                  size: FButtonSizeVariant.xs,
+                                  mainAxisSize: MainAxisSize.min,
+                                  variant:
+                                      (dsp.playbackSpeed - speed).abs() < 0.01
+                                      ? FButtonVariant.primary
+                                      : FButtonVariant.outline,
+                                  onPress: () =>
+                                      controller.setPlaybackSpeed(speed),
+                                  child: Text('${speed}x'),
+                                ),
+                            ],
+                          ),
                         ],
                       ),
                     ),
                     FTile(
                       prefix: const Icon(FLucideIcons.waves, size: 17),
                       title: const Text('Crossfade duration'),
-                      subtitle: const Text('Smooth overlap between tracks'),
-                      details: Wrap(
-                        spacing: 6,
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          for (final seconds in _crossfadeSeconds)
-                            FButton(
-                              key: Key('crossfade_${seconds}s'),
-                              size: FButtonSizeVariant.xs,
-                              mainAxisSize: MainAxisSize.min,
-                              variant: dsp.crossfade.inSeconds == seconds
-                                  ? FButtonVariant.primary
-                                  : FButtonVariant.outline,
-                              onPress: () => controller.setCrossfade(
-                                Duration(seconds: seconds),
-                              ),
-                              child: Text(seconds == 0 ? 'Off' : '${seconds}s'),
-                            ),
+                          const Text('Smooth overlap between tracks'),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final seconds in _crossfadeSeconds)
+                                FButton(
+                                  key: Key('crossfade_${seconds}s'),
+                                  size: FButtonSizeVariant.xs,
+                                  mainAxisSize: MainAxisSize.min,
+                                  variant: dsp.crossfade.inSeconds == seconds
+                                      ? FButtonVariant.primary
+                                      : FButtonVariant.outline,
+                                  onPress: () => controller.setCrossfade(
+                                    Duration(seconds: seconds),
+                                  ),
+                                  child: Text(
+                                    seconds == 0 ? 'Off' : '${seconds}s',
+                                  ),
+                                ),
+                            ],
+                          ),
                         ],
                       ),
                     ),
                     FTile(
                       prefix: const Icon(FLucideIcons.headphones, size: 17),
                       title: const Text('Audio output device'),
-                      subtitle: const Text(
-                        'Automatically recalls per-device EQ profiles',
-                      ),
-                      details: Wrap(
-                        spacing: 6,
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          for (final device in _outputDevices)
-                            FButton(
-                              key: Key(
-                                'output_device_${device.id ?? 'auto'}',
+                          const Text(
+                            'Automatically recalls per-device EQ profiles',
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final device in _outputDevices)
+                                FButton(
+                                  key: Key(
+                                    'output_device_${device.id ?? 'auto'}',
+                                  ),
+                                  size: FButtonSizeVariant.xs,
+                                  mainAxisSize: MainAxisSize.min,
+                                  variant:
+                                      controller.audioOutputDevice == device.id
+                                      ? FButtonVariant.primary
+                                      : FButtonVariant.outline,
+                                  onPress: () =>
+                                      controller.setAudioOutputDevice(device.id),
+                                  child: Text(device.label),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    FTile(
+                      prefix: const Icon(FLucideIcons.zap, size: 17),
+                      title: const Text('Audiophile DSP Modes'),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Bit-Perfect passthrough bypasses EQ & resampling',
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              FButton(
+                                key: const Key('bit_perfect_pill'),
+                                size: FButtonSizeVariant.xs,
+                                mainAxisSize: MainAxisSize.min,
+                                variant: dsp.bitPerfect
+                                    ? FButtonVariant.primary
+                                    : FButtonVariant.outline,
+                                onPress: () =>
+                                    controller.setBitPerfect(!dsp.bitPerfect),
+                                child: const Text('BIT-PERFECT'),
                               ),
-                              size: FButtonSizeVariant.xs,
-                              mainAxisSize: MainAxisSize.min,
-                              variant:
-                                  controller.audioOutputDevice == device.id
-                                  ? FButtonVariant.primary
-                                  : FButtonVariant.outline,
-                              onPress: () =>
-                                  controller.setAudioOutputDevice(device.id),
-                              child: Text(device.label),
-                            ),
+                              FButton(
+                                key: const Key('silence_trimmer_pill'),
+                                size: FButtonSizeVariant.xs,
+                                mainAxisSize: MainAxisSize.min,
+                                variant: dsp.silenceTrimmer
+                                    ? FButtonVariant.primary
+                                    : FButtonVariant.outline,
+                                onPress: () => controller.setSilenceTrimmer(
+                                  !dsp.silenceTrimmer,
+                                ),
+                                child: const Text('Silence Trimmer'),
+                              ),
+                            ],
+                          ),
                         ],
                       ),
                     ),
@@ -249,23 +356,30 @@ class _SettingsViewState extends State<SettingsView> {
                     FTile(
                       prefix: const Icon(FLucideIcons.palette, size: 17),
                       title: const Text('Theme style'),
-                      subtitle: const Text(
-                        'Switch between Metrolist Dark & Walkman Retro',
-                      ),
-                      details: Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          for (final preset in PlayerThemePreset.values)
-                            FButton(
-                              size: FButtonSizeVariant.xs,
-                              mainAxisSize: MainAxisSize.min,
-                              variant: controller.themePreset == preset
-                                  ? FButtonVariant.primary
-                                  : FButtonVariant.outline,
-                              onPress: () => controller.setThemePreset(preset),
-                              child: Text(preset.label),
-                            ),
+                          const Text(
+                            'Switch between Metrolist Dark & Walkman Retro',
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final preset in PlayerThemePreset.values)
+                                FButton(
+                                  size: FButtonSizeVariant.xs,
+                                  mainAxisSize: MainAxisSize.min,
+                                  variant: controller.themePreset == preset
+                                      ? FButtonVariant.primary
+                                      : FButtonVariant.outline,
+                                  onPress: () =>
+                                      controller.setThemePreset(preset),
+                                  child: Text(preset.label),
+                                ),
+                            ],
+                          ),
                         ],
                       ),
                     ),
@@ -333,6 +447,23 @@ class _SettingsViewState extends State<SettingsView> {
                     ),
                   ],
                 ),
+                if (widget.onOpenPlugins != null) ...[
+                  const SizedBox(height: 16),
+                  FTileGroup(
+                    label: const Text('Extensions'),
+                    children: [
+                      FTile(
+                        prefix: const Icon(FLucideIcons.blocks, size: 17),
+                        title: const Text('Manage Sources & Plugins'),
+                        subtitle: Text(
+                          '${controller.activePluginCount} active • Configure servers, repos & Smart Replace',
+                        ),
+                        suffix: const Icon(FLucideIcons.chevronRight, size: 16),
+                        onPress: widget.onOpenPlugins,
+                      ),
+                    ],
+                  ),
+                ],
                 if (controller.plugins.isNotEmpty) ...[
                   const SizedBox(height: 20),
                   FTileGroup(

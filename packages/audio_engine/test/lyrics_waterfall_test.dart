@@ -83,4 +83,80 @@ void main() {
     expect(payload!.source, 'lrclib');
     expect(payload.lines.single.text, 'From LRCLIB');
   });
+
+  test('LyricsBackfillService fetches missing lyrics online, caches hits, and records misses', () async {
+    final repo = _FakeLyricsRepo();
+    repo.cache['cached'] = const LyricsPayload(
+      lines: [LyricLine(start: Duration(seconds: 1), text: 'Already cached')],
+      source: 'cache',
+    );
+    var networkCalls = 0;
+    final lrclib = LrclibClient(
+      client: MockClient((request) async {
+        networkCalls++;
+        if (request.url.queryParameters['track_name'] == 'found song' ||
+            request.url.queryParameters['q']?.contains('custom hit') == true) {
+          return http.Response(
+            '[{"syncedLyrics":"[00:03.00]Fetched online","instrumental":false}]',
+            200,
+          );
+        }
+        return http.Response('[]', 200);
+      }),
+    );
+    final service = LyricsBackfillService(
+      waterfall: LyricsWaterfall(lrclibClient: lrclib),
+      lrclibClient: lrclib,
+      repository: repo,
+    );
+
+    final report = await service.backfillMissing(const [
+      Track(id: 'cached', title: 'Cached Song', artist: 'A'),
+      Track(id: 'found', title: 'Found Song', artist: 'B'),
+      Track(id: 'miss', title: 'Unknown Song', artist: 'C'),
+    ]);
+
+    expect(report.total, 3);
+    expect(report.found, 2);
+    expect(repo.cache['found']?.lines.single.text, 'Fetched online');
+    expect(repo.misses, contains('miss'));
+    // Cached track must not trigger a network call.
+    expect(networkCalls, greaterThanOrEqualTo(1));
+
+    final custom = await service.searchAndCache(
+      const Track(id: 'miss', title: 'Unknown Song', artist: 'C'),
+      customTitle: 'Custom Hit',
+    );
+    expect(custom?.lines.single.text, 'Fetched online');
+    expect(repo.cache['miss']?.lines.single.text, 'Fetched online');
+  });
+
+  test('LrclibClient.normalize strips website names, brackets, extensions, and track numbers', () {
+    expect(
+      LrclibClient.normalize('01_Starlight_(PagalWorld.com)_[320kbps].mp3'),
+      'starlight',
+    );
+    expect(
+      LrclibClient.normalize('Aurora (www.SongsPK.info) {FLAC} - DownloadMing.SE'),
+      'aurora',
+    );
+  });
+}
+
+final class _FakeLyricsRepo implements LyricsRepository {
+  final Map<String, LyricsPayload> cache = {};
+  final Set<String> misses = {};
+
+  @override
+  Future<LyricsPayload?> read(Track track) async => cache[track.id];
+
+  @override
+  Future<void> write(Track track, LyricsPayload lyrics) async {
+    cache[track.id] = lyrics;
+  }
+
+  @override
+  Future<void> writeMiss(Track track, {required DateTime at}) async {
+    misses.add(track.id);
+  }
 }

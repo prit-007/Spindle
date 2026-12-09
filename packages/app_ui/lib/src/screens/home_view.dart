@@ -9,6 +9,10 @@ import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/widgets/generative_mix_cover.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/listening_sparkline.dart';
+import 'package:app_ui/src/widgets/solid_play_icon.dart';
+import 'package:app_ui/src/widgets/sonic_map.dart';
+import 'package:app_ui/src/widgets/studio_skeleton.dart';
+import 'package:app_ui/src/widgets/track_action_sheet.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
 
 /// Editorial & Bento Home Dashboard: time-aware greeting, stadium mood/filter
@@ -64,6 +68,9 @@ class _HomeViewState extends State<HomeView> {
       listenable: widget.controller,
       builder: (context, _) {
         final allTracks = widget.controller.libraryTracks;
+        if (widget.controller.isLibraryLoading && allTracks.isEmpty) {
+          return const HomeDashboardSkeleton();
+        }
         final activeMood = widget.controller.homeMoodFilter;
         final tracks = _applyMoodFilter(allTracks, activeMood);
         final recent = widget.controller.recentlyPlayed;
@@ -92,7 +99,47 @@ class _HomeViewState extends State<HomeView> {
                 _header(context, allTracks.length, albums.length, artists.length),
                 const SizedBox(height: 14),
                 _filterPillStrip(context, activeMood),
+                if (activeMood != MoodFilter.all) ...[
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: GestureDetector(
+                      key: const Key('active_mood_dismiss_badge'),
+                      onTap: () =>
+                          widget.controller.setHomeMoodFilter(MoodFilter.all),
+                      child: FBadge(
+                        variant: FBadgeVariant.secondary,
+                        child: Text(
+                          'Mood: ${activeMood.label} • ${tracks.length} tracks ×',
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 18),
+                if (!wide && widget.controller.pinnedItems.isNotEmpty) ...[
+                  _sectionLabel(context, 'PINNED'),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 36,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: widget.controller.pinnedItems.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (context, index) {
+                        final item = widget.controller.pinnedItems[index];
+                        return FButton(
+                          size: FButtonSizeVariant.sm,
+                          mainAxisSize: MainAxisSize.min,
+                          variant: FButtonVariant.outline,
+                          onPress: () => widget.controller.startRadio(),
+                          child: Text(item),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                ],
                 if (albumEntries.isNotEmpty) ...[
                   _sectionLabel(context, 'JUMP BACK IN'),
                   const SizedBox(height: 10),
@@ -188,72 +235,114 @@ class _HomeViewState extends State<HomeView> {
     int artistCount,
   ) {
     final colors = context.theme.colors;
+    final current = widget.controller.currentTrack;
+    final spotlight = current ??
+        (widget.controller.libraryTracks.isNotEmpty
+            ? widget.controller.libraryTracks.first
+            : null);
+    final isCurrent = spotlight != null && current?.id == spotlight.id;
     return GlassSurface(
+      key: const Key('home_hero_banner'),
       borderRadius: BorderRadius.circular(20),
       padding: const EdgeInsets.all(16),
-      child: Wrap(
-        spacing: 12,
-        runSpacing: 12,
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'YOUR COLLECTION',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.2,
-                  color: colors.primary,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                _greeting(),
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.3,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '$trackCount tracks • $albumCount albums • $artistCount artists',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: colors.mutedForeground,
-                ),
-              ),
-            ],
-          ),
           Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: 12,
+            runSpacing: 12,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              if (widget.controller.canRescanLibrary)
-                FButton.icon(
-                  variant: FButtonVariant.outline,
-                  size: FButtonSizeVariant.sm,
-                  onPress: widget.controller.rescanLibrary,
-                  child: const Icon(FLucideIcons.refreshCw, size: 16),
-                ),
-              FButton(
-                size: FButtonSizeVariant.sm,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
-                prefix: const Icon(FLucideIcons.radio, size: 16),
-                onPress: () => widget.controller.startRadio(),
-                child: const Text('Radio'),
+                children: [
+                  Text(
+                    'YOUR COLLECTION',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.2,
+                      color: colors.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    _greeting(),
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.3,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '$trackCount tracks • $albumCount albums • $artistCount artists',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                ],
               ),
-              FButton(
-                variant: FButtonVariant.outline,
-                size: FButtonSizeVariant.sm,
-                mainAxisSize: MainAxisSize.min,
-                prefix: const Icon(FLucideIcons.shuffle, size: 16),
-                onPress: () => widget.controller.playAll(shuffle: true),
-                child: const Text('Shuffle'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (widget.controller.canRescanLibrary)
+                    FButton.icon(
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      onPress: widget.controller.rescanLibrary,
+                      child: const Icon(FLucideIcons.refreshCw, size: 16),
+                    ),
+                  FButton(
+                    size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.min,
+                    prefix: const Icon(FLucideIcons.radio, size: 16),
+                    onPress: () => widget.controller.startRadio(),
+                    child: const Text('Radio'),
+                  ),
+                  FButton(
+                    variant: FButtonVariant.outline,
+                    size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.min,
+                    prefix: const Icon(FLucideIcons.shuffle, size: 16),
+                    onPress: () => widget.controller.playAll(shuffle: true),
+                    child: const Text('Shuffle'),
+                  ),
+                  if (spotlight != null)
+                    FButton(
+                      key: const Key('home_spotlight_play_btn'),
+                      variant: FButtonVariant.secondary,
+                      size: FButtonSizeVariant.sm,
+                      mainAxisSize: MainAxisSize.min,
+                      prefix: TrackArtwork(
+                        uri: widget.controller.resolvedArtworkUri(spotlight),
+                        size: 18,
+                        borderRadius: 5,
+                        icon: FLucideIcons.disc3,
+                        colorSeed: spotlight.album ?? spotlight.artist,
+                      ),
+                      onPress: () {
+                        if (isCurrent) {
+                          widget.controller.togglePlay();
+                        } else {
+                          widget.controller.playTrack(spotlight);
+                        }
+                      },
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 150),
+                        child: Text(
+                          '${isCurrent && widget.controller.isPlaying ? 'Pause' : (isCurrent ? 'Resume' : 'Play')} • ${MetadataCleaner.clean(spotlight.title)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ],
           ),
@@ -264,20 +353,30 @@ class _HomeViewState extends State<HomeView> {
 
   Widget _filterPillStrip(BuildContext context, MoodFilter activeMood) {
     return SizedBox(
-      height: 36,
+      height: 44,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 2),
         itemCount: MoodFilter.values.length,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
           final mood = MoodFilter.values[index];
           final selected = activeMood == mood;
-          return FButton(
-            size: FButtonSizeVariant.sm,
-            mainAxisSize: MainAxisSize.min,
-            variant: selected ? FButtonVariant.primary : FButtonVariant.outline,
-            onPress: () => widget.controller.setHomeMoodFilter(mood),
-            child: Text(mood.label),
+          return Center(
+            child: FButton(
+              size: FButtonSizeVariant.xs,
+              mainAxisSize: MainAxisSize.min,
+              variant: selected ? FButtonVariant.primary : FButtonVariant.outline,
+              onPress: () => widget.controller.setHomeMoodFilter(mood),
+              child: Text(
+                mood.label,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  height: 1.1,
+                ),
+              ),
+            ),
           );
         },
       ),
@@ -345,14 +444,86 @@ class _HomeViewState extends State<HomeView> {
             height: 78,
           ),
           const SizedBox(height: 12),
-          Text(
-            '$losslessCount Lossless • ${recent.length} Recent Plays',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: colors.mutedForeground,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '$losslessCount Lossless • ${recent.length} Recent Plays',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: colors.mutedForeground,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              FButton(
+                key: const Key('open_sonic_map_button'),
+                size: FButtonSizeVariant.xs,
+                mainAxisSize: MainAxisSize.min,
+                variant: FButtonVariant.outline,
+                prefix: const Icon(FLucideIcons.compass, size: 13),
+                onPress: () async {
+                  final embeddings =
+                      await widget.controller.embeddingRepository?.allEmbeddings() ??
+                      const <String, List<double>>{};
+                  if (!context.mounted) return;
+                  await showFSheet<void>(
+                    context: context,
+                    side: FLayout.btt,
+                    builder: (sheetCtx) => Container(
+                      height: MediaQuery.sizeOf(context).height * 0.72,
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: colors.background,
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(24),
+                        ),
+                      ),
+                      child: SafeArea(
+                        top: false,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                const Text(
+                                  '2D Sonic Map',
+                                  style: TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const Spacer(),
+                                FButton.icon(
+                                  variant: FButtonVariant.ghost,
+                                  size: FButtonSizeVariant.xs,
+                                  onPress: () => Navigator.of(sheetCtx).pop(),
+                                  child: const Icon(FLucideIcons.x, size: 16),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Expanded(
+                              child: SonicMapSheet(
+                                tracks: allTracks,
+                                embeddings: embeddings,
+                                accentColor: accent,
+                                onPlaySelection: (selected) {
+                                  Navigator.of(sheetCtx).pop();
+                                  widget.controller.playTracks(selected);
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('Sonic Map'),
+              ),
+            ],
           ),
         ],
       ),
@@ -384,32 +555,36 @@ class _HomeViewState extends State<HomeView> {
                   height: 58,
                   child: GlassSurface(
                     borderRadius: BorderRadius.circular(14),
+                    blurSigma: 0.0,
                     child: Row(
                       children: [
-                        TrackArtwork(
-                          uri: widget.controller
-                              .resolvedArtworkUri(entry.value.first),
-                          size: 58,
-                          borderRadius: 12,
-                          colorSeed: entry.key,
-                        ),
-                        const SizedBox(width: 10),
+                          TrackArtwork(
+                            uri: widget.controller
+                                .resolvedArtworkUri(entry.value.first),
+                            size: 58,
+                            borderRadius: 12,
+                            colorSeed: entry.key,
+                            heroTag:
+                                'art_${entry.value.first.sourceId}_${entry.value.first.id}',
+                          ),
                         Expanded(
-                          child: Text(
-                            entry.key,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            child: Text(
+                              MetadataCleaner.clean(entry.key),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                         ),
                         Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: Icon(
-                            FLucideIcons.play,
-                            size: 14,
+                          padding: const EdgeInsets.only(right: 10),
+                          child: SolidPlayIcon(
+                            size: 16,
                             color: colors.mutedForeground,
                           ),
                         ),
@@ -440,7 +615,14 @@ class _HomeViewState extends State<HomeView> {
             padding: EdgeInsets.zero,
             itemCount: slice.length,
             separatorBuilder: (_, _) => const SizedBox(height: 6),
-            itemBuilder: (context, i) => FTile(
+            itemBuilder: (context, i) => GestureDetector(
+              onLongPress: () => showTrackActionSheet(
+                context,
+                controller: widget.controller,
+                track: slice[i],
+                onOpenAlbum: widget.onOpenAlbum,
+              ),
+              child: FTile(
               prefix: TrackArtwork(
                 uri: widget.controller.resolvedArtworkUri(slice[i]),
                 size: 42,
@@ -448,12 +630,12 @@ class _HomeViewState extends State<HomeView> {
                 colorSeed: slice[i].album ?? slice[i].artist,
               ),
               title: Text(
-                slice[i].title,
+                MetadataCleaner.clean(slice[i].title),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
               subtitle: Text(
-                slice[i].artist,
+                MetadataCleaner.clean(slice[i].artist),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: colors.mutedForeground),
@@ -490,6 +672,7 @@ class _HomeViewState extends State<HomeView> {
               ),
               onPress: () => widget.controller.playTrack(slice[i]),
             ),
+            ),
           );
         },
       ),
@@ -525,6 +708,8 @@ class _HomeViewState extends State<HomeView> {
                       size: 236,
                       borderRadius: 22,
                       colorSeed: entry.key,
+                      heroTag:
+                          'art_${entry.value.first.sourceId}_${entry.value.first.id}',
                     ),
                     DecoratedBox(
                       decoration: BoxDecoration(
@@ -681,7 +866,7 @@ class _HomeViewState extends State<HomeView> {
   Widget _suggestedOnlineShelf(BuildContext context, List<Track> suggested) {
     final colors = context.theme.colors;
     return SizedBox(
-      height: 174,
+      height: 192,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: suggested.length.clamp(0, 15),
@@ -703,6 +888,7 @@ class _HomeViewState extends State<HomeView> {
                       size: 112,
                       borderRadius: 12,
                       colorSeed: track.title,
+                      heroTag: 'art_${track.sourceId}_${track.id}',
                     ),
                     const SizedBox(height: 8),
                     Text(

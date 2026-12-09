@@ -33,6 +33,33 @@ class OpenSubsonicPlugin implements MusicProviderPlugin {
             PluginCapability.chartProvider,
           },
           allowedDomains: {baseUrl.host},
+          configSchema: const [
+            PluginConfigField(
+              key: 'url',
+              label: 'Server URL',
+              type: PluginFieldType.url,
+              required: true,
+              hint: 'https://music.example.com',
+            ),
+            PluginConfigField(
+              key: 'username',
+              label: 'Username',
+              type: PluginFieldType.text,
+              required: true,
+            ),
+            PluginConfigField(
+              key: 'token',
+              label: 'Token',
+              type: PluginFieldType.secret,
+              required: true,
+            ),
+            PluginConfigField(
+              key: 'salt',
+              label: 'Salt',
+              type: PluginFieldType.secret,
+              required: true,
+            ),
+          ],
         );
 
   final Uri _baseUrl;

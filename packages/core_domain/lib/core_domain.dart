@@ -19,3 +19,8 @@ export 'src/queue/playback_coordinator.dart';
 export 'src/queue/queue_controller.dart';
 export 'src/radio/radio_recommender.dart';
 export 'src/search/semantic_search.dart';
+export 'src/services/auto_eq_parser.dart';
+export 'src/services/cue_sheet_parser.dart';
+export 'src/services/metadata_cleaner.dart';
+export 'src/services/multi_artist_parser.dart';
+export 'src/sync/crdt_sync.dart';

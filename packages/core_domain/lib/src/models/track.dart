@@ -14,14 +14,17 @@ final class Track {
     this.bitrate,
     this.sampleRate,
     this.format,
+    this.isrc,
     this.duration = Duration.zero,
     this.sourceId = 'local',
     this.uri,
+    this.streamHeaders = const {},
     this.artworkUri,
     this.dominantColor,
     this.secondaryColor,
     this.waveformPeaks,
     this.isExplicit = false,
+    this.isLiveStream = false,
   });
 
   /// Stable id within [sourceId].
@@ -60,6 +63,9 @@ final class Track {
   /// Container/codec format, when known (e.g. `flac`, `mp3`, `opus`).
   final String? format;
 
+  /// International Standard Recording Code, when known.
+  final String? isrc;
+
   /// Total duration, when known.
   final Duration duration;
 
@@ -68,6 +74,9 @@ final class Track {
 
   /// Local file or remote stream location, when resolved.
   final Uri? uri;
+
+  /// Optional HTTP request headers for remote streams (e.g. User-Agent, Referer).
+  final Map<String, String> streamHeaders;
 
   /// Artwork location, when known.
   final Uri? artworkUri;
@@ -83,6 +92,9 @@ final class Track {
 
   /// Whether the track is marked explicit.
   final bool isExplicit;
+
+  /// Whether this is an infinite-duration live radio broadcast.
+  final bool isLiveStream;
 
   @override
   bool operator ==(Object other) =>

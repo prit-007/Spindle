@@ -81,6 +81,7 @@ final class AudioSourceItem {
     required this.trackId,
     required this.uri,
     this.isRemote = false,
+    this.headers = const {},
   });
 
   /// Domain track id.
@@ -91,6 +92,9 @@ final class AudioSourceItem {
 
   /// Whether the source requires network access.
   final bool isRemote;
+
+  /// Optional HTTP request headers passed to libmpv.
+  final Map<String, String> headers;
 }
 
 /// Preferred stream quality.
@@ -153,6 +157,21 @@ enum EqPreset {
   final String label;
 }
 
+/// ReplayGain loudness normalization mode.
+enum ReplayGainMode {
+  /// ReplayGain disabled.
+  off,
+
+  /// Per-track normalization.
+  track,
+
+  /// Per-album normalization preserving mastering dynamics.
+  album,
+
+  /// Album gain on sequential album playback; Track gain on shuffle/radio.
+  smart,
+}
+
 /// DSP settings applied to the engine.
 final class DspProfile {
   /// Creates a DSP profile.
@@ -162,6 +181,9 @@ final class DspProfile {
     this.limiter = true,
     this.crossfade = Duration.zero,
     this.playbackSpeed = 1,
+    this.replayGainMode = ReplayGainMode.smart,
+    this.bitPerfect = false,
+    this.silenceTrimmer = false,
   });
 
   /// Builds a 10-band profile from a built-in [EqPreset].
@@ -171,6 +193,9 @@ final class DspProfile {
     bool limiter = true,
     Duration crossfade = Duration.zero,
     double playbackSpeed = 1,
+    ReplayGainMode replayGainMode = ReplayGainMode.smart,
+    bool bitPerfect = false,
+    bool silenceTrimmer = false,
   }) {
     final gains = switch (preset) {
       EqPreset.flat => const <double>[0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -188,6 +213,9 @@ final class DspProfile {
       limiter: limiter,
       crossfade: crossfade,
       playbackSpeed: playbackSpeed,
+      replayGainMode: replayGainMode,
+      bitPerfect: bitPerfect,
+      silenceTrimmer: silenceTrimmer,
     );
   }
 
@@ -220,6 +248,36 @@ final class DspProfile {
   /// Playback rate, 1.0 is normal.
   final double playbackSpeed;
 
+  /// Smart ReplayGain mode (album vs track vs auto).
+  final ReplayGainMode replayGainMode;
+
+  /// Exclusive bit-perfect passthrough (bypasses EQ, resampling & speed).
+  final bool bitPerfect;
+
+  /// Trim leading/trailing silence via FFmpeg `silenceremove`.
+  final bool silenceTrimmer;
+
+  /// Resolves the effective ReplayGain mode for the active queue context.
+  ReplayGainMode effectiveReplayGainMode({
+    required bool isShuffled,
+    String? currentAlbum,
+    String? adjacentAlbum,
+  }) {
+    if (!loudnessNormalization || replayGainMode == ReplayGainMode.off) {
+      return ReplayGainMode.off;
+    }
+    if (replayGainMode != ReplayGainMode.smart) {
+      return replayGainMode;
+    }
+    if (!isShuffled &&
+        currentAlbum != null &&
+        currentAlbum.isNotEmpty &&
+        currentAlbum == adjacentAlbum) {
+      return ReplayGainMode.album;
+    }
+    return ReplayGainMode.track;
+  }
+
   /// Creates a copy with the given fields replaced.
   DspProfile copyWith({
     List<EqBand>? eqBands,
@@ -227,6 +285,9 @@ final class DspProfile {
     bool? limiter,
     Duration? crossfade,
     double? playbackSpeed,
+    ReplayGainMode? replayGainMode,
+    bool? bitPerfect,
+    bool? silenceTrimmer,
   }) => DspProfile(
     eqBands: eqBands ?? this.eqBands,
     loudnessNormalization:
@@ -234,5 +295,8 @@ final class DspProfile {
     limiter: limiter ?? this.limiter,
     crossfade: crossfade ?? this.crossfade,
     playbackSpeed: playbackSpeed ?? this.playbackSpeed,
+    replayGainMode: replayGainMode ?? this.replayGainMode,
+    bitPerfect: bitPerfect ?? this.bitPerfect,
+    silenceTrimmer: silenceTrimmer ?? this.silenceTrimmer,
   );
 }

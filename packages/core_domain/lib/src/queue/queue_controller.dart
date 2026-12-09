@@ -241,6 +241,75 @@ final class QueueController {
     return true;
   }
 
+  /// Insert [track] immediately after the current track (Play Next).
+  bool insertNext(Track track) {
+    if (_tracks.isEmpty) {
+      return addToEnd(track);
+    }
+    final existing = _trackIndexById(track.id);
+    if (existing != null) {
+      if (existing == _cursor || existing == _cursor + 1) {
+        return false;
+      }
+      final target = existing < _cursor ? _cursor : _cursor + 1;
+      return move(existing, target);
+    }
+    _tracks.add(track);
+    final insertAt = (_cursor + 1).clamp(0, _order.length);
+    _order.insert(insertAt, _tracks.length - 1);
+    _emit();
+    return true;
+  }
+
+  /// Replace all tracks after the current cursor without interrupting playback.
+  void replaceUpcoming(List<Track> upcoming) {
+    if (_tracks.isEmpty || _cursor < 0 || _cursor >= _order.length) {
+      setQueue(upcoming);
+      return;
+    }
+    final kept = <Track>[
+      for (var i = 0; i <= _cursor; i++) _tracks[_order[i]],
+    ];
+    final seenIds = <String>{for (final t in kept) t.id};
+    for (final t in upcoming) {
+      if (seenIds.add(t.id)) {
+        kept.add(t);
+      }
+    }
+    _tracks
+      ..clear()
+      ..addAll(kept);
+    _order = List<int>.generate(_tracks.length, (i) => i);
+    // Keep _cursor pointing to the same current track at the end of kept history.
+    _emit();
+  }
+
+  /// Shuffle only the tracks after the current cursor.
+  void shuffleUpcoming() {
+    if (_cursor + 1 >= _order.length - 1) {
+      return;
+    }
+    final head = _order.sublist(0, _cursor + 1);
+    final tail = _order.sublist(_cursor + 1)..shuffle(_random);
+    _order = <int>[...head, ...tail];
+    _emit();
+  }
+
+  /// Clear all tracks after the current cursor.
+  void clearUpcoming() {
+    if (_tracks.isEmpty || _cursor >= _order.length - 1) {
+      return;
+    }
+    final kept = <Track>[
+      for (var i = 0; i <= _cursor; i++) _tracks[_order[i]],
+    ];
+    _tracks
+      ..clear()
+      ..addAll(kept);
+    _order = List<int>.generate(_tracks.length, (i) => i);
+    _emit();
+  }
+
   /// Remove the track at display [index], returning it.
   Track? removeAt(int index) {
     if (index < 0 || index >= _order.length) {

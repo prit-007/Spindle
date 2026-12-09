@@ -100,11 +100,31 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.byType(ShaderMask), findsOneWidget);
+    expect(find.byKey(const Key('lyrics_sync_toggle')), findsOneWidget);
+    expect(find.byKey(const Key('lyric_offset_minus')), findsNothing);
+    expect(find.byKey(const Key('lyric_offset_plus')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('lyrics_sync_toggle')));
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.byKey(const Key('lyric_offset_minus')), findsOneWidget);
     expect(find.byKey(const Key('lyric_offset_plus')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('lyric_offset_plus')));
     await tester.pump(const Duration(milliseconds: 300));
     expect(offset, const Duration(milliseconds: 100));
+
+    // When offset is non-zero, controls remain visible on mount.
+    await tester.pumpWidget(
+      _wrap(
+        LyricsView(
+          lyrics: lyrics,
+          position: const Duration(seconds: 2),
+          offset: offset,
+          onNudgeOffset: (delta) => offset += delta,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byKey(const Key('lyric_offset_minus')), findsOneWidget);
   });
 }

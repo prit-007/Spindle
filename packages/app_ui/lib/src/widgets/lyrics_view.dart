@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:app_ui/src/widgets/audio_equalizer_bars.dart';
+import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -25,12 +26,20 @@ class LyricsView extends StatefulWidget {
     this.offset = Duration.zero,
     this.onNudgeOffset,
     this.onResetOffset,
+    this.onFetchOnline,
+    this.onSearchOnline,
+    this.initialTitle,
+    this.initialArtist,
     super.key,
   });
 
   final LyricsPayload? lyrics;
   final Duration position;
   final ValueChanged<Duration>? onSeekToLine;
+  final VoidCallback? onFetchOnline;
+  final Future<void> Function(String title, String? artist)? onSearchOnline;
+  final String? initialTitle;
+  final String? initialArtist;
 
   /// When true, shows the Metrolist-style squircle loading animation instead
   /// of the empty/lyrics content.
@@ -211,6 +220,7 @@ class _LyricsViewState extends State<LyricsView> {
   int _lastActiveIndex = -1;
   final Map<int, GlobalKey> _lineKeys = <int, GlobalKey>{};
   bool _manualScrollPaused = false;
+  bool _showSyncControls = false;
   Timer? _resumeAutoFollowTimer;
 
   @override
@@ -245,6 +255,21 @@ class _LyricsViewState extends State<LyricsView> {
     });
   }
 
+  Future<void> _openManualSearchDialog(BuildContext context) async {
+    await showFDialog<void>(
+      context: context,
+      builder: (dialogCtx, style, animation) => _ManualLyricsSearchDialog(
+        style: style,
+        animation: animation,
+        initialTitle: widget.initialTitle ?? '',
+        initialArtist: widget.initialArtist ?? '',
+        onSearch: (title, artist) async {
+          await widget.onSearchOnline?.call(title, artist);
+        },
+      ),
+    );
+  }
+
   Duration get _effectivePosition {
     final shifted = widget.position + widget.offset;
     return shifted < Duration.zero ? Duration.zero : shifted;
@@ -254,6 +279,9 @@ class _LyricsViewState extends State<LyricsView> {
   void didUpdateWidget(LyricsView oldWidget) {
     super.didUpdateWidget(oldWidget);
     final lines = widget.lyrics?.lines ?? const <LyricLine>[];
+    // Evict stale line keys for indices beyond the current line count so the
+    // map does not grow unboundedly across track changes.
+    _lineKeys.removeWhere((index, _) => index >= lines.length);
     final activeIndex = _activeLineIndex(lines);
     if (activeIndex != _lastActiveIndex && activeIndex >= 0) {
       _lastActiveIndex = activeIndex;
@@ -278,9 +306,63 @@ class _LyricsViewState extends State<LyricsView> {
       final plain = widget.lyrics?.plainText;
       if (plain == null || plain.isEmpty) {
         return Center(
-          child: Text(
-            'No lyrics available',
-            style: TextStyle(color: colors.mutedForeground),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'No lyrics available',
+                  style: TextStyle(
+                    color: colors.mutedForeground,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (widget.onFetchOnline != null ||
+                    widget.onSearchOnline != null) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      if (widget.onFetchOnline != null)
+                        FButton(
+                          key: const Key('fetch_lyrics_online_btn'),
+                          size: FButtonSizeVariant.sm,
+                          mainAxisSize: MainAxisSize.min,
+                          prefix: const Icon(FLucideIcons.globe, size: 14),
+                          onPress: widget.onFetchOnline,
+                          child: const Flexible(
+                            child: Text(
+                              'Fetch Online',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      if (widget.onSearchOnline != null)
+                        FButton(
+                          key: const Key('search_lyrics_online_btn'),
+                          size: FButtonSizeVariant.sm,
+                          mainAxisSize: MainAxisSize.min,
+                          variant: FButtonVariant.outline,
+                          prefix: const Icon(FLucideIcons.search, size: 14),
+                          onPress: () => _openManualSearchDialog(context),
+                          child: const Flexible(
+                            child: Text(
+                              'Search Lyrics',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
           ),
         );
       }
@@ -307,9 +389,38 @@ class _LyricsViewState extends State<LyricsView> {
 
     final activeIndex = _activeLineIndex(lines);
     final inMusicBreak = activeIndex == -1;
+    final showOffset =
+        widget.onNudgeOffset != null &&
+        (_showSyncControls || widget.offset != Duration.zero);
+    final offsetMs = widget.offset.inMilliseconds;
+    final offsetSign = offsetMs > 0 ? '+' : '';
 
     return Column(
       children: [
+        if (widget.onNudgeOffset != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                FButton(
+                  key: const Key('lyrics_sync_toggle'),
+                  size: FButtonSizeVariant.xs,
+                  mainAxisSize: MainAxisSize.min,
+                  variant: showOffset
+                      ? FButtonVariant.primary
+                      : FButtonVariant.ghost,
+                  onPress: () =>
+                      setState(() => _showSyncControls = !_showSyncControls),
+                  child: Text(
+                    offsetMs == 0
+                        ? 'Sync'
+                        : 'Sync $offsetSign${(offsetMs / 1000).toStringAsFixed(1)}s',
+                  ),
+                ),
+              ],
+            ),
+          ),
         if (inMusicBreak)
           const Padding(
             padding: EdgeInsets.only(top: 12, bottom: 4),
@@ -403,7 +514,7 @@ class _LyricsViewState extends State<LyricsView> {
           ),
           ),
         ),
-        if (widget.onNudgeOffset != null) _offsetBar(colors),
+        if (showOffset) _offsetBar(colors),
       ],
     );
   }
@@ -504,16 +615,16 @@ class _LyricsViewState extends State<LyricsView> {
       final color = active
           ? colors.foreground
           : isPast
-              ? colors.mutedForeground.withValues(alpha: 0.45)
-              : colors.mutedForeground.withValues(alpha: 0.78);
-      return AnimatedDefaultTextStyle(
+              ? colors.mutedForeground.withValues(alpha: 0.38)
+              : colors.mutedForeground.withValues(alpha: 0.72);
+      final textWidget = AnimatedDefaultTextStyle(
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
         style: TextStyle(
           color: color,
-          fontSize: active ? 22 : 17,
+          fontSize: active ? 23 : 17,
           fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-          height: active ? 1.65 : 1.6,
+          height: 1.65,
           fontFamilyFallback: _fontFallback,
         ),
         child: Text(
@@ -521,6 +632,21 @@ class _LyricsViewState extends State<LyricsView> {
           textDirection: direction,
           textAlign: align,
         ),
+      );
+      if (!active) return textWidget;
+      return AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: colors.primary.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: colors.primary.withValues(alpha: 0.35),
+            width: 1,
+          ),
+        ),
+        child: textWidget,
       );
     }
 
@@ -554,6 +680,169 @@ class _LyricsViewState extends State<LyricsView> {
       textDirection: direction,
       textAlign: align,
       text: TextSpan(children: spans),
+    );
+  }
+}
+
+class _ManualLyricsSearchDialog extends StatefulWidget {
+  const _ManualLyricsSearchDialog({
+    required this.style,
+    required this.animation,
+    required this.initialTitle,
+    required this.initialArtist,
+    required this.onSearch,
+  });
+
+  final FDialogStyle style;
+  final Animation<double> animation;
+  final String initialTitle;
+  final String initialArtist;
+  final Future<void> Function(String title, String? artist) onSearch;
+
+  @override
+  State<_ManualLyricsSearchDialog> createState() =>
+      _ManualLyricsSearchDialogState();
+}
+
+class _ManualLyricsSearchDialogState extends State<_ManualLyricsSearchDialog> {
+  late final TextEditingController _titleCtrl;
+  late final TextEditingController _artistCtrl;
+  bool _searching = false;
+
+  static String _cleanQuery(String raw) {
+    var v = raw.replaceAll('_', ' ').trim();
+    v = v.replaceAll(
+      RegExp(r'\.(?:mp3|flac|wav|m4a|aac|ogg|opus|wma)$', caseSensitive: false),
+      '',
+    );
+    v = v.replaceFirst(RegExp(r'^\d{1,3}[\s._-]+'), '');
+    v = v.replaceAll(
+      RegExp(
+        r'(?:https?://)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|in|co|io|info|se|pk|me|fm|club|cc|xyz)(?:/\S*)?',
+        caseSensitive: false,
+      ),
+      '',
+    );
+    v = v.replaceAll(RegExp(r'\([^)]*\)'), '');
+    v = v.replaceAll(RegExp(r'\[[^\]]*\]'), '');
+    v = v.replaceAll(RegExp(r'\{[^}]*\}'), '');
+    v = v.replaceAll(
+      RegExp(r'\s*(?:feat\.?|ft\.?|featuring)\s+.*', caseSensitive: false),
+      '',
+    );
+    v = v.replaceAll(RegExp(r'\s*-\s*[^-]*$'), '');
+    return v.replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _titleCtrl = TextEditingController(text: _cleanQuery(widget.initialTitle));
+    _artistCtrl = TextEditingController(text: _cleanQuery(widget.initialArtist));
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _artistCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            16,
+            16,
+            16 + MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: GlassSurface(
+            borderRadius: BorderRadius.circular(20),
+            padding: const EdgeInsets.all(20),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'Search Online Lyrics',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Extra website names, brackets, and file tags are stripped automatically.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  FTextField(
+                    control: FTextFieldControl.managed(controller: _titleCtrl),
+                    label: const Text('Track Title'),
+                    hint: 'Enter song title',
+                  ),
+                  const SizedBox(height: 10),
+                  FTextField(
+                    control: FTextFieldControl.managed(controller: _artistCtrl),
+                    label: const Text('Artist (optional)'),
+                    hint: 'Enter artist name',
+                  ),
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.end,
+                    children: [
+                      FButton(
+                        variant: FButtonVariant.ghost,
+                        mainAxisSize: MainAxisSize.min,
+                        onPress: () {
+                          _titleCtrl.text = _cleanQuery(_titleCtrl.text);
+                          _artistCtrl.text = _cleanQuery(_artistCtrl.text);
+                        },
+                        child: const Text('Clean Tags'),
+                      ),
+                      FButton(
+                        variant: FButtonVariant.outline,
+                        mainAxisSize: MainAxisSize.min,
+                        onPress: _searching
+                            ? null
+                            : () => Navigator.of(context).pop(),
+                        child: const Text('Cancel'),
+                      ),
+                      FButton(
+                        key: const Key('submit_manual_lyrics_search_btn'),
+                        mainAxisSize: MainAxisSize.min,
+                        onPress: _searching
+                            ? null
+                            : () async {
+                                final title = _titleCtrl.text.trim();
+                                final artist = _artistCtrl.text.trim();
+                                if (title.isEmpty) return;
+                                setState(() => _searching = true);
+                                await widget.onSearch(
+                                  title,
+                                  artist.isEmpty ? null : artist,
+                                );
+                                if (!context.mounted) return;
+                                Navigator.of(context).pop();
+                              },
+                        child: Text(_searching ? 'Searching...' : 'Search'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

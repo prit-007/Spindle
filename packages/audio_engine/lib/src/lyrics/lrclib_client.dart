@@ -20,16 +20,16 @@ class LrclibClient {
   late http.Client _client;
   late String _baseUrl;
 
-  /// Normalizes a title/artist before lookup: lowercases, strips remaster /
-  /// deluxe / feat. / trailing-dash suffixes, and collapses whitespace.
+  /// Normalizes a title/artist before lookup: strips website domains,
+  /// parenthetical/bracketed junk (`(...)`, `[...]`, `{...}`), file extensions,
+  /// `feat.` credits, trailing dash suffixes, and lowercases.
   static String normalize(String value) {
-    var v = value.toLowerCase();
-    v = v.replaceAll(RegExp(r'\s*\([^)]*remaster[^)]*\)', caseSensitive: false), '');
-    v = v.replaceAll(RegExp(r'\s*\[[^\]]*deluxe[^\]]*\]', caseSensitive: false), '');
-    v = v.replaceAll(RegExp(r'\s*feat\.?\s+.*', caseSensitive: false), '');
-    v = v.replaceAll(RegExp(r'\s*-\s*[^-]*$'), '');
-    v = v.replaceAll(RegExp(r'\s+'), ' ').trim();
-    return v;
+    var v = MetadataCleaner.clean(value);
+    v = v.replaceAll(
+      RegExp(r'\s*(?:feat\.?|ft\.?|featuring)\s+.*', caseSensitive: false),
+      '',
+    );
+    return v.replaceAll(RegExp(r'\s+'), ' ').trim().toLowerCase();
   }
 
   /// Fetches lyrics for [track], returning `null` when none are found.
@@ -66,6 +66,21 @@ class LrclibClient {
     }
 
     return _search('/api/search', {'q': title});
+  }
+
+  /// Searches LRCLIB directly using a user-provided [title] and optional [artist].
+  Future<LyricsPayload?> searchCustom(String title, {String? artist}) async {
+    final cleanTitle = normalize(title);
+    if (cleanTitle.isEmpty) return null;
+    final cleanArtist = artist == null ? '' : normalize(artist);
+    if (cleanArtist.isNotEmpty) {
+      final v2 = await _search('/api/v2/search', {
+        'artist_name': cleanArtist,
+        'track_name': cleanTitle,
+      });
+      if (v2 != null) return v2;
+    }
+    return _search('/api/search', {'q': '$cleanArtist $cleanTitle'.trim()});
   }
 
   Future<LyricsPayload?> _get(String artist, String title, int duration) async {

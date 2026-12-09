@@ -15,6 +15,11 @@ class WaveformSeekbar extends StatefulWidget {
     this.progress = 0,
     this.duration = Duration.zero,
     this.isPlaying = false,
+    this.isBuffering = false,
+    this.isLiveStream = false,
+    this.abLoopStart,
+    this.abLoopEnd,
+    this.bookmarks = const <Duration>[],
     this.height = 36,
     this.barWidth = 2.0,
     this.barGap = 3.0,
@@ -28,6 +33,11 @@ class WaveformSeekbar extends StatefulWidget {
   final double progress;
   final Duration duration;
   final bool isPlaying;
+  final bool isBuffering;
+  final bool isLiveStream;
+  final double? abLoopStart;
+  final double? abLoopEnd;
+  final List<Duration> bookmarks;
   final double height;
   final double barWidth;
   final double barGap;
@@ -50,7 +60,7 @@ class _WaveformSeekbarState extends State<WaveformSeekbar>
       vsync: this,
       duration: const Duration(milliseconds: 1400),
     );
-    if (widget.isPlaying) {
+    if (widget.isPlaying || widget.isBuffering) {
       _pulseController.repeat(reverse: true);
     }
   }
@@ -58,8 +68,10 @@ class _WaveformSeekbarState extends State<WaveformSeekbar>
   @override
   void didUpdateWidget(WaveformSeekbar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.isPlaying != oldWidget.isPlaying) {
-      if (widget.isPlaying) {
+    final shouldPulse = widget.isPlaying || widget.isBuffering;
+    final wasPulsing = oldWidget.isPlaying || oldWidget.isBuffering;
+    if (shouldPulse != wasPulsing) {
+      if (shouldPulse) {
         _pulseController.repeat(reverse: true);
       } else {
         _pulseController.stop();
@@ -83,21 +95,24 @@ class _WaveformSeekbarState extends State<WaveformSeekbar>
 
   @override
   Widget build(BuildContext context) {
-    final displayProgress = (_scrubProgress ?? widget.progress).clamp(0.0, 1.0);
+    final displayProgress = widget.isLiveStream
+        ? 1.0
+        : (_scrubProgress ?? widget.progress).clamp(0.0, 1.0);
     final isScrubbing = _scrubProgress != null;
     final disableAnimations = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final canSeek = !widget.isLiveStream && widget.onSeek != null;
 
     return Semantics(
-      label: 'Audio waveform',
-      value: '${(displayProgress * 100).round()} percent',
+      label: widget.isLiveStream ? 'Live stream indicator' : 'Audio waveform',
+      value: widget.isLiveStream ? 'LIVE' : '${(displayProgress * 100).round()} percent',
       increasedValue:
           '${(math.min(1, displayProgress + 0.05) * 100).round()} percent',
       decreasedValue:
           '${(math.max(0, displayProgress - 0.05) * 100).round()} percent',
-      onIncrease: widget.onSeek == null
+      onIncrease: !canSeek
           ? null
           : () => widget.onSeek!(math.min(1, displayProgress + 0.05)),
-      onDecrease: widget.onSeek == null
+      onDecrease: !canSeek
           ? null
           : () => widget.onSeek!(math.max(0, displayProgress - 0.05)),
       child: LayoutBuilder(
@@ -111,17 +126,17 @@ class _WaveformSeekbarState extends State<WaveformSeekbar>
             children: [
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTapDown: widget.onSeek == null || width <= 0
+                onTapDown: !canSeek || width <= 0
                     ? null
                     : (d) => widget.onSeek!(fractionFromDx(d.localPosition.dx)),
-                onHorizontalDragStart: widget.onSeek == null || width <= 0
+                onHorizontalDragStart: !canSeek || width <= 0
                     ? null
                     : (d) {
                         final next = fractionFromDx(d.localPosition.dx);
                         _lastHapticDecile = (next * 10).floor();
                         setState(() => _scrubProgress = next);
                       },
-                onHorizontalDragUpdate: widget.onSeek == null || width <= 0
+                onHorizontalDragUpdate: !canSeek || width <= 0
                     ? null
                     : (d) {
                         final next = fractionFromDx(d.localPosition.dx);
@@ -132,7 +147,7 @@ class _WaveformSeekbarState extends State<WaveformSeekbar>
                         }
                         setState(() => _scrubProgress = next);
                       },
-                onHorizontalDragEnd: widget.onSeek == null
+                onHorizontalDragEnd: !canSeek
                     ? null
                     : (_) {
                         final target = _scrubProgress;
@@ -158,10 +173,24 @@ class _WaveformSeekbarState extends State<WaveformSeekbar>
                         playedColor: widget.playedColor,
                         barWidth: widget.barWidth,
                         barGap: widget.barGap,
-                        pulse: (widget.isPlaying && !disableAnimations)
+                        pulse: ((widget.isPlaying || widget.isBuffering) &&
+                                !disableAnimations)
                             ? _pulseController.value
                             : 0.0,
                         isScrubbing: isScrubbing,
+                        isBuffering: widget.isBuffering && !disableAnimations,
+                        abLoopStart: widget.abLoopStart,
+                        abLoopEnd: widget.abLoopEnd,
+                        bookmarkFractions: widget.duration.inMilliseconds <= 0
+                            ? const <double>[]
+                            : widget.bookmarks
+                                .map(
+                                  (b) =>
+                                      (b.inMilliseconds /
+                                              widget.duration.inMilliseconds)
+                                          .clamp(0.0, 1.0),
+                                )
+                                .toList(growable: false),
                       ),
                     ),
                   ),
@@ -209,6 +238,10 @@ class WaveformPainter extends CustomPainter {
     required this.barGap,
     this.pulse = 0.0,
     this.isScrubbing = false,
+    this.isBuffering = false,
+    this.abLoopStart,
+    this.abLoopEnd,
+    this.bookmarkFractions = const <double>[],
   });
 
   final List<double> peaks;
@@ -219,6 +252,10 @@ class WaveformPainter extends CustomPainter {
   final double barGap;
   final double pulse;
   final bool isScrubbing;
+  final bool isBuffering;
+  final double? abLoopStart;
+  final double? abLoopEnd;
+  final List<double> bookmarkFractions;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -231,6 +268,49 @@ class WaveformPainter extends CustomPainter {
     final playheadX = (clampedProgress * size.width)
         .clamp(4.0, math.max(4.0, size.width - 4.0))
         .toDouble();
+
+    if (abLoopStart != null || abLoopEnd != null) {
+      final aX = ((abLoopStart ?? 0.0).clamp(0.0, 1.0)) * size.width;
+      final bX = ((abLoopEnd ?? 1.0).clamp(0.0, 1.0)) * size.width;
+      final left = math.min(aX, bX);
+      final right = math.max(aX, bX);
+      if (abLoopStart != null && abLoopEnd != null) {
+        canvas.drawRect(
+          Rect.fromLTRB(left, 2, right, size.height - 2),
+          Paint()..color = playedColor.withValues(alpha: 0.12),
+        );
+      }
+      final markerPaint = Paint()
+        ..color = playedColor.withValues(alpha: 0.85)
+        ..strokeWidth = 2;
+      if (abLoopStart != null) {
+        canvas.drawLine(
+          Offset(aX, 2),
+          Offset(aX, size.height - 2),
+          markerPaint,
+        );
+      }
+      if (abLoopEnd != null) {
+        canvas.drawLine(
+          Offset(bX, 2),
+          Offset(bX, size.height - 2),
+          markerPaint,
+        );
+      }
+    }
+
+    if (isBuffering) {
+      final shimmerCenter = (pulse * size.width).clamp(0.0, size.width);
+      final bandWidth = size.width * 0.28;
+      canvas.drawLine(
+        Offset((shimmerCenter - bandWidth * 0.5).clamp(0.0, size.width), centerY),
+        Offset((shimmerCenter + bandWidth * 0.5).clamp(0.0, size.width), centerY),
+        Paint()
+          ..color = playedColor.withValues(alpha: 0.45)
+          ..strokeWidth = 3
+          ..strokeCap = StrokeCap.round,
+      );
+    }
 
     // Unplayed RMS peak capsules (Metrolist + SoundCloud hybrid)
     final step = math.max(3.5, barWidth + barGap);
@@ -302,6 +382,25 @@ class WaveformPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round,
     );
 
+    // Audible-style timestamp bookmark pins along the bottom edge
+    if (bookmarkFractions.isNotEmpty) {
+      final stemPaint = Paint()
+        ..color = const Color(0xFFFBBF24).withValues(alpha: 0.72)
+        ..strokeWidth = 1.5;
+      final pinPaint = Paint()..color = const Color(0xFFFBBF24);
+      for (final frac in bookmarkFractions) {
+        final bx = (frac.clamp(0.0, 1.0) * size.width)
+            .clamp(3.0, math.max(3.0, size.width - 3.0))
+            .toDouble();
+        canvas.drawLine(
+          Offset(bx, centerY + 3),
+          Offset(bx, size.height - 3),
+          stemPaint,
+        );
+        canvas.drawCircle(Offset(bx, size.height - 3), 2.5, pinPaint);
+      }
+    }
+
     // Glowing thumb pill / knob
     canvas.drawCircle(
       Offset(playheadX, centerY),
@@ -325,11 +424,15 @@ class WaveformPainter extends CustomPainter {
       progress != oldDelegate.progress ||
       pulse != oldDelegate.pulse ||
       isScrubbing != oldDelegate.isScrubbing ||
+      isBuffering != oldDelegate.isBuffering ||
+      abLoopStart != oldDelegate.abLoopStart ||
+      abLoopEnd != oldDelegate.abLoopEnd ||
       color != oldDelegate.color ||
       playedColor != oldDelegate.playedColor ||
       barWidth != oldDelegate.barWidth ||
       barGap != oldDelegate.barGap ||
-      !_peaksEqual(peaks, oldDelegate.peaks);
+      !_peaksEqual(peaks, oldDelegate.peaks) ||
+      !_peaksEqual(bookmarkFractions, oldDelegate.bookmarkFractions);
 
   bool _peaksEqual(List<double> a, List<double> b) {
     if (identical(a, b)) {

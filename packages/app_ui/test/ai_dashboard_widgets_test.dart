@@ -159,6 +159,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(
+      find.text('On-Device AI & Transparency'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
     expect(find.text('On-Device AI & Transparency'), findsOneWidget);
     expect(find.text('tract-onnx'), findsOneWidget);
     expect(find.byKey(const Key('reset_ai_taste_button')), findsOneWidget);

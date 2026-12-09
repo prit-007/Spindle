@@ -70,6 +70,7 @@ class AlbumView extends StatelessWidget {
                           size: 112,
                           borderRadius: 12,
                           icon: FLucideIcons.disc3,
+                          heroTag: 'art_${lead.sourceId}_${lead.id}',
                         ),
                         const SizedBox(width: 16),
                         Expanded(

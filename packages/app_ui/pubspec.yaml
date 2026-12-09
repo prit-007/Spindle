@@ -40,6 +40,10 @@ dependencies:
     path: ../core_domain
   local_ai:
     path: ../local_ai
+  talker: ^5.3.0
+  talker_flutter: ^5.3.0
+  share_plus: ^13.3.1
+  path_provider: ^2.1.6
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -22,6 +22,15 @@ final class PluginSecurityException extends DomainException {
   const PluginSecurityException(super.message);
 }
 
+/// A sandboxed plugin HTTP request failed with a network or HTTP error status.
+final class PluginNetworkException extends DomainException {
+  /// Creates the exception.
+  const PluginNetworkException(super.message, {this.statusCode});
+
+  /// HTTP status code when available.
+  final int? statusCode;
+}
+
 /// A queue operation was invalid for the current state.
 final class QueueException extends DomainException {
   /// Creates the exception.

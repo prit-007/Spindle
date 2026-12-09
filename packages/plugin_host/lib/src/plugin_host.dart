@@ -18,6 +18,37 @@ class PluginHost {
 
   final Duration callTimeout;
   final Map<String, _PluginEntry> _plugins = <String, _PluginEntry>{};
+  final List<String> _priorityOrder = <String>[];
+
+  /// Configures provider priority order for metadata search and Smart Replace audio failover.
+  void setPriorityOrder(List<String> pluginIds) {
+    _priorityOrder
+      ..clear()
+      ..addAll(pluginIds);
+  }
+
+  Iterable<_PluginEntry> get _orderedEntries sync* {
+    final seen = <String>{};
+    for (final id in _priorityOrder) {
+      final entry = _plugins[id];
+      if (entry != null && seen.add(id)) {
+        yield entry;
+      }
+    }
+    for (final entry in _plugins.entries) {
+      if (seen.add(entry.key)) {
+        yield entry.value;
+      }
+    }
+  }
+
+  static bool _canSearchMetadata(PluginManifest manifest) =>
+      manifest.capabilities.contains(PluginCapability.contentResolver) ||
+      manifest.capabilities.contains(PluginCapability.metadataProvider);
+
+  static bool _canResolveAudio(PluginManifest manifest) =>
+      manifest.capabilities.contains(PluginCapability.contentResolver) ||
+      manifest.capabilities.contains(PluginCapability.audioSource);
 
   void register(MusicProviderPlugin plugin, {bool enabled = true}) {
     _plugins[plugin.manifest.id] = _PluginEntry(plugin, enabled: enabled);
@@ -46,10 +77,15 @@ class PluginHost {
     String query, {
     int limit = 25,
   }) async {
-    final plugin = _requirePlugin(pluginId, PluginCapability.contentResolver);
+    final entry = _requireEnabledEntry(pluginId);
+    if (!_canSearchMetadata(entry.plugin.manifest)) {
+      throw PluginSecurityException(
+        'Plugin "$pluginId" lacks metadata search capability.',
+      );
+    }
     return _runWithTimeout(
       pluginId,
-      () => plugin.searchTracks(query, limit: limit),
+      () => entry.plugin.searchTracks(query, limit: limit),
     );
   }
 
@@ -58,10 +94,15 @@ class PluginHost {
     String providerTrackId, {
     AudioQuality preferred = AudioQuality.high,
   }) async {
-    final plugin = _requirePlugin(pluginId, PluginCapability.contentResolver);
+    final entry = _requireEnabledEntry(pluginId);
+    if (!_canResolveAudio(entry.plugin.manifest)) {
+      throw PluginSecurityException(
+        'Plugin "$pluginId" lacks audio source resolution capability.',
+      );
+    }
     return _runWithTimeout(
       pluginId,
-      () => plugin.resolveStream(providerTrackId, preferred: preferred),
+      () => entry.plugin.resolveStream(providerTrackId, preferred: preferred),
     );
   }
 
@@ -80,10 +121,9 @@ class PluginHost {
     int limitPerPlugin = 15,
   }) async {
     final results = <Track>[];
-    for (final entry in _plugins.values) {
+    for (final entry in _orderedEntries) {
       if (!entry.enabled) continue;
-      if (!entry.plugin.manifest.capabilities
-          .contains(PluginCapability.contentResolver)) {
+      if (!_canSearchMetadata(entry.plugin.manifest)) {
         continue;
       }
       try {
@@ -111,8 +151,7 @@ class PluginHost {
     final primary = _plugins[track.sourceId];
     if (primary != null &&
         primary.enabled &&
-        primary.plugin.manifest.capabilities
-            .contains(PluginCapability.contentResolver)) {
+        _canResolveAudio(primary.plugin.manifest)) {
       try {
         return await _runWithTimeout(
           primary.plugin.manifest.id,
@@ -123,7 +162,7 @@ class PluginHost {
       }
     } else if (!smartReplaceEnabled) {
       throw PluginSecurityException(
-        'No enabled contentResolver plugin for sourceId "${track.sourceId}".',
+        'No enabled audioSource plugin for sourceId "${track.sourceId}".',
       );
     }
 
@@ -131,11 +170,10 @@ class PluginHost {
     final normalizedArtist = track.artist.trim().toLowerCase();
     final query = '${_stripParentheticals(track.title)} ${track.artist}'.trim();
 
-    for (final entry in _plugins.values) {
+    for (final entry in _orderedEntries) {
       if (!entry.enabled) continue;
       if (entry.plugin.manifest.id == track.sourceId) continue;
-      if (!entry.plugin.manifest.capabilities
-          .contains(PluginCapability.contentResolver)) {
+      if (!_canResolveAudio(entry.plugin.manifest)) {
         continue;
       }
       try {
@@ -148,6 +186,7 @@ class PluginHost {
           normalizedTitle: normalizedTitle,
           normalizedArtist: normalizedArtist,
           targetDuration: track.duration,
+          targetIsrc: track.isrc,
         );
         if (match == null) continue;
         return await _runWithTimeout(
@@ -164,10 +203,7 @@ class PluginHost {
     );
   }
 
-  MusicProviderPlugin _requirePlugin(
-    String pluginId,
-    PluginCapability capability,
-  ) {
+  _PluginEntry _requireEnabledEntry(String pluginId) {
     final entry = _plugins[pluginId];
     if (entry == null) {
       throw PluginSecurityException('Plugin "$pluginId" is not registered.');
@@ -175,6 +211,14 @@ class PluginHost {
     if (!entry.enabled) {
       throw PluginSecurityException('Plugin "$pluginId" is disabled.');
     }
+    return entry;
+  }
+
+  MusicProviderPlugin _requirePlugin(
+    String pluginId,
+    PluginCapability capability,
+  ) {
+    final entry = _requireEnabledEntry(pluginId);
     if (!entry.plugin.manifest.capabilities.contains(capability)) {
       throw PluginSecurityException(
         'Plugin "$pluginId" lacks required capability ${capability.name}.',
@@ -201,7 +245,16 @@ class PluginHost {
     required String normalizedTitle,
     required String normalizedArtist,
     required Duration targetDuration,
+    String? targetIsrc,
   }) {
+    if (targetIsrc != null && targetIsrc.trim().isNotEmpty) {
+      final cleanIsrc = targetIsrc.trim().toLowerCase();
+      for (final candidate in candidates) {
+        if (candidate.isrc?.trim().toLowerCase() == cleanIsrc) {
+          return candidate;
+        }
+      }
+    }
     for (final candidate in candidates) {
       final candidateTitle = _normalizeTitle(candidate.title);
       final candidateArtist = candidate.artist.trim().toLowerCase();

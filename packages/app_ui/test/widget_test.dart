@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart' show Key, Size;
+import 'package:flutter/widgets.dart' show Key, Offset, Scrollable, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 
@@ -78,6 +78,9 @@ void main() {
     await tester.tap(find.text('Library').last);
     await tester.pumpAndSettle();
 
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -140));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.text('Low Tide'));
     await tester.pumpAndSettle();
 
@@ -99,7 +102,7 @@ void main() {
 
     expect(find.byKey(const Key('mini_player')), findsNothing);
     expect(find.byKey(const Key('close_now_playing')), findsOneWidget);
-    expect(find.text('Refresh lyrics'), findsOneWidget);
+    expect(find.byKey(const Key('open_lyrics_sheet')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('close_now_playing')));
     await tester.pumpAndSettle();
