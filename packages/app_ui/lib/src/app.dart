@@ -1,9 +1,14 @@
 import 'dart:async';
-import 'package:flutter/widgets.dart';
-import 'package:forui/forui.dart';
-import 'package:material_ui/material_ui.dart' show MaterialApp;
 
+import 'package:flutter/widgets.dart';
+import 'package:flutter_displaymode/flutter_displaymode.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart' show MaterialApp, MaterialPageRoute;
+
+import 'package:app_ui/src/logging/app_logger.dart';
+import 'package:app_ui/src/logging/error_handler.dart';
 import 'package:app_ui/src/player_controller.dart';
+import 'package:app_ui/src/screens/logs_view.dart';
 import 'package:app_ui/src/shell/adaptive_shell.dart';
 import 'package:app_ui/src/theme/studio_dark_theme.dart';
 
@@ -28,6 +33,9 @@ class _MusicPlayerAppState extends State<MusicPlayerApp>
   late final PlayerController _controller;
   late final bool _ownsController;
   bool _bridgeDisposed = false;
+  late final AppLogger _logger;
+  late final AppErrorHandler _errorHandler;
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   void _disposeBridgeOnce() {
     if (_bridgeDisposed) return;
@@ -38,14 +46,38 @@ class _MusicPlayerAppState extends State<MusicPlayerApp>
   @override
   void initState() {
     super.initState();
-    _controller = widget.controller ?? PlayerController();
-    _ownsController = widget.controller == null;
+    final provided = widget.controller;
+    if (provided != null) {
+      _controller = provided;
+      _logger = provided.logger;
+    } else {
+      _logger = AppLogger();
+      _controller = PlayerController(logger: _logger);
+    }
+    _ownsController = provided == null;
+    _errorHandler = AppErrorHandler(
+      logger: _logger,
+      navigatorKey: _navigatorKey,
+    )..init();
+    unawaited(_requestHighRefreshRate());
     WidgetsBinding.instance.addObserver(this);
   }
 
+  /// Requests a high refresh rate on capable displays so animations and the
+  /// waveform seekbar render smoothly. Best-effort: unsupported platforms are
+  /// silently ignored and the app keeps running at the default rate.
+  Future<void> _requestHighRefreshRate() async {
+    try {
+      await FlutterDisplayMode.setHighRefreshRate();
+      _logger.info('Display: high refresh rate enabled');
+    } on Exception catch (error, stack) {
+      _logger.warning('Display: high refresh rate unavailable', error, stack);
+    }
+  }
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
+    _logger.info('Lifecycle: ${state.name}');
     // Dispose the OS media bridge only when the app actually detaches/exits,
     // never on inactive/paused (screen lock or app switch while playing).
     if (state == AppLifecycleState.detached) {
@@ -55,7 +87,9 @@ class _MusicPlayerAppState extends State<MusicPlayerApp>
 
   @override
   void dispose() {
+    _logger.info('Lifecycle: app disposed');
     WidgetsBinding.instance.removeObserver(this);
+    _errorHandler.dispose();
     if (_ownsController) {
       _controller.dispose();
     }
@@ -76,9 +110,19 @@ class _MusicPlayerAppState extends State<MusicPlayerApp>
         return MaterialApp(
           title: 'Music Player',
           debugShowCheckedModeBanner: false,
+          navigatorKey: _navigatorKey,
           theme: theme.toApproximateMaterialTheme(),
           localizationsDelegates: FLocalizations.localizationsDelegates,
           supportedLocales: FLocalizations.supportedLocales,
+          onGenerateRoute: (settings) {
+            if (settings.name == '/logs') {
+              return MaterialPageRoute<void>(
+                builder: (_) => LogsView(logger: _logger),
+                settings: settings,
+              );
+            }
+            return null;
+          },
           builder: (context, child) {
             return FTheme(
               data: theme,

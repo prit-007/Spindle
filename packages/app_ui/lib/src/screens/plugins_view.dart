@@ -187,6 +187,10 @@ class _PluginsViewState extends State<PluginsView> {
               onPress: _isCheckingUpdates
                   ? null
                   : () async {
+                      widget.controller.logger.info(
+                        'Plugins: checking updates across '
+                        '${controller.pluginRepositories.length} repository(ies)',
+                      );
                       setState(() => _isCheckingUpdates = true);
                       for (final repo in controller.pluginRepositories) {
                         await controller.addPluginRepository(
@@ -196,6 +200,9 @@ class _PluginsViewState extends State<PluginsView> {
                       if (mounted) {
                         setState(() => _isCheckingUpdates = false);
                       }
+                      widget.controller.logger.info(
+                        'Plugins: update check finished',
+                      );
                     },
               child: const Text('Check Updates'),
             ),
@@ -234,7 +241,12 @@ class _PluginsViewState extends State<PluginsView> {
             variant: current == i
                 ? FButtonVariant.primary
                 : FButtonVariant.outline,
-            onPress: () => setState(() => _activeSection = i),
+            onPress: () {
+              widget.controller.logger.info(
+                'Plugins: opened section "${sections[i]}"',
+              );
+              setState(() => _activeSection = i);
+            },
             child: Text(sections[i]),
           ),
       ],
@@ -643,7 +655,10 @@ class _PluginsViewState extends State<PluginsView> {
         FTextField(
           control: FTextFieldControl.managed(
             controller: _catalogQuery,
-            onChange: (_) => setState(() {}),
+            onChange: (value) {
+              widget.controller.logger.info('Plugin catalog: search "${value.text}"');
+              setState(() {});
+            },
           ),
           hint: 'Search plugins by name or capability...',
           clearable: (v) => v.text.isNotEmpty,
@@ -660,7 +675,12 @@ class _PluginsViewState extends State<PluginsView> {
                 variant: _capabilityFilter == null
                     ? FButtonVariant.primary
                     : FButtonVariant.outline,
-                onPress: () => setState(() => _capabilityFilter = null),
+                onPress: () {
+                  widget.controller.logger.info(
+                    'Plugin catalog: capability filter -> All',
+                  );
+                  setState(() => _capabilityFilter = null);
+                },
                 child: const Text('All'),
               ),
               const SizedBox(width: 6),
@@ -671,7 +691,12 @@ class _PluginsViewState extends State<PluginsView> {
                   variant: _capabilityFilter == cap
                       ? FButtonVariant.primary
                       : FButtonVariant.outline,
-                  onPress: () => setState(() => _capabilityFilter = cap),
+                  onPress: () {
+                    widget.controller.logger.info(
+                      'Plugin catalog: capability filter -> ${_capLabel(cap)}',
+                    );
+                    setState(() => _capabilityFilter = cap);
+                  },
                   child: Text(_capLabel(cap)),
                 ),
                 const SizedBox(width: 6),

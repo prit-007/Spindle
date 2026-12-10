@@ -154,6 +154,9 @@ Future<void> showTrackActionSheet(
                         subtitle: Text(albumName),
                         onPress: () {
                           Navigator.of(sheetContext).pop();
+                          controller.logger.info(
+                            'Navigation: opened album "$albumName"',
+                          );
                           final albumTracks = controller.tracksForAlbum(albumName);
                           onOpenAlbum(
                             albumName,
@@ -168,6 +171,9 @@ Future<void> showTrackActionSheet(
                       subtitle: Text(primaryArtist),
                       onPress: () {
                         Navigator.of(sheetContext).pop();
+                        controller.logger.info(
+                          'Navigation: opened artist "$primaryArtist"',
+                        );
                         final artistTracks = controller.tracksForArtist(primaryArtist);
                         unawaited(
                           Navigator.of(context).push(

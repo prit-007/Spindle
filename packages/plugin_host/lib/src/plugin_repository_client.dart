@@ -21,87 +21,31 @@ final class PluginRepositoryClient {
     return true;
   }
 
-  /// Parses a plugin manifest JSON map into a [PluginManifest].
+  /// Parses a native or Mornye `.sflx` manifest JSON map into a [PluginManifest].
+  ///
+  /// Never performs unchecked casts: Mornye ships `capabilities` as an object,
+  /// permissions as a `{network: [...]}` map, and settings under `settings`.
   static PluginManifest? parseManifestMap(
     Map<String, dynamic> entry, {
     String defaultAuthor = 'External',
     bool isExternal = true,
   }) {
-    final name = (entry['name'] ?? entry['title'])?.toString().trim() ?? '';
-    var id =
-        (entry['id'] ?? entry['packageName'] ?? entry['slug'])
-            ?.toString()
-            .trim() ??
-        '';
-    if (id.isEmpty && name.isNotEmpty) {
-      id = 'ext.${name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_')}';
+    final hasIdentity = [
+      entry['id'],
+      entry['packageName'],
+      entry['slug'],
+      entry['name'],
+      entry['displayName'],
+      entry['display_name'],
+      entry['title'],
+    ].any((value) => value != null && value.toString().trim().isNotEmpty);
+    if (!hasIdentity) {
+      return null;
     }
-    final version = entry['version']?.toString() ?? '0.1.0';
-    if (id.isEmpty || name.isEmpty) return null;
-
-    final capNames = (entry['capabilities'] as List<dynamic>?) ?? const [];
-    final caps = <PluginCapability>{};
-    for (final rawCap in capNames) {
-      final capName = rawCap.toString().trim();
-      final mapped = switch (capName.toLowerCase()) {
-        'searchsuggestions' || 'suggestions' =>
-          PluginCapability.searchSuggestionProvider,
-        'metadata' || 'metadataprovider' || 'search' =>
-          PluginCapability.metadataProvider,
-        'audio' || 'audiosource' || 'stream' => PluginCapability.audioSource,
-        'lyrics' || 'lyricsprovider' => PluginCapability.lyricsProvider,
-        'charts' || 'chartprovider' => PluginCapability.chartProvider,
-        _ => PluginCapability.values.where((v) => v.name == capName).firstOrNull,
-      };
-      if (mapped != null) caps.add(mapped);
-    }
-    if (caps.isEmpty) {
-      caps.addAll(const {
-        PluginCapability.metadataProvider,
-        PluginCapability.audioSource,
-      });
-    }
-
-    final domains =
-        ((entry['allowedDomains'] ?? entry['domains']) as List<dynamic>? ??
-                const [])
-            .map((d) => d.toString())
-            .toSet();
-
-    final rawSchema = (entry['configSchema'] as List<dynamic>?) ?? const [];
-    final configSchema = <PluginConfigField>[];
-    for (final f in rawSchema.whereType<Map<String, dynamic>>()) {
-      final key = f['key']?.toString() ?? '';
-      final label = f['label']?.toString() ?? key;
-      if (key.isEmpty) continue;
-      final typeName = f['type']?.toString() ?? 'text';
-      final fieldType =
-          PluginFieldType.values.where((t) => t.name == typeName).firstOrNull ??
-              PluginFieldType.text;
-      configSchema.add(
-        PluginConfigField(
-          key: key,
-          label: label,
-          type: fieldType,
-          required: f['required'] == true,
-          defaultValue: f['defaultValue']?.toString(),
-          hint: f['hint']?.toString(),
-          options: ((f['options'] as List<dynamic>?) ?? const [])
-              .map((o) => o.toString())
-              .toList(growable: false),
-        ),
-      );
-    }
-
-    return PluginManifest(
-      id: id,
-      name: name,
-      version: version,
-      author: entry['author']?.toString() ?? defaultAuthor,
+    return PluginManifest.fromJson(
+      entry,
+      defaultAuthor: defaultAuthor,
       isExternal: isExternal,
-      capabilities: caps,
-      allowedDomains: domains,
-      configSchema: configSchema,
     );
   }
 

@@ -38,6 +38,45 @@ class PluginArchiveInstaller {
   static String computeSha256(List<int> bytes) =>
       sha256.convert(bytes).toString();
 
+  /// Reconstructs a bundle for a previously extracted, persisted plugin.
+  ///
+  /// Used during cold-boot hydration after reading `installed_plugins` rows.
+  /// Returns `null` when the install directory or entrypoint is missing.
+  static InstalledMplugBundle? rehydrate({
+    required PluginManifest manifest,
+    required String installDirPath,
+  }) {
+    final installDir = Directory(installDirPath);
+    if (!installDir.existsSync()) {
+      return null;
+    }
+    const entrypoints = [
+      'index.js',
+      'main.js',
+      'plugin.js',
+      'bundle.js',
+      'main.wasm',
+    ];
+    for (final name in entrypoints) {
+      final file = File(
+        '${installDir.path}${Platform.pathSeparator}$name',
+      );
+      if (file.existsSync()) {
+        final icon = File(
+          '${installDir.path}${Platform.pathSeparator}icon.png',
+        );
+        return InstalledMplugBundle(
+          manifest: manifest,
+          installDir: installDir,
+          entrypointPath: file.path,
+          sha256: '',
+          iconPath: icon.existsSync() ? icon.path : null,
+        );
+      }
+    }
+    return null;
+  }
+
   /// Downloads an `.mplug` archive from [downloadUrl], verifies [expectedSha256],
   /// and extracts it under [installRoot].
   Future<InstalledMplugBundle> installFromUrl({

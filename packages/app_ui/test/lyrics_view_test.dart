@@ -75,7 +75,7 @@ void main() {
     expect(find.byType(LyricsSquircleLoader), findsOneWidget);
   });
 
-  testWidgets('renders ShaderMask fade edges and lyric offset nudge controls', (
+  testWidgets('renders gradient fade edges and lyric offset nudge controls', (
     tester,
   ) async {
     final lyrics = LyricsPayload(
@@ -99,7 +99,8 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.byType(ShaderMask), findsOneWidget);
+    expect(find.byKey(const Key('lyrics_fade_top')), findsOneWidget);
+    expect(find.byKey(const Key('lyrics_fade_bottom')), findsOneWidget);
     expect(find.byKey(const Key('lyrics_sync_toggle')), findsOneWidget);
     expect(find.byKey(const Key('lyric_offset_minus')), findsNothing);
     expect(find.byKey(const Key('lyric_offset_plus')), findsNothing);

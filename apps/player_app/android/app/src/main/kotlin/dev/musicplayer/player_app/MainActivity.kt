@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.provider.MediaStore
+import android.view.Display
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.ryanheise.audioservice.AudioServiceFragmentActivity
@@ -35,6 +36,29 @@ class MainActivity : AudioServiceFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        requestHighRefreshRate()
+    }
+
+    /// Best-effort request for a high refresh rate on capable displays so
+    /// animations and the waveform seekbar render smoothly. Silent on older
+    /// or fixed-rate devices; the app keeps running at the default rate.
+    private fun requestHighRefreshRate() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        try {
+            val modes = display.supportedModes ?: return
+            val highRateMode = modes.maxByOrNull { it.refreshRate }
+            if (highRateMode != null) {
+                val params = window.attributes
+                params.preferredDisplayModeId = highRateMode.modeId
+                window.setAttributes(params)
+            }
+        } catch (_: Exception) {
+            // best-effort; keep the default refresh rate
+        }
     }
 
     private fun requiredAudioPermission(): String =

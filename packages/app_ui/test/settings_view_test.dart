@@ -80,6 +80,44 @@ void main() {
     expect(controller.dspProfile.playbackSpeed, 1.25);
   });
 
+  testWidgets('EQ panel reset restores flat bands after a preset', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = PlayerController();
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(_wrap(SettingsView(controller: controller)));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.byType(EqPanel),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Bass Boost'));
+    await tester.pumpAndSettle();
+    expect(controller.selectedPreset, EqPreset.bassBoost);
+    expect(
+      controller.dspProfile.eqBands.any((band) => band.gainDb != 0),
+      isTrue,
+    );
+
+    await tester.tap(find.byKey(const Key('eq_reset_button')));
+    await tester.pumpAndSettle();
+    expect(controller.selectedPreset, EqPreset.flat);
+    expect(
+      controller.dspProfile.eqBands.every((band) => band.gainDb == 0),
+      isTrue,
+    );
+  });
+
   testWidgets('SettingsView renders Sources & Plugins and toggles plugin + Smart Replace', (
     tester,
   ) async {
@@ -128,5 +166,45 @@ void main() {
     await tester.tap(find.byKey(const Key('plugin_switch_local')));
     await tester.pumpAndSettle();
     expect(localEnabled, isFalse);
+  });
+
+  testWidgets('SettingsView exposes the Activity Logs entry under Diagnostics', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = PlayerController();
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(_wrap(SettingsView(controller: controller)));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Activity Logs'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Diagnostics'), findsOneWidget);
+    expect(find.text('Activity Logs'), findsOneWidget);
+  });
+
+  testWidgets('SettingsView does not overflow at 400px width', (tester) async {
+    tester.view.physicalSize = const Size(400, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = PlayerController();
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(_wrap(SettingsView(controller: controller)));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
   });
 }

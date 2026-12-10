@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:app_ui/src/logging/app_logger.dart';
 import 'package:app_ui/src/theme/studio_dark_theme.dart';
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/foundation.dart';
@@ -30,6 +31,10 @@ Future<Uint8List?> _readImageBytes(String path) async {
 }
 
 final class PlayerController extends ChangeNotifier {
+  /// App-wide activity + error logger. Every user-facing action and every
+  /// caught exception is routed here so the Logs page shows one feed.
+  final AppLogger logger;
+
   PlayerController({
     List<Track>? tracks,
     List<Track>? libraryTracks,
@@ -66,7 +71,9 @@ final class PlayerController extends ChangeNotifier {
     List<PluginCatalogItem>? initialCatalogPlugins,
     LocalAiTrainer? aiTrainer,
     bool initialOnlineArtworkConsent = false,
-  }) : _coordinator = coordinator,
+    AppLogger? logger,
+  }) : logger = logger ?? AppLogger(),
+       _coordinator = coordinator,
        _radioRecommender = radioRecommender ?? RadioRecommender(),
        _aiTrainer = aiTrainer ?? LocalAiTrainer(),
        _smartReplaceEnabled = initialSmartReplaceEnabled,
@@ -350,7 +357,8 @@ final class PlayerController extends ChangeNotifier {
   void togglePinnedItem(String label) {
     final clean = label.trim();
     if (clean.isEmpty) return;
-    if (_pinnedItems.contains(clean)) {
+    final wasPinned = _pinnedItems.contains(clean);
+    if (wasPinned) {
       _pinnedItems.remove(clean);
     } else {
       if (_pinnedItems.length >= 4) {
@@ -358,6 +366,7 @@ final class PlayerController extends ChangeNotifier {
       }
       _pinnedItems.add(clean);
     }
+    logger.info('Home: ${wasPinned ? 'unpinned' : 'pinned'} "$clean"');
     notifyListeners();
   }
 
@@ -365,6 +374,7 @@ final class PlayerController extends ChangeNotifier {
   void addBookmark() {
     final track = currentTrack;
     if (track == null) return;
+    logger.info('Bookmark: added for "${track.title}" at ${playback.position.inSeconds}s');
     final list = _bookmarks.putIfAbsent(track.id, () => <Duration>[]);
     final pos = playback.position;
     if (!list.any((b) => (b - pos).abs() < const Duration(seconds: 1))) {
@@ -379,6 +389,7 @@ final class PlayerController extends ChangeNotifier {
     final trackId = currentTrack?.id;
     if (trackId == null) return;
     if (_bookmarks.remove(trackId) != null) {
+      logger.info('Bookmarks: cleared for "${currentTrack?.title}"');
       notifyListeners();
     }
   }
@@ -402,6 +413,10 @@ final class PlayerController extends ChangeNotifier {
       _abLoopStart = null;
       _abLoopEnd = null;
     }
+    logger.info(
+      'A-B loop: '
+      '${_abLoopStart == null ? 'cleared' : 'set A=${_abLoopStart?.toStringAsFixed(3)} B=${_abLoopEnd?.toStringAsFixed(3)}'}',
+    );
     _notify();
   }
 
@@ -409,22 +424,26 @@ final class PlayerController extends ChangeNotifier {
     if (_abLoopStart == null && _abLoopEnd == null) return;
     _abLoopStart = null;
     _abLoopEnd = null;
+    logger.info('A-B loop: cleared');
     _notify();
   }
 
   Future<void> setReplayGainMode(ReplayGainMode mode) async {
+    logger.info('Audio: ReplayGain mode set to ${mode.name}');
     _dspProfile = _dspProfile.copyWith(replayGainMode: mode);
     _notify();
     await _coordinator?.setDspProfile(_dspProfile);
   }
 
   Future<void> setBitPerfect(bool enabled) async {
+    logger.info('Audio: bit-perfect ${enabled ? 'on' : 'off'}');
     _dspProfile = _dspProfile.copyWith(bitPerfect: enabled);
     _notify();
     await _coordinator?.setDspProfile(_dspProfile);
   }
 
   Future<void> setSilenceTrimmer(bool enabled) async {
+    logger.info('Audio: silence trimmer ${enabled ? 'on' : 'off'}');
     _dspProfile = _dspProfile.copyWith(silenceTrimmer: enabled);
     _notify();
     await _coordinator?.setDspProfile(_dspProfile);
@@ -466,12 +485,14 @@ final class PlayerController extends ChangeNotifier {
 
   void setHomeMoodFilter(MoodFilter mood) {
     if (_homeMoodFilter == mood) return;
+    logger.info('AI: home mood filter set to ${mood.name}');
     _homeMoodFilter = mood;
     _notify();
     unawaited(refreshAiRecommendations());
   }
 
   void startSleepTimer(Duration duration) {
+    logger.info('Sleep timer: started for ${duration.inMinutes} minute(s)');
     cancelSleepTimer();
     _sleepTimerEndsAt = DateTime.now().add(duration);
     _preFadeVolume = _volume;
@@ -496,6 +517,7 @@ final class PlayerController extends ChangeNotifier {
   }
 
   void cancelSleepTimer() {
+    logger.info('Sleep timer: cancelled');
     _sleepTimer?.cancel();
     _sleepTimer = null;
     _sleepTimerEndsAt = null;
@@ -507,8 +529,10 @@ final class PlayerController extends ChangeNotifier {
   }
 
   Future<PlaylistCopilotResult> suggestBetterPlaylistTracks(
-    List<Track> playlistTracks,
-  ) async {
+    List<Track> playlistTracks, {
+    int limit = 8,
+  }) async {
+    logger.info('AI: suggesting better songs for ${playlistTracks.length} tracks');
     final embeddings = embeddingRepository != null
         ? await embeddingRepository!.allEmbeddings()
         : const <String, List<double>>{};
@@ -527,6 +551,7 @@ final class PlayerController extends ChangeNotifier {
       libraryCandidates: _libraryTracks,
       embeddings: embeddings,
       affinityScores: scores,
+      limit: limit,
     );
   }
 
@@ -570,6 +595,7 @@ final class PlayerController extends ChangeNotifier {
 
   /// Starts playback on [seed] followed by AI-ranked similar tracks.
   Future<void> startSimilarRadio(Track seed) async {
+    logger.info('Radio: starting similar radio from "${seed.title}"');
     final similar = await similarTracksFor(seed, limit: 19);
     final queue = <Track>[seed, for (final entry in similar) entry.track];
     await playTracks(queue);
@@ -588,6 +614,7 @@ final class PlayerController extends ChangeNotifier {
 
   /// Resets learned AI taste weights to a fresh neutral state.
   void resetAiTaste() {
+    logger.info('AI: reset taste profile');
     _aiTrainer.reset();
     if (onSaveAiState != null) {
       unawaited(onSaveAiState!(_aiTrainer.toJson()));
@@ -783,6 +810,7 @@ final class PlayerController extends ChangeNotifier {
     String pluginId,
     Map<String, String> values,
   ) async {
+    logger.info('Plugin: config saved for "$pluginId"');
     _pluginConfigs[pluginId] = Map<String, String>.of(values);
     _pluginHealthOverrides[pluginId] = PluginHealthStatus.connected;
     await onSavePluginConfig?.call(pluginId, values);
@@ -794,6 +822,7 @@ final class PlayerController extends ChangeNotifier {
     String pluginId, [
     Map<String, String>? values,
   ]) async {
+    logger.info('Plugin: connection test for "$pluginId"');
     final config = values ?? pluginConfigFor(pluginId);
     if (onTestPluginConnection != null) {
       final result = await onTestPluginConnection!(pluginId, config);
@@ -814,6 +843,7 @@ final class PlayerController extends ChangeNotifier {
   }
 
   void reorderPluginPriority(int oldIndex, int newIndex) {
+    logger.info('Plugin: priority reordered $oldIndex -> $newIndex');
     final current = List<String>.of(smartReplacePriorityIds);
     if (oldIndex < 0 || oldIndex >= current.length) return;
     var target = newIndex;
@@ -831,6 +861,7 @@ final class PlayerController extends ChangeNotifier {
   Future<void> addPluginRepository(String rawUrl) async {
     final parsed = Uri.tryParse(rawUrl.trim());
     if (parsed == null || !parsed.hasScheme || parsed.host.isEmpty) return;
+    logger.info('Plugin: repository added "${parsed.host}"');
     if (onAddPluginRepository != null) {
       final res = await onAddPluginRepository!(parsed);
       _pluginRepositories.removeWhere((r) => r.id == res.repo.id);
@@ -854,11 +885,13 @@ final class PlayerController extends ChangeNotifier {
   }
 
   void removePluginRepository(String id) {
+    logger.info('Plugin: repository removed "$id"');
     _pluginRepositories.removeWhere((r) => r.id == id);
     _notify();
   }
 
   Future<void> installCatalogPlugin(PluginCatalogItem item) async {
+    logger.info('Plugin: installing "${item.manifest.name}"');
     await onInstallCatalogPlugin?.call(item);
     final idx = _catalogPlugins.indexWhere(
       (c) => c.manifest.id == item.manifest.id,
@@ -876,12 +909,14 @@ final class PlayerController extends ChangeNotifier {
   }
 
   Future<void> uninstallPlugin(String pluginId) async {
+    logger.info('Plugin: uninstalling "$pluginId"');
     await onUninstallPlugin?.call(pluginId);
     _notify();
   }
 
   Future<List<({String pluginName, int latencyMs, double confidence})>>
   testSmartReplaceMatch() async {
+    logger.info('Smart Replace: running match test');
     final ordered = smartReplacePriorityIds;
     final results = <({String pluginName, int latencyMs, double confidence})>[];
     for (var i = 0; i < ordered.length; i++) {
@@ -900,6 +935,7 @@ final class PlayerController extends ChangeNotifier {
   bool get smartReplaceEnabled => _smartReplaceEnabled;
 
   void togglePlugin(String pluginId, bool enabled) {
+    logger.info('Plugin: ${enabled ? 'enabled' : 'disabled'} "$pluginId"');
     onTogglePlugin?.call(pluginId, enabled);
     _notify();
   }
@@ -908,6 +944,7 @@ final class PlayerController extends ChangeNotifier {
     if (_smartReplaceEnabled == enabled) {
       return;
     }
+    logger.info('Plugin: Smart Replace ${enabled ? 'on' : 'off'}');
     _smartReplaceEnabled = enabled;
     onToggleSmartReplace?.call(enabled);
     _notify();
@@ -919,6 +956,7 @@ final class PlayerController extends ChangeNotifier {
     required String token,
     required String salt,
   }) async {
+    logger.info('Plugin: OpenSubsonic configured at $baseUrl');
     await onConfigureOpenSubsonic?.call(
       baseUrl: baseUrl,
       username: username,
@@ -980,12 +1018,14 @@ final class PlayerController extends ChangeNotifier {
     if (_librarySortMode == mode) {
       return;
     }
+    logger.info('Library: sort mode -> ${mode.name}');
     _librarySortMode = mode;
     _notify();
   }
 
   void nudgeLyricOffset(Duration delta) {
     _lyricOffset += delta;
+    logger.info('Lyrics: offset nudged by ${delta.inMilliseconds}ms');
     _notify();
   }
 
@@ -994,6 +1034,7 @@ final class PlayerController extends ChangeNotifier {
       return;
     }
     _lyricOffset = Duration.zero;
+    logger.info('Lyrics: offset reset');
     _notify();
   }
 
@@ -1135,6 +1176,7 @@ final class PlayerController extends ChangeNotifier {
     if (_blurAmbientBackdrop == enabled) {
       return;
     }
+    logger.info('Appearance: ambient blur ${enabled ? 'on' : 'off'}');
     _blurAmbientBackdrop = enabled;
     unawaited(onSaveUiPrefs?.call(_themePreset, _blurAmbientBackdrop));
     _notify();
@@ -1142,6 +1184,7 @@ final class PlayerController extends ChangeNotifier {
 
   void setVolume(double value) {
     final clamped = value.clamp(0.0, 1.0);
+    logger.info('Audio: volume set to ${(clamped * 100).round()}%');
     if (clamped == 1.0 && _previousVolume < 1.0) {
       HapticFeedback.selectionClick();
     }
@@ -1153,6 +1196,7 @@ final class PlayerController extends ChangeNotifier {
 
   void toggleMute() {
     _muted = !_muted;
+    logger.info('Audio: mute ${_muted ? 'on' : 'off'}');
     _notify();
   }
 
@@ -1160,6 +1204,7 @@ final class PlayerController extends ChangeNotifier {
     if (_themePreset == preset) {
       return;
     }
+    logger.info('Appearance: theme set to ${preset.label}');
     _themePreset = preset;
     unawaited(onSaveUiPrefs?.call(_themePreset, _blurAmbientBackdrop));
     _notify();
@@ -1186,6 +1231,7 @@ final class PlayerController extends ChangeNotifier {
     if (_onlineArtworkConsent == enabled) {
       return;
     }
+    logger.info('Artwork: online fetch consent ${enabled ? 'granted' : 'revoked'}');
     _onlineArtworkConsent = enabled;
     _notify();
     if (enabled && currentTrack != null) {
@@ -1223,6 +1269,7 @@ final class PlayerController extends ChangeNotifier {
 
   /// Re-fetches lyrics for the current track from the online source.
   void refreshLyrics() {
+    logger.info('Lyrics: refreshing for "${currentTrack?.title ?? 'unknown'}"');
     _manualLyricsOverride = null;
     unawaited(_coordinator?.refreshLyrics());
   }
@@ -1234,11 +1281,15 @@ final class PlayerController extends ChangeNotifier {
   }) async {
     final track = currentTrack;
     if (track == null || onSearchLyricsOnline == null) return null;
+    logger.info('Lyrics: online search "$title"${artist == null ? '' : ' — $artist'}');
     final fetched = await onSearchLyricsOnline!(track, title, artist);
     if (fetched != null) {
+      logger.info('Lyrics: online search matched');
       _manualLyricsOverride = fetched;
       await _coordinator?.applyLyricsOverride(track, fetched);
       notifyListeners();
+    } else {
+      logger.warning('Lyrics: online search found no match');
     }
     return fetched;
   }
@@ -1248,6 +1299,7 @@ final class PlayerController extends ChangeNotifier {
     if (_isBackfillingLyrics || onFetchMissingLyrics == null) {
       return (total: 0, found: 0);
     }
+    logger.info('Lyrics: starting library backfill');
     _isBackfillingLyrics = true;
     _lyricsBackfillProgress = (done: 0, total: _libraryTracks.length, found: 0);
     notifyListeners();
@@ -1259,6 +1311,9 @@ final class PlayerController extends ChangeNotifier {
           notifyListeners();
         },
       );
+      logger.info(
+        'Lyrics: backfill finished — ${result.found}/${result.total} found',
+      );
       return result;
     } finally {
       _isBackfillingLyrics = false;
@@ -1267,6 +1322,7 @@ final class PlayerController extends ChangeNotifier {
   }
 
   void playAt(int index) {
+    logger.info('Playback: jumped to queue index $index');
     if (_coordinator != null) {
       unawaited(_coordinator.playAt(index));
       return;
@@ -1275,6 +1331,7 @@ final class PlayerController extends ChangeNotifier {
   }
 
   void next() {
+    logger.info('Playback: next track');
     final active = currentTrack;
     if (active != null) {
       final posMs = _playback.position.inMilliseconds;
@@ -1296,6 +1353,7 @@ final class PlayerController extends ChangeNotifier {
   }
 
   void previous() {
+    logger.info('Playback: previous track');
     if (_coordinator != null) {
       unawaited(_coordinator.previous());
       return;
@@ -1308,10 +1366,12 @@ final class PlayerController extends ChangeNotifier {
   bool get canRescanLibrary => onRescanLibrary != null;
 
   Future<void> rescanLibrary() async {
+    logger.info('Library: rescan requested');
     await onRescanLibrary?.call();
   }
 
   void setLibraryTracks(List<Track> tracks) {
+    logger.info('Library: ${tracks.length} track(s) loaded');
     _libraryTracks
       ..clear()
       ..addAll(tracks);
@@ -1322,6 +1382,7 @@ final class PlayerController extends ChangeNotifier {
   }
 
   void toggleShuffle() {
+    logger.info('Queue: shuffle ${_snapshot.shuffleEnabled ? 'off' : 'on'}');
     _queue.setShuffle(!_snapshot.shuffleEnabled);
   }
 
@@ -1331,14 +1392,22 @@ final class PlayerController extends ChangeNotifier {
       RepeatMode.all => RepeatMode.one,
       RepeatMode.one => RepeatMode.off,
     };
+    logger.info('Queue: repeat mode set to ${nextMode.name}');
     _queue.setRepeatMode(nextMode);
   }
 
   void removeFromQueue(int index) {
+    logger.info('Queue: removed track at position $index');
     _queue.removeAt(index);
   }
 
+  void insertIntoQueue(int index, Track track) {
+    logger.info('Queue: inserted ${track.title} at position $index');
+    _queue.insertAt(index, track);
+  }
+
   void moveQueueItem(int from, int to) {
+    logger.info('Queue: moved track from $from to $to');
     _queue.move(from, to);
   }
 
@@ -1401,24 +1470,29 @@ final class PlayerController extends ChangeNotifier {
       repeatMode: _snapshot.repeatMode,
       shuffle: _snapshot.shuffleEnabled,
     );
+    logger.info('Queue: smoothed sequence for ${ordered.length} upcoming tracks');
     notifyListeners();
   }
 
   void playNext(Track track) {
+    logger.info('Queue: play next "${track.title}"');
     _queue.addNext(track);
     unawaited(_recordAiInteraction(track, InteractionType.queueAdd));
   }
 
   void addToQueue(Track track) {
+    logger.info('Queue: added "${track.title}" to end');
     _queue.addToEnd(track);
     unawaited(_recordAiInteraction(track, InteractionType.queueAdd));
   }
 
   void shuffleUpcoming() {
+    logger.info('Queue: shuffled upcoming tracks');
     _queue.shuffleUpcoming();
   }
 
   void clearUpcoming() {
+    logger.info('Queue: cleared upcoming tracks');
     _queue.clearUpcoming();
   }
 
@@ -1441,8 +1515,10 @@ final class PlayerController extends ChangeNotifier {
     final targetSeed =
         seed ?? currentTrack ?? (_libraryTracks.isNotEmpty ? _libraryTracks.first : null);
     if (targetSeed == null) {
+      logger.warning('Radio: cannot start — no seed track available');
       return;
     }
+    logger.info('Radio: starting from "${targetSeed.title}"');
     final history = playHistoryRepository != null
         ? await playHistoryRepository!.recentPlays(limit: 50)
         : _recentHistoryEntries;
@@ -1459,6 +1535,7 @@ final class PlayerController extends ChangeNotifier {
     );
     if (currentTrack != null && targetSeed.id == currentTrack!.id) {
       _queue.replaceUpcoming(recommended);
+      logger.info('Radio: queued ${recommended.length} recommendations');
       notifyListeners();
       return;
     }
@@ -1501,6 +1578,7 @@ final class PlayerController extends ChangeNotifier {
   }
 
   Future<void> playTrack(Track track) async {
+    logger.info('Playback: play "${track.title}" by ${track.artist}');
     final libraryIndex = _libraryTracks.indexOf(track);
     if (libraryIndex >= 0) {
       await playLibraryTrack(libraryIndex);
@@ -1536,6 +1614,7 @@ final class PlayerController extends ChangeNotifier {
   }
 
   Future<void> applyEqPreset(EqPreset preset) async {
+    logger.info('Audio: EQ preset set to ${preset.name}');
     _selectedPreset = preset;
     _dspProfile = DspProfile.fromPreset(
       preset,
@@ -1552,6 +1631,7 @@ final class PlayerController extends ChangeNotifier {
     if (index < 0 || index >= _dspProfile.eqBands.length) {
       return;
     }
+    logger.info('Audio: EQ band $index gain ${gainDb.toStringAsFixed(1)} dB');
     final clamped = gainDb.clamp(-12.0, 12.0);
     final updatedBands = [
       for (var i = 0; i < _dspProfile.eqBands.length; i++)
@@ -1566,24 +1646,28 @@ final class PlayerController extends ChangeNotifier {
   }
 
   Future<void> setPlaybackSpeed(double speed) async {
+    logger.info('Audio: playback speed set to ${speed.toStringAsFixed(1)}x');
     _dspProfile = _dspProfile.copyWith(playbackSpeed: speed.clamp(0.5, 2.0));
     _notify();
     await _coordinator?.setDspProfile(_dspProfile);
   }
 
   Future<void> setLoudnessNormalization(bool enabled) async {
+    logger.info('Audio: loudness normalization ${enabled ? 'on' : 'off'}');
     _dspProfile = _dspProfile.copyWith(loudnessNormalization: enabled);
     _notify();
     await _coordinator?.setDspProfile(_dspProfile);
   }
 
   Future<void> setLimiter(bool enabled) async {
+    logger.info('Audio: anti-clipping limiter ${enabled ? 'on' : 'off'}');
     _dspProfile = _dspProfile.copyWith(limiter: enabled);
     _notify();
     await _coordinator?.setDspProfile(_dspProfile);
   }
 
   Future<void> setAudioOutputDevice(String? deviceId) async {
+    logger.info('Audio: output device set to ${deviceId ?? 'Auto'}');
     _audioOutputDevice = deviceId;
     if (deviceId != null && onLoadDeviceDsp != null) {
       final saved = await onLoadDeviceDsp!(deviceId);
@@ -1598,6 +1682,7 @@ final class PlayerController extends ChangeNotifier {
   }
 
   Future<void> setCrossfade(Duration crossfade) async {
+    logger.info('Audio: crossfade set to ${crossfade.inSeconds}s');
     _dspProfile = _dspProfile.copyWith(crossfade: crossfade);
     _notify();
     await _coordinator?.setDspProfile(_dspProfile);
@@ -1619,6 +1704,7 @@ final class PlayerController extends ChangeNotifier {
     if (_playlistRepository == null) {
       throw StateError('PlaylistRepository is not available.');
     }
+    logger.info('Playlist: created "$name"');
     final playlist = await _playlistRepository.createPlaylist(name);
     _playlists.add(playlist);
     _playlists.sort(
@@ -1631,6 +1717,7 @@ final class PlayerController extends ChangeNotifier {
 
   Future<bool> renamePlaylist(String id, String newName) async {
     if (_playlistRepository == null) return false;
+    logger.info('Playlist: renamed "$id" -> "$newName"');
     final ok = await _playlistRepository.renamePlaylist(id, newName);
     if (ok) {
       final index = _playlists.indexWhere((p) => p.id == id);
@@ -1644,6 +1731,7 @@ final class PlayerController extends ChangeNotifier {
 
   Future<bool> deletePlaylist(String id) async {
     if (_playlistRepository == null) return false;
+    logger.info('Playlist: deleted "$id"');
     final ok = await _playlistRepository.deletePlaylist(id);
     if (ok) {
       _playlists.removeWhere((p) => p.id == id);
@@ -1654,6 +1742,7 @@ final class PlayerController extends ChangeNotifier {
 
   Future<bool> setPlaylistTracks(String id, List<Track> tracks) async {
     if (_playlistRepository == null) return false;
+    logger.info('Playlist: set ${tracks.length} tracks on "$id"');
     final ok = await _playlistRepository.setTracks(id, tracks);
     if (ok) {
       await _loadPlaylists();
@@ -1665,6 +1754,7 @@ final class PlayerController extends ChangeNotifier {
     if (_playlistRepository == null) return 0;
     final added = await _playlistRepository.addTracks(id, tracks);
     if (added > 0) {
+      logger.info('Playlist: added $added track(s) to "$id"');
       await _loadPlaylists();
     }
     return added;
@@ -1674,6 +1764,7 @@ final class PlayerController extends ChangeNotifier {
     if (_playlistRepository == null) return false;
     final ok = await _playlistRepository.removeTrack(id, trackId);
     if (ok) {
+      logger.info('Playlist: removed track "$trackId" from "$id"');
       await _loadPlaylists();
     }
     return ok;
@@ -1681,6 +1772,7 @@ final class PlayerController extends ChangeNotifier {
 
   Future<bool> reorderPlaylistTrack(String id, int oldIndex, int newIndex) async {
     if (_playlistRepository == null) return false;
+    logger.info('Playlist: reordered "$id" $oldIndex -> $newIndex');
     final ok = await _playlistRepository.reorderTrack(id, oldIndex, newIndex);
     if (ok) {
       await _loadPlaylists();
@@ -1698,8 +1790,10 @@ final class PlayerController extends ChangeNotifier {
     }
     final playlist = found;
     if (playlist == null || playlist.tracks.isEmpty) {
+      logger.warning('Playlist: cannot play "$id" — empty or missing');
       return;
     }
+    logger.info('Playlist: playing "${playlist.name}" (${playlist.tracks.length} tracks)');
     final index = startIndex.clamp(0, playlist.tracks.length - 1);
     await playTracks(playlist.tracks, startIndex: index);
   }
@@ -1709,6 +1803,7 @@ final class PlayerController extends ChangeNotifier {
       return;
     }
     final index = startIndex.clamp(0, tracks.length - 1);
+    logger.info('Playback: play queue of ${tracks.length} starting at "${tracks[index].title}"');
     _recordRecentlyPlayed(tracks[index]);
     if (_coordinator != null) {
       _coordinator.queue.setQueue(tracks, startIndex: index);
@@ -1723,6 +1818,7 @@ final class PlayerController extends ChangeNotifier {
     if (index < 0 || index >= _libraryTracks.length) {
       return;
     }
+    logger.info('Playback: play library "${_libraryTracks[index].title}" by ${_libraryTracks[index].artist}');
     _recordRecentlyPlayed(_libraryTracks[index]);
     if (_coordinator != null) {
       _coordinator.queue.setQueue(_libraryTracks, startIndex: index);
@@ -1737,11 +1833,13 @@ final class PlayerController extends ChangeNotifier {
     if (_libraryTracks.isEmpty) {
       return;
     }
+    logger.info('Playback: play all ${_libraryTracks.length} tracks (shuffle=$shuffle)');
     _queue.setShuffle(shuffle);
     await playLibraryTrack(0);
   }
 
   Future<void> seek(Duration position) async {
+    logger.info('Playback: seek to ${position.inMilliseconds} ms');
     if (_coordinator != null) {
       await _coordinator.seek(position);
       return;
@@ -1752,6 +1850,8 @@ final class PlayerController extends ChangeNotifier {
   }
 
   Future<void> togglePlay() async {
+    final wasPlaying = isPlaying;
+    logger.info('Playback: ${wasPlaying ? 'pause' : 'play'}');
     if (_coordinator != null) {
       await _coordinator.togglePlayPause();
       return;

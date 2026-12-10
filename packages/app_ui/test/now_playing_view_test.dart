@@ -187,7 +187,7 @@ void main() {
     await tester.tap(find.byKey(const Key('open_queue_sheet')));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.byKey(const Key('remove_queue_0')));
+    await tester.tap(find.byKey(const Key('queue_item_more_0')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('remove_queue_0')));
     await tester.pump();

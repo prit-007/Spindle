@@ -61,8 +61,11 @@ class TrackArtwork extends StatelessWidget {
       ),
     );
 
-    final decodePx = (size * 2).round().clamp(48, 512);
-    final filterQuality = size <= 96 ? FilterQuality.low : FilterQuality.medium;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final decodePx = (size * dpr).round().clamp(48, 384);
+    final filterQuality = size <= 128
+        ? FilterQuality.low
+        : FilterQuality.medium;
 
     final resolved = uri;
     Widget child;
@@ -75,6 +78,7 @@ class TrackArtwork extends StatelessWidget {
           width: size,
           height: size,
           cacheWidth: decodePx,
+          cacheHeight: decodePx,
           filterQuality: filterQuality,
           fit: BoxFit.cover,
           frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
@@ -104,6 +108,7 @@ class TrackArtwork extends StatelessWidget {
           width: size,
           height: size,
           cacheWidth: decodePx,
+          cacheHeight: decodePx,
           filterQuality: filterQuality,
           fit: BoxFit.cover,
           errorBuilder: (_, _, _) => fallback(),

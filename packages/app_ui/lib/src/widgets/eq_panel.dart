@@ -13,6 +13,7 @@ class EqPanel extends StatelessWidget {
     required this.selectedPreset,
     required this.onSelectPreset,
     required this.onBandChanged,
+    this.onReset,
     super.key,
   });
 
@@ -20,6 +21,9 @@ class EqPanel extends StatelessWidget {
   final EqPreset? selectedPreset;
   final ValueChanged<EqPreset> onSelectPreset;
   final void Function(int index, double gainDb) onBandChanged;
+
+  /// Resets every band back to flat (0 dB).
+  final VoidCallback? onReset;
 
   @override
   Widget build(BuildContext context) {
@@ -32,6 +36,34 @@ class EqPanel extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Row(
+              children: [
+                Text(
+                  'Presets',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.4,
+                    color: colors.mutedForeground,
+                  ),
+                ),
+                const Spacer(),
+                if (onReset != null)
+                  FButton(
+                    key: const Key('eq_reset_button'),
+                    size: FButtonSizeVariant.xs,
+                    mainAxisSize: MainAxisSize.min,
+                    variant: FButtonVariant.outline,
+                    prefix: const Icon(FLucideIcons.rotateCcw, size: 13),
+                    onPress: () {
+                      HapticFeedback.selectionClick();
+                      onReset!();
+                    },
+                    child: const Text('Reset'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -43,7 +75,10 @@ class EqPanel extends StatelessWidget {
                     variant: selectedPreset == preset
                         ? FButtonVariant.primary
                         : FButtonVariant.outline,
-                    onPress: () => onSelectPreset(preset),
+                    onPress: () {
+                      HapticFeedback.selectionClick();
+                      onSelectPreset(preset);
+                    },
                     child: Text(preset.label),
                   ),
               ],
@@ -73,6 +108,7 @@ class EqPanel extends StatelessWidget {
                       child: _EqBandSlider(
                         band: bands[i],
                         onChanged: (gain) => onBandChanged(i, gain),
+                        onReset: () => onBandChanged(i, 0),
                       ),
                     ),
                 ],
@@ -86,20 +122,28 @@ class EqPanel extends StatelessWidget {
 }
 
 class _EqBandSlider extends StatelessWidget {
-  const _EqBandSlider({required this.band, required this.onChanged});
+  const _EqBandSlider({
+    required this.band,
+    required this.onChanged,
+    required this.onReset,
+  });
 
   final EqBand band;
   final ValueChanged<double> onChanged;
+  final VoidCallback onReset;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     final normalized = ((band.gainDb + 12.0) / 24.0).clamp(0.0, 1.0);
+    final gainLabel = band.gainDb == band.gainDb.roundToDouble()
+        ? band.gainDb.toStringAsFixed(0)
+        : band.gainDb.toStringAsFixed(1);
 
     return Column(
       children: [
         Text(
-          '${band.gainDb >= 0 ? '+' : ''}${band.gainDb.toStringAsFixed(0)}',
+          '${band.gainDb >= 0 ? '+' : ''}$gainLabel',
           style: TextStyle(fontSize: 10, color: colors.mutedForeground),
         ),
         const SizedBox(height: 4),
@@ -111,7 +155,8 @@ class _EqBandSlider extends StatelessWidget {
                   return;
                 }
                 final fraction = 1.0 - (dy / constraints.maxHeight).clamp(0.0, 1.0);
-                final gain = ((fraction * 24.0) - 12.0).roundToDouble();
+                final raw = (fraction * 24.0) - 12.0;
+                final gain = (raw * 2).roundToDouble() / 2;
                 if (gain == 0.0 && band.gainDb != 0.0) {
                   HapticFeedback.selectionClick();
                 }
@@ -123,6 +168,10 @@ class _EqBandSlider extends StatelessWidget {
                 onTapDown: (details) => updateFromDy(details.localPosition.dy),
                 onVerticalDragUpdate: (details) =>
                     updateFromDy(details.localPosition.dy),
+                onLongPress: () {
+                  HapticFeedback.mediumImpact();
+                  onReset();
+                },
                 child: Center(
                   child: Container(
                     width: 6,
@@ -131,16 +180,26 @@ class _EqBandSlider extends StatelessWidget {
                       color: colors.border,
                       borderRadius: BorderRadius.circular(3),
                     ),
-                    child: Align(
-                      alignment: Alignment(0, 1.0 - normalized * 2.0),
-                      child: Container(
-                        width: 14,
-                        height: 14,
-                        decoration: BoxDecoration(
-                          color: colors.primary,
-                          borderRadius: BorderRadius.circular(7),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Container(
+                          width: 14,
+                          height: 1,
+                          color: colors.mutedForeground.withValues(alpha: 0.5),
                         ),
-                      ),
+                        Align(
+                          alignment: Alignment(0, 1.0 - normalized * 2.0),
+                          child: Container(
+                            width: 14,
+                            height: 14,
+                            decoration: BoxDecoration(
+                              color: colors.primary,
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),

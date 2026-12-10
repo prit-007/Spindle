@@ -1,0 +1,156 @@
+import 'dart:ui' show PlatformDispatcher;
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart'
+    show MaterialApp, MaterialPageRoute, TextButton;
+import 'package:talker/talker.dart' show LogLevel;
+
+import 'package:app_ui/src/logging/app_logger.dart';
+import 'package:app_ui/src/logging/error_handler.dart';
+import 'package:app_ui/src/theme/studio_dark_theme.dart';
+
+Widget _wrap(Widget child) {
+  final theme = buildStudioDarkTheme(touch: true);
+  return Directionality(
+    textDirection: TextDirection.ltr,
+    child: FTheme(data: theme, child: child),
+  );
+}
+
+void main() {
+  group('AppErrorHandler', () {
+    test('init installs global handlers that record and do not crash', () {
+      final logger = AppLogger();
+      final handler = AppErrorHandler(logger: logger);
+      addTearDown(handler.dispose);
+
+      handler.init();
+
+      final handled = PlatformDispatcher.instance.onError!(
+        StateError('boom'),
+        StackTrace.current,
+      );
+
+      expect(handled, isTrue);
+      expect(logger.count, 1);
+      expect(logger.history.first.logLevel, LogLevel.error);
+    });
+
+    test('FlutterError.onError records the error', () {
+      final logger = AppLogger();
+      final handler = AppErrorHandler(logger: logger);
+      addTearDown(handler.dispose);
+
+      handler.init();
+
+      FlutterError.onError!(
+        FlutterErrorDetails(
+          exception: StateError('boom'),
+          stack: StackTrace.current,
+          library: 'test',
+        ),
+      );
+
+      expect(logger.count, 1);
+      expect(logger.history.first.message, contains('Uncaught Flutter error'));
+      expect(logger.history.first.message, contains('test'));
+    });
+
+    test('dispose restores the previous global handlers', () {
+      final logger = AppLogger();
+      final handler = AppErrorHandler(logger: logger);
+
+      final previousFlutterHandler = FlutterError.onError;
+      final previousPlatformHandler = PlatformDispatcher.instance.onError;
+
+      handler.init();
+      expect(FlutterError.onError, isNot(previousFlutterHandler));
+
+      handler.dispose();
+      expect(FlutterError.onError, previousFlutterHandler);
+      expect(PlatformDispatcher.instance.onError, previousPlatformHandler);
+    });
+
+    testWidgets('report shows a popup without crashing', (tester) async {
+      final logger = AppLogger();
+      final navigatorKey = GlobalKey<NavigatorState>();
+      final handler = AppErrorHandler(logger: logger, navigatorKey: navigatorKey);
+      addTearDown(handler.dispose);
+
+      await tester.pumpWidget(
+        _wrap(
+          MaterialApp(
+            navigatorKey: navigatorKey,
+            onGenerateRoute: (settings) => null,
+            home: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => handler.report(
+                  context,
+                  error: StateError('boom'),
+                  message: 'Playback failed',
+                ),
+                child: const Text('trigger'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('trigger'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Something went wrong'), findsOneWidget);
+      expect(find.text('Dismiss'), findsOneWidget);
+      expect(find.text('View Logs'), findsOneWidget);
+      expect(logger.count, 1);
+    });
+
+    testWidgets('View Logs dismisses the popup and opens the logs route', (
+      tester,
+    ) async {
+      final logger = AppLogger();
+      final navigatorKey = GlobalKey<NavigatorState>();
+      final handler = AppErrorHandler(logger: logger, navigatorKey: navigatorKey);
+      addTearDown(handler.dispose);
+
+      await tester.pumpWidget(
+        _wrap(
+          MaterialApp(
+            navigatorKey: navigatorKey,
+            onGenerateRoute: (settings) {
+              if (settings.name == '/logs') {
+                return MaterialPageRoute<void>(
+                  builder: (_) => const Text('LOGS PAGE'),
+                );
+              }
+              return null;
+            },
+            home: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => handler.report(
+                  context,
+                  error: StateError('boom'),
+                ),
+                child: const Text('trigger'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('trigger'));
+      await tester.pumpAndSettle();
+      expect(find.text('Something went wrong'), findsOneWidget);
+
+      await tester.tap(find.text('View Logs'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('LOGS PAGE'), findsOneWidget);
+      expect(find.text('Something went wrong'), findsNothing);
+    });
+  });
+}

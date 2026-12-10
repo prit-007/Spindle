@@ -95,6 +95,7 @@ class _SearchViewState extends State<SearchView> {
     setState(() {
       _localResults = widget.controller.searchLibrary(value);
     });
+    widget.controller.logger.info('Search: "$value"');
     unawaited(_runAsyncSearch(value, generation));
   }
 
@@ -301,6 +302,9 @@ class _SearchViewState extends State<SearchView> {
                               ? FButtonVariant.primary
                               : FButtonVariant.outline,
                           onPress: () {
+                            widget.controller.logger.info(
+                              'Search: scope -> ${scope.label}',
+                            );
                             setState(() => _scope = scope);
                             if (_query.trim().isNotEmpty) {
                               unawaited(
@@ -318,8 +322,12 @@ class _SearchViewState extends State<SearchView> {
                           variant: _entityFilter == entity
                               ? FButtonVariant.secondary
                               : FButtonVariant.ghost,
-                          onPress: () =>
-                              setState(() => _entityFilter = entity),
+                          onPress: () {
+                            widget.controller.logger.info(
+                              'Search: entity filter -> ${entity.label}',
+                            );
+                            setState(() => _entityFilter = entity);
+                          },
                           child: Text(entity.label),
                         ),
                     ],

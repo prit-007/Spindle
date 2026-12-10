@@ -16,6 +16,9 @@ class SandboxHttpBridge {
   final Set<String> _allowedDomains;
   final http.Client _client;
 
+  /// Declared network allowlist, lower-cased.
+  Set<String> get allowedDomains => Set.unmodifiable(_allowedDomains);
+
   /// Fetches [rawUrl] only if its host matches [allowedDomains].
   ///
   /// Throws [PluginSecurityException] for undeclared hosts and

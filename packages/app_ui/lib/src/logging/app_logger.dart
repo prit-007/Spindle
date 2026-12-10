@@ -8,7 +8,7 @@ import 'package:talker/talker.dart';
 ///
 /// The raw [Talker] is exposed so UI can read history, filter, and export.
 final class AppLogger {
-  AppLogger({Talker? talker}) : _talker = talker ?? const Talker();
+  AppLogger({Talker? talker}) : _talker = talker ?? Talker();
 
   final Talker _talker;
 
@@ -31,8 +31,12 @@ final class AppLogger {
   bool get enabled => _talker.settings.enabled;
 
   /// Maximum number of records kept in memory.
-  set maxHistoryItems(int value) =>
-      _talker.settings = _talker.settings.copyWith(maxHistoryItems: value);
+  ///
+  /// [Talker.configure] is required (rather than assigning `settings`
+  /// directly) so the history store picks up the new limit.
+  set maxHistoryItems(int value) => _talker.configure(
+        settings: _talker.settings.copyWith(maxHistoryItems: value),
+      );
 
   /// Log a generic message.
   void log(dynamic message, {

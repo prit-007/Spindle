@@ -115,6 +115,7 @@ class _LibraryViewState extends State<LibraryView> {
   Widget _buildContent(BuildContext context) {
     final tracks = widget.controller.sortedLibraryTracks;
     final colors = context.theme.colors;
+    final playlists = widget.controller.playlists;
 
     if (widget.controller.isLibraryLoading && tracks.isEmpty) {
       return Center(
@@ -330,17 +331,71 @@ class _LibraryViewState extends State<LibraryView> {
                   ),
                   _LibraryTab.albums => _albumsSlivers(context, tracks),
                   _LibraryTab.artists => _artistsSlivers(context, tracks),
-                  _LibraryTab.playlists => [
-                    SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      sliver: SliverToBoxAdapter(child: _playlistsList(context)),
-                    ),
-                  ],
+                  _LibraryTab.playlists => playlists.isEmpty
+                      ? [
+                          SliverToBoxAdapter(
+                            child: _playlistsEmptyState(colors),
+                          ),
+                        ]
+                      : [
+                          SliverPadding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            sliver: SliverList.separated(
+                              itemCount: playlists.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: 8),
+                              itemBuilder: (context, index) {
+                                final playlist = playlists[index];
+                                return FTile(
+                                  title: Text(
+                                    playlist.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    '${playlist.length} ${playlist.length == 1 ? 'track' : 'tracks'}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: colors.mutedForeground,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                  prefix: TrackArtwork(
+                                    uri: playlist.tracks.isNotEmpty
+                                        ? widget.controller
+                                            .resolvedArtworkUri(
+                                              playlist.tracks.first,
+                                            )
+                                        : null,
+                                    size: 42,
+                                    borderRadius: 8,
+                                  ),
+                                  onPress: playlist.tracks.isNotEmpty
+                                      ? () => Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) => PlaylistView(
+                                                controller:
+                                                    widget.controller,
+                                                playlistId: playlist.id,
+                                              ),
+                                            ),
+                                          )
+                                      : null,
+                                );
+                              },
+                            ),
+                          ),
+                        ],
                   _LibraryTab.folders => [
                     SliverPadding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
-                      sliver: SliverToBoxAdapter(
-                        child: _foldersBrowser(context, tracks),
+                      sliver: SliverMainAxisGroup(
+                        slivers: _foldersBrowser(context, tracks),
                       ),
                     ),
                   ],
@@ -475,6 +530,9 @@ class _LibraryViewState extends State<LibraryView> {
                 size: FButtonSizeVariant.sm,
                 onPress: () {
                   HapticFeedback.selectionClick();
+                  widget.controller.logger.info(
+                    'Library: row density -> ${_compactRows ? 'expanded' : 'compact'}',
+                  );
                   setState(() => _compactRows = !_compactRows);
                 },
                 child: Icon(
@@ -540,7 +598,10 @@ class _LibraryViewState extends State<LibraryView> {
     size: FButtonSizeVariant.xs,
     mainAxisSize: MainAxisSize.min,
     variant: _tab == tab ? FButtonVariant.primary : FButtonVariant.outline,
-    onPress: () => setState(() => _tab = tab),
+    onPress: () {
+      widget.controller.logger.info('Library: opened tab "$label"');
+      setState(() => _tab = tab);
+    },
     child: Text(label),
   );
 
@@ -696,10 +757,15 @@ class _LibraryViewState extends State<LibraryView> {
                         variant: _selectedArtistFilter == artist
                             ? FButtonVariant.primary
                             : FButtonVariant.outline,
-                        onPress: () => setState(() {
-                          _selectedArtistFilter =
-                              _selectedArtistFilter == artist ? null : artist;
-                        }),
+                        onPress: () {
+                          widget.controller.logger.info(
+                            'Library: artist filter -> $artist',
+                          );
+                          setState(() {
+                            _selectedArtistFilter =
+                                _selectedArtistFilter == artist ? null : artist;
+                          });
+                        },
                         child: Text(artist),
                       ),
                     ),
@@ -1180,88 +1246,41 @@ class _LibraryViewState extends State<LibraryView> {
     ];
   }
 
-  Widget _playlistsList(BuildContext context) {
-    final colors = context.theme.colors;
-    final playlists = widget.controller.playlists;
-
-    if (playlists.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: FCard(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    FLucideIcons.listMusic,
-                    size: 48,
-                    color: colors.mutedForeground,
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'No playlists yet',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Create a playlist to organize your favorite tracks.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: colors.mutedForeground, fontSize: 13),
-                  ),
-                ],
-              ),
+  Widget _playlistsEmptyState(FColors colors) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: FCard(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  FLucideIcons.listMusic,
+                  size: 48,
+                  color: colors.mutedForeground,
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'No playlists yet',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Create a playlist to organize your favorite tracks.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: colors.mutedForeground, fontSize: 13),
+                ),
+              ],
             ),
           ),
         ),
-      );
-    }
-
-    return ListView.separated(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: playlists.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 8),
-      itemBuilder: (context, index) {
-        final playlist = playlists[index];
-        return FTile(
-          title: Text(
-            playlist.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          subtitle: Text(
-            '${playlist.length} ${playlist.length == 1 ? 'track' : 'tracks'}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: colors.mutedForeground, fontSize: 12),
-          ),
-          prefix: TrackArtwork(
-            uri: playlist.tracks.isNotEmpty
-                ? widget.controller.resolvedArtworkUri(playlist.tracks.first)
-                : null,
-            size: 42,
-            borderRadius: 8,
-          ),
-          onPress: playlist.tracks.isNotEmpty
-              ? () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => PlaylistView(
-                        controller: widget.controller,
-                        playlistId: playlist.id,
-                      ),
-                    ),
-                  )
-              : null,
-        );
-      },
+      ),
     );
   }
 
-  Widget _foldersBrowser(BuildContext context, List<Track> tracks) {
+  List<Widget> _foldersBrowser(BuildContext context, List<Track> tracks) {
     final colors = context.theme.colors;
     final childFolders = <String>{};
     final currentTracks = <Track>[];
@@ -1291,104 +1310,119 @@ class _LibraryViewState extends State<LibraryView> {
     final sortedFolders = childFolders.toList()
       ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
 
-    return Column(
-      key: const Key('folders_browser'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
+    final allItems = <Object?>[];
+    for (final folder in sortedFolders) {
+      allItems.add(folder);
+    }
+    for (final track in currentTracks) {
+      allItems.add(track);
+    }
+
+    return [
+      SliverToBoxAdapter(
+        child: Column(
+          key: const Key('folders_browser'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: FBreadcrumb(
-                children: [
-                  FBreadcrumbItem(
-                    current: _folderSegments.isEmpty,
-                    onPress: () => setState(() => _folderSegments.clear()),
-                    child: const Text('Library'),
-                  ),
-                  for (var i = 0; i < _folderSegments.length; i++)
-                    FBreadcrumbItem(
-                      current: i == _folderSegments.length - 1,
-                      onPress: () => setState(
-                        () => _folderSegments.removeRange(
-                          i + 1,
-                          _folderSegments.length,
-                        ),
+            Row(
+              children: [
+                Expanded(
+                  child: FBreadcrumb(
+                    children: [
+                      FBreadcrumbItem(
+                        current: _folderSegments.isEmpty,
+                        onPress: () => setState(() => _folderSegments.clear()),
+                        child: const Text('Library'),
                       ),
-                      child: Text(_folderSegments[i]),
-                    ),
-                ],
-              ),
+                      for (var i = 0; i < _folderSegments.length; i++)
+                        FBreadcrumbItem(
+                          current: i == _folderSegments.length - 1,
+                          onPress: () => setState(
+                            () => _folderSegments.removeRange(
+                              i + 1,
+                              _folderSegments.length,
+                            ),
+                          ),
+                          child: Text(_folderSegments[i]),
+                        ),
+                    ],
+                  ),
+                ),
+                if (folderPlayQueue.isNotEmpty)
+                  FButton(
+                    key: const Key('play_folder_button'),
+                    size: FButtonSizeVariant.xs,
+                    mainAxisSize: MainAxisSize.min,
+                    prefix: const Icon(FLucideIcons.play, size: 14),
+                    onPress: () =>
+                        widget.controller.playTracks(folderPlayQueue, startIndex: 0),
+                    child: const Text('Play Folder'),
+                  ),
+              ],
             ),
-            if (folderPlayQueue.isNotEmpty)
-              FButton(
-                key: const Key('play_folder_button'),
-                size: FButtonSizeVariant.xs,
-                mainAxisSize: MainAxisSize.min,
-                prefix: const Icon(FLucideIcons.play, size: 14),
-                onPress: () =>
-                    widget.controller.playTracks(folderPlayQueue, startIndex: 0),
-                child: const Text('Play Folder'),
-              ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        sortedFolders.isEmpty && currentTracks.isEmpty
-            ? Center(
+            const SizedBox(height: 10),
+            if (allItems.isEmpty)
+              Center(
                 child: FAlert(
                   icon: const Icon(FLucideIcons.folder),
                   title: const Text('Empty folder'),
                   subtitle: const Text('No audio files under this path.'),
                 ),
-              )
-            : ListView(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                children: [
-                    for (final folder in sortedFolders)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: FTile(
-                          prefix: Icon(
-                            FLucideIcons.folder,
-                            color: colors.primary,
-                          ),
-                          title: Text(folder),
-                          suffix: const Icon(FLucideIcons.chevronRight, size: 16),
-                          onPress: () =>
-                              setState(() => _folderSegments.add(folder)),
-                        ),
-                      ),
-                    for (var i = 0; i < currentTracks.length; i++)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: FTile(
-                          prefix: TrackArtwork(
-                            uri: widget.controller
-                                .resolvedArtworkUri(currentTracks[i]),
-                            size: 40,
-                            borderRadius: 6,
-                          ),
-                          title: Text(
-                            currentTracks[i].title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          subtitle: Text(
-                            currentTracks[i].artist,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          details: Text(_format(currentTracks[i].duration)),
-                          onPress: () => widget.controller.playTracks(
-                            currentTracks,
-                            startIndex: i,
-                          ),
-                        ),
-                      ),
-                  ],
+              ),
+          ],
+        ),
+      ),
+      if (allItems.isNotEmpty)
+        SliverList.separated(
+          itemCount: allItems.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 6),
+          itemBuilder: (context, index) {
+            final item = allItems[index];
+            if (item is String) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: FTile(
+                  prefix: Icon(
+                    FLucideIcons.folder,
+                    color: colors.primary,
+                  ),
+                  title: Text(item),
+                  suffix: const Icon(FLucideIcons.chevronRight, size: 16),
+                  onPress: () =>
+                      setState(() => _folderSegments.add(item)),
                 ),
-      ],
-    );
+              );
+            }
+            final track = item as Track;
+            final trackIndex = index - sortedFolders.length;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: FTile(
+                prefix: TrackArtwork(
+                  uri: widget.controller.resolvedArtworkUri(track),
+                  size: 40,
+                  borderRadius: 6,
+                ),
+                title: Text(
+                  track.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  track.artist,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                details: Text(_format(track.duration)),
+                onPress: () => widget.controller.playTracks(
+                  currentTracks,
+                  startIndex: trackIndex,
+                ),
+              ),
+            );
+          },
+        ),
+    ];
   }
 }
 

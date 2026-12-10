@@ -1,0 +1,833 @@
+import 'dart:async';
+
+import 'package:app_ui/src/player_controller.dart';
+import 'package:app_ui/src/screens/artist_view.dart';
+import 'package:app_ui/src/widgets/audio_equalizer_bars.dart';
+import 'package:app_ui/src/widgets/track_artwork.dart';
+import 'package:core_domain/core_domain.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:forui/forui.dart';
+
+/// Opens the live-reactive Up Next queue modal sheet with consolidated header
+/// actions, collapsible AI suggestions, pinned Now Playing anchor, swipe-to-remove
+/// with Undo, and gesture-safe drag handles.
+Future<void> showUpNextQueueSheet({
+  required BuildContext context,
+  required PlayerController controller,
+  void Function(String albumTitle, List<Track> tracks)? onOpenAlbum,
+}) {
+  return showFSheet<void>(
+    context: context,
+    side: FLayout.btt,
+    mainAxisMaxRatio: 0.86,
+    builder: (ctx) => _UpNextQueueSheet(
+      controller: controller,
+      onOpenAlbum: onOpenAlbum,
+    ),
+  );
+}
+
+class _UpNextQueueSheet extends StatefulWidget {
+  const _UpNextQueueSheet({
+    required this.controller,
+    this.onOpenAlbum,
+  });
+
+  final PlayerController controller;
+  final void Function(String albumTitle, List<Track> tracks)? onOpenAlbum;
+
+  @override
+  State<_UpNextQueueSheet> createState() => _UpNextQueueSheetState();
+}
+
+class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
+  bool _showAiSuggestions = false;
+  bool _loadingAi = false;
+  List<({Track track, double matchScore})> _suggestions = const [];
+  Track? _lastRemovedTrack;
+  int? _lastRemovedIndex;
+  Timer? _undoTimer;
+
+  @override
+  void dispose() {
+    _undoTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadSuggestions() async {
+    setState(() => _loadingAi = true);
+    final res = await widget.controller.suggestBetterPlaylistTracks(
+      widget.controller.queue.tracks,
+      limit: 4,
+    );
+    if (!mounted) return;
+    setState(() {
+      _suggestions = res.suggestions;
+      _loadingAi = false;
+    });
+  }
+
+  void _toggleAiSuggestions() {
+    final next = !_showAiSuggestions;
+    setState(() => _showAiSuggestions = next);
+    if (next) {
+      unawaited(_loadSuggestions());
+    }
+  }
+
+  void _removeWithUndo(int index, Track track) {
+    _undoTimer?.cancel();
+    setState(() {
+      _lastRemovedTrack = track;
+      _lastRemovedIndex = index;
+    });
+    widget.controller.removeFromQueue(index);
+    _undoTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) {
+        setState(() {
+          _lastRemovedTrack = null;
+          _lastRemovedIndex = null;
+        });
+      }
+    });
+  }
+
+  String _formatRemaining(Duration total) {
+    final mins = total.inMinutes;
+    if (mins < 60) return '${mins}m';
+    final hrs = mins ~/ 60;
+    final rem = mins % 60;
+    return '${hrs}h ${rem}m';
+  }
+
+  String _formatEndTime(Duration remaining) {
+    final end = DateTime.now().add(remaining);
+    final hh = end.hour.toString().padLeft(2, '0');
+    final mm = end.minute.toString().padLeft(2, '0');
+    return '$hh:$mm';
+  }
+
+  String _cleanSubtitle(String title, String artist, Duration duration) {
+    var cleanArtist = MultiArtistParser.normalizeDisplay(
+      MetadataCleaner.clean(artist),
+    );
+    final cleanTitle = MetadataCleaner.clean(title);
+    final prefix = '$cleanTitle - ';
+    if (cleanArtist.toLowerCase().startsWith(prefix.toLowerCase())) {
+      cleanArtist = cleanArtist.substring(prefix.length).trim();
+    }
+    final secs = duration.inSeconds;
+    final durText = secs > 0
+        ? '${secs ~/ 60}:${(secs % 60).toString().padLeft(2, '0')}'
+        : '';
+    return durText.isEmpty ? cleanArtist : '$cleanArtist • $durText';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final snapshot = widget.controller.queue;
+        final tracks = snapshot.tracks;
+        final currentIndex = snapshot.currentIndex;
+        final currentTrack = widget.controller.currentTrack;
+
+        final upNextCount = currentIndex >= 0 && currentIndex < tracks.length
+            ? (tracks.length - currentIndex - 1)
+            : 0;
+
+        final remainingDuration = tracks
+            .skip((currentIndex + 1).clamp(0, tracks.length))
+            .fold<Duration>(Duration.zero, (acc, t) => acc + t.duration);
+
+        return Container(
+          decoration: BoxDecoration(
+            color: colors.background,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            border: Border(top: BorderSide(color: colors.border)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Drag Handle
+                Padding(
+                  padding: const EdgeInsets.only(top: 10, bottom: 6),
+                  child: Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: colors.mutedForeground.withValues(alpha: 0.35),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                ),
+
+                // Compact 2-Row Studio Header
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 12, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Up Next',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.2,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              upNextCount == 0
+                                  ? 'End of queue'
+                                  : '$upNextCount left • ${_formatRemaining(remainingDuration)} • Finishes at ${_formatEndTime(remainingDuration)}',
+                              key: const Key('queue_finish_time_header'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: colors.mutedForeground,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      FButton(
+                        key: const Key('suggest_better_songs_btn'),
+                        size: FButtonSizeVariant.xs,
+                        mainAxisSize: MainAxisSize.min,
+                        variant: _showAiSuggestions
+                            ? FButtonVariant.primary
+                            : FButtonVariant.secondary,
+                        onPress: _toggleAiSuggestions,
+                        prefix: const Icon(FLucideIcons.sparkles, size: 13),
+                        child: const Text('AI Picks'),
+                      ),
+                      const SizedBox(width: 4),
+                      FPopoverMenu(
+                        key: const Key('queue_actions_menu_btn'),
+                        menuAnchor: Alignment.topRight,
+                        childAnchor: Alignment.bottomRight,
+                        menu: [
+                          FItemGroup(
+                            children: [
+                              FItem(
+                                key: const Key('queue_shuffle_upcoming_btn'),
+                                prefix: const Icon(
+                                  FLucideIcons.shuffle,
+                                  size: 16,
+                                ),
+                                title: const Text('Shuffle Up Next'),
+                                onPress: () {
+                                  HapticFeedback.selectionClick();
+                                  widget.controller.shuffleUpcoming();
+                                },
+                              ),
+                              FItem(
+                                key: const Key('smooth_sequence_queue_button'),
+                                prefix: const Icon(
+                                  FLucideIcons.wandSparkles,
+                                  size: 16,
+                                ),
+                                title: const Text('Smooth Sequence (AI)'),
+                                onPress: () {
+                                  HapticFeedback.selectionClick();
+                                  unawaited(
+                                    widget.controller.smoothSequenceQueue(),
+                                  );
+                                },
+                              ),
+                              FItem(
+                                key: const Key('queue_clear_upcoming_btn'),
+                                prefix: Icon(
+                                  FLucideIcons.trash2,
+                                  size: 16,
+                                  color: colors.destructive,
+                                ),
+                                title: Text(
+                                  'Clear Up Next',
+                                  style: TextStyle(color: colors.destructive),
+                                ),
+                                onPress: () {
+                                  HapticFeedback.mediumImpact();
+                                  widget.controller.clearUpcoming();
+                                },
+                              ),
+                            ],
+                          ),
+                        ],
+                        builder: (context, menuController, _) => FButton.icon(
+                          variant: FButtonVariant.ghost,
+                          size: FButtonSizeVariant.xs,
+                          onPress: menuController.toggle,
+                          child: const Icon(
+                            FLucideIcons.ellipsisVertical,
+                            size: 18,
+                          ),
+                        ),
+                      ),
+                      FButton.icon(
+                        key: const Key('close_bottom_sheet'),
+                        variant: FButtonVariant.ghost,
+                        size: FButtonSizeVariant.xs,
+                        onPress: () => Navigator.of(context).pop(),
+                        child: const Icon(FLucideIcons.x, size: 18),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Collapsible AI Co-Pilot Suggestions Drawer
+                if (_showAiSuggestions)
+                  Container(
+                    key: const Key('queue_ai_copilot_drawer'),
+                    margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: colors.secondary,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: colors.primary.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'SUGGESTED FOR THIS VIBE',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.1,
+                                color: colors.primary,
+                              ),
+                            ),
+                            GestureDetector(
+                              onTap: _loadingAi ? null : _loadSuggestions,
+                              child: Icon(
+                                FLucideIcons.refreshCw,
+                                size: 13,
+                                color: colors.mutedForeground,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        if (_loadingAi)
+                          Text(
+                            'Analyzing taste & vibe…',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: colors.mutedForeground,
+                            ),
+                          )
+                        else if (_suggestions.isEmpty)
+                          Text(
+                            'Play a few more tracks so the local AI can learn your session vibe.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: colors.mutedForeground,
+                            ),
+                          )
+                        else
+                          for (final s in _suggestions)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: Row(
+                                children: [
+                                  TrackArtwork(
+                                    uri: widget.controller.resolvedArtworkUri(
+                                      s.track,
+                                    ),
+                                    size: 36,
+                                    borderRadius: 8,
+                                    colorSeed: s.track.album ?? s.track.artist,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          MetadataCleaner.clean(s.track.title),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        Text(
+                                          '${MultiArtistParser.normalizeDisplay(MetadataCleaner.clean(s.track.artist))} • ${(s.matchScore * 100).round()}% match',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: colors.mutedForeground,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  FButton(
+                                    size: FButtonSizeVariant.xs,
+                                    mainAxisSize: MainAxisSize.min,
+                                    variant: FButtonVariant.outline,
+                                    onPress: () {
+                                      HapticFeedback.lightImpact();
+                                      widget.controller.playNext(s.track);
+                                      setState(() {
+                                        _suggestions = _suggestions
+                                            .where((x) => x.track.id != s.track.id)
+                                            .toList();
+                                      });
+                                    },
+                                    prefix: const Icon(FLucideIcons.plus, size: 13),
+                                    child: const Text('Add'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                      ],
+                    ),
+                  ),
+
+                // Undo Banner after Swipe-Delete / Remove
+                if (_lastRemovedTrack != null)
+                  Container(
+                    key: const Key('queue_undo_bar'),
+                    margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.muted,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: colors.border),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Removed "${MetadataCleaner.clean(_lastRemovedTrack!.title)}"',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                        FButton(
+                          size: FButtonSizeVariant.xs,
+                          mainAxisSize: MainAxisSize.min,
+                          variant: FButtonVariant.ghost,
+                          onPress: () {
+                            final track = _lastRemovedTrack!;
+                            final idx = _lastRemovedIndex ?? tracks.length;
+                            _undoTimer?.cancel();
+                            setState(() {
+                              _lastRemovedTrack = null;
+                              _lastRemovedIndex = null;
+                            });
+                            widget.controller.insertIntoQueue(idx, track);
+                          },
+                          prefix: const Icon(FLucideIcons.undo2, size: 14),
+                          child: const Text('Undo'),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                // Pinned Now Playing Anchor
+                if (currentTrack != null)
+                  Container(
+                    margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.primary.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: colors.primary.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        TrackArtwork(
+                          uri: widget.controller.resolvedArtworkUri(
+                            currentTrack,
+                          ),
+                          size: 40,
+                          borderRadius: 8,
+                          active: true,
+                          colorSeed: currentTrack.album ?? currentTrack.artist,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'NOW PLAYING',
+                                style: TextStyle(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.1,
+                                  color: colors.primary,
+                                ),
+                              ),
+                              Text(
+                                MetadataCleaner.clean(currentTrack.title),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        AudioEqualizerBars(
+                          isPlaying: widget.controller.isPlaying,
+                          color: colors.primary,
+                          size: 16,
+                        ),
+                      ],
+                    ),
+                  ),
+
+                // Virtualized, Gesture-Safe Reorderable Queue List
+                Expanded(
+                  child: tracks.isEmpty
+                      ? Center(
+                          child: Text(
+                            'Your queue is empty',
+                            style: TextStyle(color: colors.mutedForeground),
+                          ),
+                        )
+                      : ReorderableList(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                          itemCount: tracks.length,
+                          onReorderItem: (oldIndex, newIndex) {
+                            HapticFeedback.selectionClick();
+                            widget.controller.moveQueueItem(oldIndex, newIndex);
+                          },
+                          itemBuilder: (context, index) {
+                            final track = tracks[index];
+                            final isCurrent = index == currentIndex;
+                            final albumName = track.album?.trim();
+                            final hasAlbum =
+                                albumName != null &&
+                                albumName.isNotEmpty &&
+                                widget.onOpenAlbum != null;
+                            final primaryArtist =
+                                MultiArtistParser.parse(
+                                  MetadataCleaner.clean(track.artist),
+                                ).firstOrNull ??
+                                MetadataCleaner.clean(track.artist);
+
+                            return RepaintBoundary(
+                              key: ValueKey(
+                                'q_${track.sourceId}_${track.id}_$index',
+                              ),
+                              child: Dismissible(
+                                key: ValueKey('dismiss_${track.id}_$index'),
+                                direction: DismissDirection.endToStart,
+                                onDismissed: (_) {
+                                  HapticFeedback.lightImpact();
+                                  _removeWithUndo(index, track);
+                                },
+                                background: Container(
+                                  margin: const EdgeInsets.only(bottom: 8),
+                                  padding: const EdgeInsets.only(right: 18),
+                                  alignment: Alignment.centerRight,
+                                  decoration: BoxDecoration(
+                                    color: colors.destructive.withValues(
+                                      alpha: 0.22,
+                                    ),
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Icon(
+                                    FLucideIcons.trash2,
+                                    size: 18,
+                                    color: colors.destructive,
+                                  ),
+                                ),
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () {
+                                    HapticFeedback.selectionClick();
+                                    widget.controller.playAt(index);
+                                  },
+                                  child: Container(
+                                    margin: const EdgeInsets.only(bottom: 8),
+                                    padding: const EdgeInsets.fromLTRB(
+                                      10,
+                                      8,
+                                      6,
+                                      8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isCurrent
+                                          ? colors.secondary
+                                          : colors.secondary.withValues(
+                                              alpha: 0.65,
+                                            ),
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: isCurrent
+                                            ? colors.primary.withValues(
+                                                alpha: 0.45,
+                                              )
+                                            : colors.border,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        TrackArtwork(
+                                          key: Key('queue_poster_$index'),
+                                          uri: widget.controller
+                                              .resolvedArtworkUri(track),
+                                          size: 42,
+                                          borderRadius: 8,
+                                          active: isCurrent,
+                                          colorSeed: track.album ?? track.artist,
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                MetadataCleaner.clean(
+                                                  track.title,
+                                                ),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 14,
+                                                  fontWeight: isCurrent
+                                                      ? FontWeight.w700
+                                                      : FontWeight.w600,
+                                                  color: isCurrent
+                                                      ? colors.primary
+                                                      : colors.foreground,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                _cleanSubtitle(
+                                                  track.title,
+                                                  track.artist,
+                                                  track.duration,
+                                                ),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: colors.mutedForeground,
+                                                  fontFeatures: const [
+                                                    FontFeature.tabularFigures(),
+                                                  ],
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        // 2 Clean Targets: Overflow Menu + Explicit Drag Handle
+                                        FPopoverMenu(
+                                          menuAnchor: Alignment.topRight,
+                                          childAnchor: Alignment.bottomRight,
+                                          menu: [
+                                            FItemGroup(
+                                              children: [
+                                                if (!isCurrent)
+                                                  FItem(
+                                                    prefix: const Icon(
+                                                      FLucideIcons.listPlus,
+                                                      size: 16,
+                                                    ),
+                                                    title: const Text(
+                                                      'Play Next',
+                                                    ),
+                                                    onPress: () {
+                                                      final target =
+                                                          (currentIndex + 1)
+                                                              .clamp(
+                                                                0,
+                                                                tracks.length -
+                                                                    1,
+                                                              );
+                                                      widget.controller
+                                                          .moveQueueItem(
+                                                            index,
+                                                            target,
+                                                          );
+                                                    },
+                                                  ),
+                                                if (hasAlbum)
+                                                  FItem(
+                                                    prefix: const Icon(
+                                                      FLucideIcons.disc3,
+                                                      size: 16,
+                                                    ),
+                                                    title: const Text(
+                                                      'Go to Album',
+                                                    ),
+                                                    onPress: () {
+                                                      Navigator.of(context)
+                                                          .pop();
+                                                      final albumTracks = widget
+                                                          .controller
+                                                          .tracksForAlbum(
+                                                            albumName,
+                                                          );
+                                                      widget.onOpenAlbum!(
+                                                        albumName,
+                                                        albumTracks.isEmpty
+                                                            ? [track]
+                                                            : albumTracks,
+                                                      );
+                                                    },
+                                                  ),
+                                                FItem(
+                                                  prefix: const Icon(
+                                                    FLucideIcons.userRound,
+                                                    size: 16,
+                                                  ),
+                                                  title: const Text(
+                                                    'Go to Artist',
+                                                  ),
+                                                  onPress: () {
+                                                    final nav = Navigator.of(
+                                                      context,
+                                                    );
+                                                    nav.pop();
+                                                    final artistTracks = widget
+                                                        .controller
+                                                        .tracksForArtist(
+                                                          primaryArtist,
+                                                        );
+                                                    unawaited(
+                                                      nav.push(
+                                                        PageRouteBuilder<void>(
+                                                          pageBuilder: (_, _, _) =>
+                                                              ArtistView(
+                                                                artistName:
+                                                                    primaryArtist,
+                                                                tracks: artistTracks
+                                                                        .isEmpty
+                                                                    ? [track]
+                                                                    : artistTracks,
+                                                                controller: widget
+                                                                    .controller,
+                                                                onOpenAlbum: widget
+                                                                    .onOpenAlbum,
+                                                              ),
+                                                          transitionsBuilder:
+                                                              (
+                                                                _,
+                                                                animation,
+                                                                _,
+                                                                child,
+                                                              ) =>
+                                                                  FadeTransition(
+                                                                    opacity:
+                                                                        animation,
+                                                                    child:
+                                                                        child,
+                                                                  ),
+                                                        ),
+                                                      ),
+                                                    );
+                                                  },
+                                                ),
+                                                FItem(
+                                                  key: Key(
+                                                    'remove_queue_$index',
+                                                  ),
+                                                  prefix: Icon(
+                                                    FLucideIcons.trash2,
+                                                    size: 16,
+                                                    color: colors.destructive,
+                                                  ),
+                                                  title: Text(
+                                                    'Remove',
+                                                    style: TextStyle(
+                                                      color: colors.destructive,
+                                                    ),
+                                                  ),
+                                                  onPress: () => _removeWithUndo(
+                                                    index,
+                                                    track,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                          builder: (ctx, menuCtrl, _) =>
+                                              FButton.icon(
+                                                key: Key(
+                                                  'queue_item_more_$index',
+                                                ),
+                                                variant: FButtonVariant.ghost,
+                                                size: FButtonSizeVariant.xs,
+                                                onPress: menuCtrl.toggle,
+                                                child: const Icon(
+                                                  FLucideIcons.ellipsisVertical,
+                                                  size: 16,
+                                                ),
+                                              ),
+                                        ),
+                                        ReorderableDragStartListener(
+                                          index: index,
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 10,
+                                            ),
+                                            child: Icon(
+                                              FLucideIcons.gripVertical,
+                                              size: 18,
+                                              color: colors.mutedForeground,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
