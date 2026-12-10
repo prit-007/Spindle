@@ -2,8 +2,11 @@ library;
 
 export 'src/app.dart';
 export 'src/player_controller.dart';
+export 'src/logging/app_logger.dart';
+export 'src/logging/error_handler.dart';
 export 'src/screens/artist_view.dart';
 export 'src/screens/library_view.dart';
+export 'src/screens/logs_view.dart';
 export 'src/screens/now_playing_view.dart';
 export 'src/screens/plugins_view.dart';
 export 'src/screens/settings_view.dart';

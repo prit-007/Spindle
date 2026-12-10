@@ -66,4 +66,45 @@ void main() {
     await tester.pump();
     expect(controller.isMuted, isTrue);
   });
+
+  testWidgets('AdaptiveShell pauses shell tickers while Now Playing is open', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = PlayerController();
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: FTheme(
+          data: buildStudioDarkTheme(touch: false),
+          child: AdaptiveShell(controller: controller),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    final shellTicker = find
+        .ancestor(
+          of: find.byKey(
+            const ValueKey('shell_root'),
+            skipOffstage: false,
+          ),
+          matching: find.byType(TickerMode, skipOffstage: false),
+        )
+        .first;
+    expect(tester.widget<TickerMode>(shellTicker).enabled, isTrue);
+
+    controller.playTrack(PlayerController.demoLibrary.first);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.byKey(const Key('mini_player_info')));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(tester.widget<TickerMode>(shellTicker).enabled, isFalse);
+  });
 }

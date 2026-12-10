@@ -15,6 +15,7 @@ import 'package:app_ui/src/widgets/solid_play_icon.dart';
 import 'package:app_ui/src/widgets/spectrum_analyzer.dart';
 import 'package:app_ui/src/widgets/track_action_sheet.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
+import 'package:app_ui/src/widgets/up_next_queue_sheet.dart';
 import 'package:app_ui/src/widgets/waveform_seekbar.dart';
 import 'package:app_ui/src/window_size_class.dart';
 import 'package:core_domain/core_domain.dart';
@@ -926,14 +927,10 @@ class _NowPlayingViewState extends State<NowPlayingView>
           key: const Key('open_queue_sheet'),
           icon: FLucideIcons.listMusic,
           label: 'Up Next',
-          onPress: () => _openBottomSheet(
-            context,
-            title: 'Up Next',
-            heightFraction: 0.88,
-            child: ListenableBuilder(
-              listenable: controller,
-              builder: (context, _) => _queueList(context),
-            ),
+          onPress: () => showUpNextQueueSheet(
+            context: context,
+            controller: controller,
+            onOpenAlbum: widget.onOpenAlbum,
           ),
         ),
         const SizedBox(width: 6),
@@ -1112,6 +1109,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
                     },
                     initialTitle: controller.currentTrack?.title,
                     initialArtist: controller.currentTrack?.artist,
+                    logger: controller.logger,
                   ),
                 ),
               ),

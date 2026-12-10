@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:app_ui/src/logging/app_logger.dart';
 import 'package:app_ui/src/widgets/audio_equalizer_bars.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:core_domain/core_domain.dart';
@@ -30,6 +31,7 @@ class LyricsView extends StatefulWidget {
     this.onSearchOnline,
     this.initialTitle,
     this.initialArtist,
+    this.logger,
     super.key,
   });
 
@@ -40,6 +42,9 @@ class LyricsView extends StatefulWidget {
   final Future<void> Function(String title, String? artist)? onSearchOnline;
   final String? initialTitle;
   final String? initialArtist;
+
+  /// Optional logger used to record lyric-level interactions (copy, search).
+  final AppLogger? logger;
 
   /// When true, shows the Metrolist-style squircle loading animation instead
   /// of the empty/lyrics content.
@@ -395,8 +400,10 @@ class _LyricsViewState extends State<LyricsView> {
     final offsetMs = widget.offset.inMilliseconds;
     final offsetSign = offsetMs > 0 ? '+' : '';
 
-    return Column(
+    return Stack(
       children: [
+        Column(
+          children: [
         if (widget.onNudgeOffset != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
@@ -427,27 +434,14 @@ class _LyricsViewState extends State<LyricsView> {
             child: LyricsSquircleLoader(),
           ),
         Expanded(
-          child: ShaderMask(
-            shaderCallback: (bounds) => const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Color(0x00FFFFFF),
-                Color(0xFFFFFFFF),
-                Color(0xFFFFFFFF),
-                Color(0x00FFFFFF),
-              ],
-              stops: [0.0, 0.08, 0.92, 1.0],
-            ).createShader(bounds),
-            blendMode: BlendMode.dstIn,
-            child: NotificationListener<UserScrollNotification>(
-              onNotification: (notification) {
-                if (notification.direction != ScrollDirection.idle) {
-                  _pauseAutoFollow();
-                }
-                return false;
-              },
-              child: ListView.builder(
+          child: NotificationListener<UserScrollNotification>(
+            onNotification: (notification) {
+              if (notification.direction != ScrollDirection.idle) {
+                _pauseAutoFollow();
+              }
+              return false;
+            },
+            child: ListView.builder(
                 controller: _scrollController,
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
                 itemCount: lines.length,
@@ -470,6 +464,7 @@ class _LyricsViewState extends State<LyricsView> {
                           },
                     onLongPress: () {
                       HapticFeedback.selectionClick();
+                      widget.logger?.info('Lyrics: copied line to clipboard');
                       unawaited(Clipboard.setData(ClipboardData(text: line.text)));
                     },
                   child: AnimatedContainer(
@@ -512,11 +507,54 @@ class _LyricsViewState extends State<LyricsView> {
               },
             ),
           ),
-          ),
         ),
         if (showOffset) _offsetBar(colors),
       ],
-    );
+    ),
+    Positioned(
+      key: const Key('lyrics_fade_top'),
+      top: 0,
+      left: 0,
+      right: 0,
+      height: 64,
+      child: IgnorePointer(
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                colors.background,
+                colors.background.withValues(alpha: 0.0),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+    Positioned(
+      key: const Key('lyrics_fade_bottom'),
+      bottom: 0,
+      left: 0,
+      right: 0,
+      height: 64,
+      child: IgnorePointer(
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.bottomCenter,
+              end: Alignment.topCenter,
+              colors: [
+                colors.background,
+                colors.background.withValues(alpha: 0.0),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  ],
+);
   }
 
   Widget _offsetBar(FColors colors) {
@@ -531,13 +569,17 @@ class _LyricsViewState extends State<LyricsView> {
             key: const Key('lyric_offset_minus'),
             variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.xs,
-            onPress: () => widget.onNudgeOffset!(
-              const Duration(milliseconds: -100),
-            ),
+            onPress: () {
+              HapticFeedback.selectionClick();
+              widget.onNudgeOffset!(const Duration(milliseconds: -100));
+            },
             child: const Icon(FLucideIcons.minus, size: 14),
           ),
           GestureDetector(
-            onTap: widget.onResetOffset,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              widget.onResetOffset?.call();
+            },
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Text(
@@ -550,9 +592,10 @@ class _LyricsViewState extends State<LyricsView> {
             key: const Key('lyric_offset_plus'),
             variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.xs,
-            onPress: () => widget.onNudgeOffset!(
-              const Duration(milliseconds: 100),
-            ),
+            onPress: () {
+              HapticFeedback.selectionClick();
+              widget.onNudgeOffset!(const Duration(milliseconds: 100));
+            },
             child: const Icon(FLucideIcons.plus, size: 14),
           ),
         ],

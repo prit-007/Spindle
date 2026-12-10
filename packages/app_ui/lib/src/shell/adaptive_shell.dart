@@ -60,15 +60,19 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
   }
 
   void _openCommandPalette() {
+    widget.controller.logger.info('Navigation: opened command palette');
     unawaited(
       CommandPaletteDialog.show(
         context,
         controller: widget.controller,
-        onOpenSearch: () => setState(() {
-          _nowPlayingOpen = false;
-          _openAlbum = null;
-          _index = 2;
-        }),
+        onOpenSearch: () {
+          widget.controller.logger.info('Navigation: opened Search');
+          setState(() {
+            _nowPlayingOpen = false;
+            _openAlbum = null;
+            _index = 2;
+          });
+        },
       ),
     );
   }
@@ -82,23 +86,49 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
   }
 
   void _openAlbumView(String title, List<Track> tracks) {
+    widget.controller.logger.info('Navigation: opened album "$title"');
     setState(() => _openAlbum = (title: title, tracks: tracks));
   }
 
   void _handleBack() {
     if (_nowPlayingOpen) {
+      widget.controller.logger.info('Navigation: closed Now Playing');
       setState(() => _nowPlayingOpen = false);
       return;
     }
     if (_openAlbum != null) {
+      widget.controller.logger.info('Navigation: closed album view');
       setState(() => _openAlbum = null);
       return;
     }
     if (_index != 0) {
+      widget.controller.logger.info('Navigation: back to Home');
       setState(() => _index = 0);
       return;
     }
+    widget.controller.logger.info('Navigation: back at root');
     unawaited(widget.onRootBack?.call());
+  }
+
+  void _openTab(int index, String label) {
+    if (index != _index || _nowPlayingOpen) {
+      HapticFeedback.selectionClick();
+    }
+    widget.controller.logger.info('Navigation: opened $label');
+    setState(() {
+      _index = index;
+      _openAlbum = null;
+      _nowPlayingOpen = false;
+    });
+  }
+
+  void _setNowPlaying(bool open) {
+    if (_nowPlayingOpen == open) return;
+    HapticFeedback.selectionClick();
+    widget.controller.logger.info(
+      'Navigation: ${open ? 'opened' : 'closed'} Now Playing',
+    );
+    setState(() => _nowPlayingOpen = open);
   }
 
   @override
@@ -123,7 +153,10 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
         controller: widget.controller,
         albumTitle: _openAlbum!.title,
         tracks: _openAlbum!.tracks,
-        onBack: () => setState(() => _openAlbum = null),
+        onBack: () {
+          widget.controller.logger.info('Navigation: closed album view');
+          setState(() => _openAlbum = null);
+        },
       );
     } else {
       body = switch (_index) {
@@ -142,10 +175,7 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
         3 => PluginsView(controller: widget.controller),
         _ => SettingsView(
           controller: widget.controller,
-          onOpenPlugins: () => setState(() {
-            _index = 3;
-            _openAlbum = null;
-          }),
+          onOpenPlugins: () => _openTab(3, 'Plugins'),
         ),
       };
     }
@@ -244,7 +274,7 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
           bottom: 0,
           child: MiniPlayer(
             controller: widget.controller,
-            onOpenNowPlaying: () => setState(() => _nowPlayingOpen = true),
+            onOpenNowPlaying: () => _setNowPlaying(true),
           ),
         ),
       ],
@@ -256,10 +286,8 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
             childPad: false,
             footer: FBottomNavigationBar(
               index: _index,
-              onChange: (index) => setState(() {
-                _index = index;
-                _openAlbum = null;
-              }),
+              onChange: (index) =>
+                  _openTab(index, _destinations[index].label),
               children: [
                 for (final destination in _destinations)
                   FBottomNavigationBarItem(
@@ -305,10 +333,7 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
                             )
                           : Text(destination.label),
                       selected: _index == index && _openAlbum == null,
-                      onPress: () => setState(() {
-                        _index = index;
-                        _openAlbum = null;
-                      }),
+                      onPress: () => _openTab(index, destination.label),
                     ),
                   ),
                 if (widget.controller.pinnedItems.isNotEmpty) ...[
@@ -414,13 +439,16 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
         fit: StackFit.expand,
         children: [
           RepaintBoundary(
-            child: Offstage(
-              offstage: _nowPlayingOpen,
-              child: IgnorePointer(
-                ignoring: _nowPlayingOpen,
-                child: ExcludeSemantics(
-                  excluding: _nowPlayingOpen,
-                  child: shellRoot,
+            child: TickerMode(
+              enabled: !_nowPlayingOpen,
+              child: Offstage(
+                offstage: _nowPlayingOpen,
+                child: IgnorePointer(
+                  ignoring: _nowPlayingOpen,
+                  child: ExcludeSemantics(
+                    excluding: _nowPlayingOpen,
+                    child: shellRoot,
+                  ),
                 ),
               ),
             ),
@@ -452,11 +480,11 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
                         controller: widget.controller,
                         liteMode: _performanceMonitor.liteMode,
                         onOpenAlbum: (albumTitle, tracks) {
+                          HapticFeedback.selectionClick();
                           setState(() => _nowPlayingOpen = false);
                           _openAlbumView(albumTitle, tracks);
                         },
-                        onClose: () =>
-                            setState(() => _nowPlayingOpen = false),
+                        onClose: () => _setNowPlaying(false),
                       ),
                     ),
                   )

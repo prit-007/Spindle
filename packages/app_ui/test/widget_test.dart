@@ -196,4 +196,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(rootBackCount, 1);
   });
+
+  testWidgets('Activity Logs is reachable from Settings and is not a shell tab', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const MusicPlayerApp());
+    await tester.pumpAndSettle();
+
+    // The Logs page is not part of the adaptive shell navigation.
+    expect(find.byKey(const Key('logs_hero')), findsNothing);
+
+    await tester.tap(find.text('Settings').last);
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Activity Logs'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Activity Logs'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('logs_hero')), findsOneWidget);
+    expect(find.text('No logs yet'), findsNothing);
+  });
 }

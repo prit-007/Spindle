@@ -173,6 +173,36 @@ class DeviceDspProfiles extends Table {
   Set<Column<Object>> get primaryKey => {deviceId};
 }
 
+@DataClassName('InstalledPluginRow')
+class InstalledPlugins extends Table {
+  TextColumn get pluginId => text()();
+  TextColumn get manifestJson => text()();
+  TextColumn get installDirPath => text()();
+  BoolColumn get enabled => boolean().withDefault(const Constant(true))();
+  IntColumn get priorityOrder => integer().withDefault(const Constant(0))();
+  TextColumn get configJson => text().withDefault(const Constant('{}'))();
+  IntColumn get installedAtMs => integer()();
+
+  @override
+  String get tableName => 'installed_plugins';
+
+  @override
+  Set<Column<Object>> get primaryKey => {pluginId};
+}
+
+@DataClassName('PluginRepositoryRow')
+class PluginRepositories extends Table {
+  TextColumn get url => text()();
+  TextColumn get name => text()();
+  IntColumn get lastSyncedAtMs => integer().nullable()();
+
+  @override
+  String get tableName => 'plugin_repositories';
+
+  @override
+  Set<Column<Object>> get primaryKey => {url};
+}
+
 @DriftDatabase(
   tables: [
     Tracks,
@@ -186,13 +216,15 @@ class DeviceDspProfiles extends Table {
     InteractionEvents,
     AiModelState,
     DeviceDspProfiles,
+    InstalledPlugins,
+    PluginRepositories,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -227,6 +259,10 @@ class AppDatabase extends _$AppDatabase {
         await m.createTable(interactionEvents);
         await m.createTable(aiModelState);
         await m.createTable(deviceDspProfiles);
+      }
+      if (from < 8) {
+        await m.createTable(installedPlugins);
+        await m.createTable(pluginRepositories);
       }
     },
     beforeOpen: (details) async {

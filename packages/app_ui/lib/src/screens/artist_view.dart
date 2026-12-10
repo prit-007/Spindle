@@ -59,7 +59,14 @@ class ArtistView extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
             prefixes: [
-              FHeaderAction.back(onPress: () => Navigator.of(context).pop()),
+              FHeaderAction.back(
+                onPress: () {
+                  controller.logger.info(
+                    'Navigation: closed artist "$artistName"',
+                  );
+                  Navigator.of(context).pop();
+                },
+              ),
             ],
           ),
           child: Center(

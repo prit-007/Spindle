@@ -96,6 +96,9 @@ class AmbientBackdrop extends StatefulWidget {
 
 class _AmbientBackdropState extends State<AmbientBackdrop>
     with SingleTickerProviderStateMixin {
+  /// 12s cycle quantised to 30fps so the mesh never repaints at 90/120Hz.
+  static const _meshSteps = 12 * 30;
+
   late final AnimationController _meshController;
 
   @override
@@ -146,13 +149,17 @@ class _AmbientBackdropState extends State<AmbientBackdrop>
           if (!widget.liteMode && !disableAnimations)
             AnimatedBuilder(
               animation: _meshController,
-              builder: (context, _) => CustomPaint(
-                painter: MeshBackdropPainter(
-                  tint: resolvedTint,
-                  baseColor: widget.baseColor,
-                  phase: _meshController.value,
-                ),
-              ),
+              builder: (context, _) {
+                final phase =
+                    (_meshController.value * _meshSteps).floor() / _meshSteps;
+                return CustomPaint(
+                  painter: MeshBackdropPainter(
+                    tint: resolvedTint,
+                    baseColor: widget.baseColor,
+                    phase: phase,
+                  ),
+                );
+              },
             )
           else
             ColoredBox(color: widget.baseColor),
@@ -164,11 +171,11 @@ class _AmbientBackdropState extends State<AmbientBackdrop>
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  resolvedTint.withValues(alpha: 0.22),
-                  widget.baseColor.withValues(alpha: 0.82),
-                  widget.baseColor,
+                  resolvedTint.withValues(alpha: 0.20),
+                  widget.baseColor.withValues(alpha: 0.46),
+                  widget.baseColor.withValues(alpha: 0.30),
                 ],
-                stops: const [0.0, 0.62, 1.0],
+                stops: const [0.0, 0.5, 1.0],
               ),
             ),
           ),

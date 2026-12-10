@@ -241,6 +241,26 @@ final class QueueController {
     return true;
   }
 
+  /// Insert [track] at display [index] (clamped to valid range).
+  bool insertAt(int index, Track track) {
+    if (_tracks.isEmpty) {
+      return addToEnd(track);
+    }
+    final existing = _trackIndexById(track.id);
+    if (existing != null) {
+      final target = index.clamp(0, _order.length - 1);
+      return move(existing, target);
+    }
+    _tracks.add(track);
+    final insertAtIdx = index.clamp(0, _order.length);
+    _order.insert(insertAtIdx, _tracks.length - 1);
+    if (insertAtIdx <= _cursor) {
+      _cursor++;
+    }
+    _emit();
+    return true;
+  }
+
   /// Insert [track] immediately after the current track (Play Next).
   bool insertNext(Track track) {
     if (_tracks.isEmpty) {

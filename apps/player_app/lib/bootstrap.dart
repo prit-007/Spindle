@@ -37,6 +37,45 @@ Future<String> _defaultScanRoot() async {
   return Directory.current.path;
 }
 
+/// Re-parses a persisted installed-plugin record into a [PluginManifest].
+PluginManifest? _manifestFromRecord(InstalledPluginRecord record) {
+  try {
+    final decoded = jsonDecode(record.manifestJson);
+    if (decoded is! Map) {
+      return null;
+    }
+    return PluginRepositoryClient.parseManifestMap(
+      Map<String, dynamic>.from(decoded),
+    );
+  } on Object {
+    return null;
+  }
+}
+
+/// Builds a [MusicProviderPlugin] from an extracted bundle.
+///
+/// Bundles whose entrypoint is a `.js` file run on the Rust QuickJS engine
+/// via FFI on a background isolate ([`MornyeExtensionRuntime`]); everything
+/// else falls back to the sandboxed external plugin wrapper.
+Future<MusicProviderPlugin> _pluginFromBundle(InstalledMplugBundle bundle,
+    {bool isFreshlyInstalled = false}) async {
+  final entry = bundle.entrypointPath;
+  if (entry.endsWith('.js')) {
+    final script = await File(entry).readAsString();
+    return MornyeExtensionRuntime(
+      manifest: bundle.manifest,
+      scriptSource: script,
+      engine: MornyeFfiEngine(
+        libraryPath: Platform.environment['MORNYE_JS_LIB'],
+      ),
+      httpBridge: SandboxHttpBridge(
+        allowedDomains: bundle.manifest.allowedDomains,
+      ),
+    );
+  }
+  return SandboxExternalPlugin(bundle: bundle);
+}
+
 /// Converts scanner output maps into domain [Track]s.
 List<Track> _mapsToTracks(List<Map<String, dynamic>> maps) => [
   for (final map in maps)
@@ -99,8 +138,9 @@ Future<void> main() async {
     embeddingRepository: embeddingRepository,
   );
 
-  final engine = MpvAudioEngine(MpvKitPlayer());
-  final lyricsClient = LrclibClient();
+final engine = MpvAudioEngine(MpvKitPlayer());
+final logger = AppLogger();
+final lyricsClient = LrclibClient();
   final lyricsWaterfall = LyricsWaterfall(lrclibClient: lyricsClient);
   final lyricsBackfill = LyricsBackfillService(
     waterfall: lyricsWaterfall,
@@ -111,11 +151,39 @@ Future<void> main() async {
   final audiusPlugin = AudiusPlugin();
   final repoClient = PluginRepositoryClient();
   final pluginInstaller = PluginArchiveInstaller();
+  final pluginStore = DriftPluginStore(database);
   final pluginHost = PluginHost()
     ..register(LocalLibraryPlugin(libraryRepository: libraryRepository))
     ..register(audiusPlugin)
     ..register(InternetArchivePlugin())
     ..register(RadioBrowserPlugin());
+  final installedPluginRecords = await pluginStore.allInstalled();
+  for (final record in installedPluginRecords) {
+    final manifest = _manifestFromRecord(record);
+    if (manifest == null) {
+      debugPrint('Skipping unreadable plugin manifest: ${record.pluginId}');
+      continue;
+    }
+    final bundle = PluginArchiveInstaller.rehydrate(
+      manifest: manifest,
+      installDirPath: record.installDirPath,
+    );
+    if (bundle == null) {
+      debugPrint('Skipping plugin with missing files: ${record.pluginId}');
+      continue;
+    }
+    pluginHost.register(await _pluginFromBundle(bundle));
+    logger.info(
+      'Plugin registered: ${manifest.id} from ${bundle.entrypointPath.split(Platform.pathSeparator).last}',
+    );
+    pluginHost.setEnabled(record.pluginId, record.enabled);
+  }
+  if (installedPluginRecords.isNotEmpty) {
+    pluginHost.setPriorityOrder([
+      for (final record in installedPluginRecords) record.pluginId,
+    ]);
+  }
+  final persistedRepositories = await pluginStore.allRepositories();
   var smartReplaceEnabled = true;
 
   Future<Track> resolveTrackWithFailover(Track track) async {
@@ -181,13 +249,33 @@ Future<void> main() async {
       stateJson,
       trainedEventCount: controller.trainedAiEvents,
     ),
-    onAddPluginRepository: (repoUrl) => repoClient.fetchCatalog(
-      repoUrl,
-      installedVersions: {
-        for (final entry in pluginHost.registeredPlugins)
-          entry.manifest.id: entry.manifest.version,
-      },
-    ),
+    initialRepositories: [
+      for (final repo in persistedRepositories)
+        PluginRepositoryEntry(
+          id: repo.url,
+          name: repo.name,
+          url: Uri.parse(repo.url),
+          syncedAt: repo.lastSyncedAtMs == null
+              ? null
+              : DateTime.fromMillisecondsSinceEpoch(repo.lastSyncedAtMs!),
+        ),
+    ],
+    onAddPluginRepository: (repoUrl) async {
+      final result = await repoClient.fetchCatalog(
+        repoUrl,
+        installedVersions: {
+          for (final entry in pluginHost.registeredPlugins)
+            entry.manifest.id: entry.manifest.version,
+        },
+      );
+      await pluginStore.saveRepository(
+        PluginRepositoryRecord(
+          url: result.repo.url.toString(),
+          name: result.repo.name,
+        ),
+      );
+      return result;
+    },
     onInstallCatalogPlugin: (item) async {
       final downloadUrl = item.downloadUrl;
       if (downloadUrl == null) {
@@ -203,10 +291,23 @@ Future<void> main() async {
         expectedSha256: item.sha256 ?? '',
         installRoot: pluginsDir,
       );
-      pluginHost.register(SandboxExternalPlugin(bundle: bundle));
+      pluginHost.register(await _pluginFromBundle(bundle, isFreshlyInstalled: true));
+      logger.info(
+        'Plugin installed: ${bundle.manifest.id} from ${bundle.entrypointPath.split(Platform.pathSeparator).last}',
+      );
+      final existing = await pluginStore.allInstalled();
+      await pluginStore.saveInstalled(
+        InstalledPluginRecord(
+          pluginId: bundle.manifest.id,
+          manifestJson: jsonEncode(bundle.manifest.toJson()),
+          installDirPath: bundle.installDir.path,
+          priorityOrder: existing.length,
+        ),
+      );
     },
     onUninstallPlugin: (pluginId) async {
       pluginHost.unregister(pluginId);
+      await pluginStore.removeInstalled(pluginId);
       final dir = Directory(
         '${supportDir.path}${Platform.pathSeparator}plugins${Platform.pathSeparator}$pluginId',
       );
@@ -216,6 +317,7 @@ Future<void> main() async {
     },
     onReorderPluginPriority: (priorityIds) async {
       pluginHost.setPriorityOrder(priorityIds);
+      await pluginStore.setPriorityOrder(priorityIds);
     },
     onFetchMissingLyrics: (tracks, onProgress) =>
         lyricsBackfill.backfillMissing(tracks, onProgress: onProgress),
@@ -277,6 +379,9 @@ Future<void> main() async {
           ),
         );
       }
+      if (await pluginStore.installed(pluginId) != null) {
+        await pluginStore.saveConfig(pluginId, jsonEncode(values));
+      }
     },
     onTestPluginConnection: (pluginId, values) async {
       if (pluginId == 'listenbrainz') {
@@ -293,7 +398,10 @@ Future<void> main() async {
     },
     artworkFetcher: artworkClient.fetch,
     pluginsProvider: () => pluginHost.registeredPlugins,
-    onTogglePlugin: pluginHost.setEnabled,
+    onTogglePlugin: (pluginId, enabled) {
+      pluginHost.setEnabled(pluginId, enabled);
+      unawaited(pluginStore.setEnabled(pluginId, enabled));
+    },
     initialSmartReplaceEnabled: smartReplaceEnabled,
     onToggleSmartReplace: (enabled) => smartReplaceEnabled = enabled,
     onConfigureOpenSubsonic: ({

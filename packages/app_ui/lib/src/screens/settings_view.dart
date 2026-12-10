@@ -447,6 +447,26 @@ class _SettingsViewState extends State<SettingsView> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 20),
+                FTileGroup(
+                  label: const Text('Diagnostics'),
+                  children: [
+                    FTile(
+                      prefix: const Icon(FLucideIcons.fileText, size: 17),
+                      title: const Text('Activity Logs'),
+                      subtitle: const Text(
+                        'View every app activity and error, then export or share the logs',
+                      ),
+                      suffix: const Icon(FLucideIcons.chevronRight, size: 16),
+                      onPress: () {
+                        widget.controller.logger.info(
+                          'Navigation: opened Activity Logs',
+                        );
+                        Navigator.of(context).pushNamed('/logs');
+                      },
+                    ),
+                  ],
+                ),
                 if (widget.onOpenPlugins != null) ...[
                   const SizedBox(height: 16),
                   FTileGroup(
@@ -594,15 +614,19 @@ class _SettingsViewState extends State<SettingsView> {
                     children: [
                       Row(
                         children: [
-                          Text(
-                            '10-Band Equalizer',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: colors.foreground,
+                          Expanded(
+                            child: Text(
+                              '10-Band Equalizer',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: colors.foreground,
+                              ),
                             ),
                           ),
-                          const Spacer(),
+                          const SizedBox(width: 8),
                           FBadge(
                             variant: FBadgeVariant.secondary,
                             child: Text(
@@ -617,6 +641,7 @@ class _SettingsViewState extends State<SettingsView> {
                         selectedPreset: controller.selectedPreset,
                         onSelectPreset: controller.applyEqPreset,
                         onBandChanged: controller.setEqBandGain,
+                        onReset: () => controller.applyEqPreset(EqPreset.flat),
                       ),
                     ],
                   ),
