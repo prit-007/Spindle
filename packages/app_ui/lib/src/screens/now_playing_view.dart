@@ -1,15 +1,20 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:app_ui/src/haptics.dart';
 import 'package:app_ui/src/player_controller.dart';
+import 'package:app_ui/src/playback_seek_preview.dart';
+import 'package:app_ui/src/smoothed_progress.dart';
 import 'package:app_ui/src/screens/artist_view.dart';
 import 'package:app_ui/src/theme/now_playing_palette.dart';
 import 'package:app_ui/src/theme/studio_dark_theme.dart';
 import 'package:app_ui/src/widgets/ambient_backdrop.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/lyrics_view.dart';
+import 'package:app_ui/src/widgets/lyrics_provider_picker.dart';
 import 'package:app_ui/src/widgets/marquee_text.dart';
 import 'package:app_ui/src/widgets/retro_deck.dart';
+import 'package:app_ui/src/widgets/now_playing_hero_stage.dart';
 import 'package:app_ui/src/widgets/signal_path_graph.dart';
 import 'package:app_ui/src/widgets/solid_play_icon.dart';
 import 'package:app_ui/src/widgets/spectrum_analyzer.dart';
@@ -46,6 +51,22 @@ String _formatDuration(Duration duration) {
   return '$minutes:$seconds';
 }
 
+/// Computes the seek step multiplier (1x–4x) for rapid consecutive edge-seek
+/// double-taps in the same direction within 900 ms.
+int nextSeekMultiplier({
+  required int currentMultiplier,
+  required int lastDirection,
+  required int nextDirection,
+  required DateTime lastTapAt,
+  required DateTime now,
+}) {
+  if (nextDirection == lastDirection &&
+      now.difference(lastTapAt) <= const Duration(milliseconds: 900)) {
+    return (currentMultiplier + 1).clamp(1, 4);
+  }
+  return 1;
+}
+
 /// Deterministic fallback waveform peaks when a track has not been indexed yet.
 List<double> _fallbackPeaks(String trackId) {
   final rng = math.Random(trackId.hashCode);
@@ -54,8 +75,6 @@ List<double> _fallbackPeaks(String trackId) {
     return (wave * (0.55 + rng.nextDouble() * 0.45)).clamp(0.15, 1.0);
   });
 }
-
-enum _ArtStageMode { cover, spectrum, deck }
 
 /// Now Playing sheet: Metrolist/Walkman-inspired player with poster artwork,
 /// Hi-Res badge, waveform seekbar, transport, and Lyrics/Queue/Info tabs.
@@ -78,14 +97,16 @@ class NowPlayingView extends StatefulWidget {
 }
 
 class _NowPlayingViewState extends State<NowPlayingView>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   bool _showRemaining = false;
   bool _playPressed = false;
-  _ArtStageMode _artMode = _ArtStageMode.cover;
   Offset? _doubleTapPos;
-  String? _edgeSeekLabel;
+  final int _edgeSeekMultiplier = 1;
   Timer? _edgeSeekTimer;
-  double _dragOffsetY = 0;
+  /// Drag-to-dismiss offset. Using a [ValueNotifier] means drag frames
+  /// repaint only the Transform/ClipRRect subtree — the entire screen tree
+  /// is NOT rebuilt every frame during the drag gesture.
+  final ValueNotifier<double> _dragOffsetY = ValueNotifier<double>(0);
   String? _lastTrackId;
   int _lastQueueIndex = -1;
   bool _programmaticPageJump = false;
@@ -96,6 +117,21 @@ class _NowPlayingViewState extends State<NowPlayingView>
   PlaylistCopilotResult? _copilotResult;
   bool _loadingCopilot = false;
   bool _immersiveLyrics = false;
+LyricsDisplayMode _lyricsDisplayMode = LyricsDisplayMode.original;
+double _lyricsTextSize = 1.0;
+
+  /// Shared scrub position so lyrics + clocks track the finger live while the
+  /// waveform seekbar is dragged, without mutating controller playback state.
+  final PlaybackSeekPreview _seekPreview = PlaybackSeekPreview();
+  late final SmoothedProgress _smoothedProgress;
+
+  /// Lyrics only need a fresh position when the karaoke line/word can change.
+  /// Pushing every 60 fps frame rebuilds the full lyric list and floods the
+  /// Android compositor, so this is throttled to ~12 fps while clocks and the
+  /// waveform keep their 60 fps leaf repaints.
+  final ValueNotifier<Duration> _lyricsPosition = ValueNotifier<Duration>(
+    Duration.zero,
+  );
 
   PlayerController get controller => widget.controller;
   VoidCallback? get onClose => widget.onClose;
@@ -111,16 +147,31 @@ class _NowPlayingViewState extends State<NowPlayingView>
       vsync: this,
       duration: const Duration(seconds: 6),
     );
+    _smoothedProgress = SmoothedProgress(vsync: this);
+    _smoothedProgress.addListener(_pushLyricsPosition);
     controller.addListener(_syncBreathing);
+    controller.playbackListenable.addListener(_syncProgress);
     _syncBreathing();
+    _syncProgress();
+  }
+
+  /// Coalesces high-frequency playhead updates into ~12 fps lyric rebuilds.
+  void _pushLyricsPosition() {
+    final next = _smoothedProgress.value;
+    if ((next - _lyricsPosition.value).abs() >=
+        const Duration(milliseconds: 80)) {
+      _lyricsPosition.value = next;
+    }
   }
 
   void _syncBreathing() {
+    if (!mounted) return;
     final current = controller.currentTrack;
     final newIdx = controller.queue.currentIndex;
     if (current != null && current.id != _lastTrackId) {
       _lastTrackId = current.id;
       _lastQueueIndex = newIdx;
+      _seekPreview.cancel();
     } else if (newIdx != _lastQueueIndex) {
       _lastQueueIndex = newIdx;
     }
@@ -151,14 +202,31 @@ class _NowPlayingViewState extends State<NowPlayingView>
     } else if (!shouldBreathe && _breatheController.isAnimating) {
       _breatheController.stop();
     }
+    _syncProgress();
+  }
+
+  void _syncProgress() {
+    final playback = controller.playback;
+    final duration = controller.currentTrack?.duration ?? playback.duration;
+    _seekPreview.resolveIfReached(playback.position);
+    _smoothedProgress.sync(
+      position: playback.position,
+      duration: duration,
+      speed: controller.dspProfile.playbackSpeed,
+      isPlaying: playback.isPlaying,
+    );
   }
 
   @override
   void didUpdateWidget(NowPlayingView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != controller) {
-      oldWidget.controller.removeListener(_syncBreathing);
-      controller.addListener(_syncBreathing);
+      oldWidget.controller
+        ..removeListener(_syncBreathing)
+        ..playbackListenable.removeListener(_syncProgress);
+      controller
+        ..addListener(_syncBreathing)
+        ..playbackListenable.addListener(_syncProgress);
     }
     _syncBreathing();
   }
@@ -167,20 +235,18 @@ class _NowPlayingViewState extends State<NowPlayingView>
   void dispose() {
     _undoTimer?.cancel();
     _edgeSeekTimer?.cancel();
-    controller.removeListener(_syncBreathing);
+    _dragOffsetY.dispose();
+    controller
+      ..removeListener(_syncBreathing)
+      ..playbackListenable.removeListener(_syncProgress);
     _artPageController.dispose();
     _breatheController.dispose();
+    _seekPreview.dispose();
+    _smoothedProgress
+      ..removeListener(_pushLyricsPosition)
+      ..dispose();
+    _lyricsPosition.dispose();
     super.dispose();
-  }
-
-  void _showEdgeSeekRipple(String label) {
-    _edgeSeekTimer?.cancel();
-    setState(() => _edgeSeekLabel = label);
-    _edgeSeekTimer = Timer(const Duration(milliseconds: 650), () {
-      if (mounted) {
-        setState(() => _edgeSeekLabel = null);
-      }
-    });
   }
 
   void _removeQueueWithUndo(int index, Track item) {
@@ -229,10 +295,9 @@ class _NowPlayingViewState extends State<NowPlayingView>
             .min(math.min(width * 0.32, size.height * 0.46), 400.0)
             .clamp(112.0, 400.0)
         : math.min(width * 0.78, 330.0);
-    final dragFraction =
-        size.height > 0 ? (_dragOffsetY / size.height).clamp(0.0, 1.0) : 0.0;
-    final dragScale = 1.0 - (dragFraction * 0.04);
-    final dragRadius = dragFraction * 24.0;
+    // dragFraction/dragScale/dragRadius are computed inside the
+    // ValueListenableBuilder below so drag frames repaint only the
+    // transform subtree, not the entire widget tree.
 
     final Widget body = wide
         ? Padding(
@@ -268,6 +333,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
                         listenable: Listenable.merge([
                           controller,
                           controller.playbackListenable,
+                          _seekPreview,
                         ]),
                         builder: (context, _) {
                           final current = controller.currentTrack ?? track;
@@ -327,6 +393,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
                   listenable: Listenable.merge([
                     controller,
                     controller.playbackListenable,
+                    _seekPreview,
                   ]),
                   builder: (context, _) {
                     final current = controller.currentTrack ?? track;
@@ -359,6 +426,8 @@ class _NowPlayingViewState extends State<NowPlayingView>
               enableBlur: controller.blurAmbientBackdrop,
               liteMode: liteMode,
               isPlaying: controller.isPlaying,
+              scrubPreview: _seekPreview,
+              trackDuration: current.duration,
             );
           },
         ),
@@ -382,31 +451,40 @@ class _NowPlayingViewState extends State<NowPlayingView>
         child: (!wide && onClose != null)
             ? GestureDetector(
                 onVerticalDragUpdate: (details) {
-                  setState(() {
-                    _dragOffsetY =
-                        (_dragOffsetY + details.delta.dy).clamp(0.0, size.height);
-                  });
-                },
-                onVerticalDragEnd: (details) {
-                  final velocity = details.primaryVelocity ?? 0;
-                  if (_dragOffsetY > size.height * 0.28 || velocity > 650) {
-                    setState(() => _dragOffsetY = 0);
-                    onClose?.call();
-                  } else {
-                    setState(() => _dragOffsetY = 0);
-                  }
-                },
-                onVerticalDragCancel: () => setState(() => _dragOffsetY = 0),
-                child: Transform.translate(
-                  offset: Offset(0, _dragOffsetY * 0.45),
-                  child: Transform.scale(
-                    scale: dragScale,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(dragRadius),
-                      child: surface,
-                    ),
+                    _dragOffsetY.value =
+                        (_dragOffsetY.value + details.delta.dy).clamp(0.0, size.height);
+                  },
+                  onVerticalDragEnd: (details) {
+                    final velocity = details.primaryVelocity ?? 0;
+                    if (_dragOffsetY.value > size.height * 0.28 || velocity > 650) {
+                      _dragOffsetY.value = 0;
+                      onClose?.call();
+                    } else {
+                      _dragOffsetY.value = 0;
+                    }
+                  },
+                  onVerticalDragCancel: () => _dragOffsetY.value = 0,
+                child: ValueListenableBuilder<double>(
+                    valueListenable: _dragOffsetY,
+                    builder: (context, offset, _) {
+                      final dragFraction =
+                          size.height > 0
+                              ? (offset / size.height).clamp(0.0, 1.0)
+                              : 0.0;
+                      final dragScale = 1.0 - (dragFraction * 0.04);
+                      final dragRadius = dragFraction * 24.0;
+                      return Transform.translate(
+                        offset: Offset(0, offset * 0.45),
+                        child: Transform.scale(
+                          scale: dragScale,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(dragRadius),
+                            child: surface,
+                          ),
+                        ),
+                      );
+                    },
                   ),
-                ),
               )
             : surface,
       ),
@@ -565,10 +643,13 @@ class _NowPlayingViewState extends State<NowPlayingView>
                     delta = isCurrentPage ? 0.0 : 1.0;
                   }
                   final pageScale = 1.0 - (delta * 0.12);
-                  final pageOpacity = 1.0 - (delta * 0.42);
-                  return Opacity(
-                    opacity: pageOpacity,
-                    child: Transform.scale(scale: pageScale, child: child),
+                  // Use scale only: an [Opacity] layer here forces Impeller to
+                  // inherit opacity into the artwork/shimmer contents, which
+                  // logs `SetInheritedOpacity ... CanAcceptOpacity returns
+                  // false` and adds a full-page saveLayer per drag frame.
+                  return Transform.scale(
+                    scale: pageScale,
+                    child: child,
                   );
                 },
                 child: Center(
@@ -582,21 +663,23 @@ class _NowPlayingViewState extends State<NowPlayingView>
                             if (pos == null || track.isLiveStream) return;
                             final playbackPos = controller.playback.position;
                             if (pos.dx < artSize / 3) {
+                              final step = 15 * _edgeSeekMultiplier;
                               final target =
-                                  playbackPos - const Duration(seconds: 15);
+                                  playbackPos - Duration(seconds: step);
+                              unawaited(HapticEvent.confirm());
                               controller.seek(
                                 target.isNegative ? Duration.zero : target,
                               );
-                              _showEdgeSeekRipple('−15s');
                             } else if (pos.dx > (artSize * 2) / 3) {
+                              final step = 30 * _edgeSeekMultiplier;
                               final target =
-                                  playbackPos + const Duration(seconds: 30);
+                                  playbackPos + Duration(seconds: step);
+                              unawaited(HapticEvent.confirm());
                               controller.seek(
                                 target > track.duration
                                     ? track.duration
                                     : target,
                               );
-                              _showEdgeSeekRipple('+30s');
                             }
                           }
                         : null,
@@ -640,129 +723,95 @@ class _NowPlayingViewState extends State<NowPlayingView>
                           children: [
                             if (!isCurrentPage)
                               _artwork(context, pageTrack, size: artSize)
-                            else ...[
-                              RepaintBoundary(
-                                child: switch (_artMode) {
-                                  _ArtStageMode.spectrum => GlassSurface(
-                                      key: ValueKey('viz:${track.id}'),
-                                      borderRadius: BorderRadius.circular(22),
-                                      liteMode: liteMode,
-                                      accentBorderColor: tint,
-                                      padding: const EdgeInsets.all(20),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: [
-                                          Text(
-                                            '24-BAND SPECTRUM',
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w700,
-                                              letterSpacing: 1.2,
-                                              color: colors.mutedForeground,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 12),
-                                          Expanded(
-                                            child: SpectrumVisualizer(
-                                              color: tint,
-                                              seed: track.id.hashCode,
-                                              isPlaying: isPlaying,
-                                            ),
-                                          ),
-                                        ],
+                            else
+                              NowPlayingHeroStage(
+                                key: ValueKey(
+                                  'hero_stage:${track.sourceId}:${track.id}',
+                                ),
+                                sourceId: track.sourceId,
+                                trackId: track.id,
+                                artworkUri: controller.resolvedArtworkUri(track),
+                                size: artSize,
+                                isPlaying: isPlaying,
+                                accentColor: tint,
+                                enableHero: true,
+                                spectrumBuilder: (context) => GlassSurface(
+                                  key: ValueKey('viz:${track.id}'),
+                                  borderRadius: BorderRadius.circular(22),
+                                  liteMode: liteMode,
+                                  accentBorderColor: tint,
+                                  padding: const EdgeInsets.all(20),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Text(
+                                        '24-BAND SPECTRUM',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: 1.2,
+                                          color: colors.mutedForeground,
+                                        ),
                                       ),
-                                    ),
-                                  _ArtStageMode.deck => GlassSurface(
-                                      key: ValueKey('deck:${track.id}'),
-                                      borderRadius: BorderRadius.circular(22),
-                                      liteMode: liteMode,
-                                      accentBorderColor: tint,
-                                      padding: const EdgeInsets.all(14),
-                                      child: RetroDeckWidget(
-                                        isCassette: controller.themePreset ==
-                                            PlayerThemePreset.walkmanRetro,
-                                        isPlaying: isPlaying,
-                                        progress:
-                                            track.duration.inMilliseconds > 0
-                                                ? (controller.playback.position
+                                      const SizedBox(height: 12),
+                                      Expanded(
+                                        child: SpectrumVisualizer(
+                                          color: tint,
+                                          seed: track.id.hashCode,
+                                          isPlaying: isPlaying,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                deckBuilder: (context) => GlassSurface(
+                                  key: ValueKey('deck:${track.id}'),
+                                  borderRadius: BorderRadius.circular(22),
+                                  liteMode: liteMode,
+                                  accentBorderColor: tint,
+                                  padding: const EdgeInsets.all(14),
+                                  child: RetroDeckWidget(
+                                    isCassette: controller.themePreset ==
+                                        PlayerThemePreset.walkmanRetro,
+                                    isPlaying: isPlaying,
+                                    progress:
+                                        track.duration.inMilliseconds > 0
+                                            ? (controller.playback.position
                                                             .inMilliseconds /
                                                         track.duration
                                                             .inMilliseconds)
                                                     .clamp(0.0, 1.0)
-                                                : 0.0,
-                                        accentColor: tint,
-                                        title: track.title,
-                                      ),
-                                    ),
-                                  _ArtStageMode.cover => KeyedSubtree(
-                                      key: ValueKey(
-                                        'art:${track.sourceId}:${track.id}',
-                                      ),
-                                      child: _artwork(
-                                        context,
-                                        track,
-                                        size: artSize,
-                                      ),
-                                    ),
+                                            : 0.0,
+                                    accentColor: tint,
+                                    title: track.title,
+                                  ),
+                                ),
+                                onJumpSeconds: (seconds) {
+                                  final playbackPos = controller.playback.position;
+                                  if (seconds < 0) {
+                                    final step = 15 * _edgeSeekMultiplier;
+                                    final target =
+                                        playbackPos - Duration(seconds: step);
+                                    unawaited(HapticEvent.confirm());
+                                    controller.seek(
+                                      target.isNegative
+                                          ? Duration.zero
+                                          : target,
+                                    );
+                                  } else {
+                                    final step = 30 * _edgeSeekMultiplier;
+                                    final target =
+                                        playbackPos + Duration(seconds: step);
+                                    unawaited(HapticEvent.confirm());
+                                    controller.seek(
+                                      target > track.duration
+                                          ? track.duration
+                                          : target,
+                                    );
+                                  }
                                 },
                               ),
-                              if (_edgeSeekLabel != null)
-                                Center(
-                                  child: Container(
-                                    key: const Key('edge_seek_ripple'),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 8,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: colors.background.withValues(
-                                        alpha: 0.78,
-                                      ),
-                                      borderRadius: BorderRadius.circular(999),
-                                      border: Border.all(
-                                        color: tint.withValues(alpha: 0.65),
-                                      ),
-                                    ),
-                                    child: Text(
-                                      _edgeSeekLabel!,
-                                      style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              Positioned(
-                                right: 10,
-                                bottom: 10,
-                                child: FButton.icon(
-                                  key: const Key('artwork_visualizer_toggle'),
-                                  variant: _artMode != _ArtStageMode.cover
-                                      ? FButtonVariant.primary
-                                      : FButtonVariant.secondary,
-                                  size: FButtonSizeVariant.xs,
-                                  onPress: () {
-                                    HapticFeedback.selectionClick();
-                                    setState(() {
-                                      _artMode = _ArtStageMode.values[
-                                          (_artMode.index + 1) %
-                                              _ArtStageMode.values.length];
-                                    });
-                                  },
-                                  child: Icon(
-                                    switch (_artMode) {
-                                      _ArtStageMode.cover =>
-                                        FLucideIcons.audioWaveform,
-                                      _ArtStageMode.spectrum =>
-                                        FLucideIcons.cassetteTape,
-                                      _ArtStageMode.deck => FLucideIcons.disc3,
-                                    },
-                                    size: 16,
-                                  ),
-                                ),
-                              ),
-                            ],
                           ],
                         ),
                       ),
@@ -1084,6 +1133,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
           listenable: Listenable.merge([
             controller,
             controller.playbackListenable,
+            _seekPreview,
           ]),
           builder: (context, _) => Column(
             children: [
@@ -1095,10 +1145,12 @@ class _NowPlayingViewState extends State<NowPlayingView>
                     horizontal: _immersiveLyrics ? 8 : 0,
                     vertical: _immersiveLyrics ? 6 : 0,
                   ),
-                  child: LyricsView(
-                    lyrics: controller.currentLyrics,
-                    position: controller.playback.position,
-                    isLoading: isLoading,
+                  child: ListenableBuilder(
+                    listenable: Listenable.merge([_lyricsPosition, _seekPreview]),
+                    builder: (context, _) => LyricsView(
+                      lyrics: controller.currentLyrics,
+                      position: _seekPreview.value ?? _lyricsPosition.value,
+                      isLoading: isLoading,
                     offset: controller.lyricOffset,
                     onNudgeOffset: controller.nudgeLyricOffset,
                     onResetOffset: controller.resetLyricOffset,
@@ -1110,6 +1162,13 @@ class _NowPlayingViewState extends State<NowPlayingView>
                     initialTitle: controller.currentTrack?.title,
                     initialArtist: controller.currentTrack?.artist,
                     logger: controller.logger,
+                      displayMode: _lyricsDisplayMode,
+                      textSize: _lyricsTextSize,
+                      onDisplayModeChanged: (mode) =>
+                          setState(() => _lyricsDisplayMode = mode),
+                      onTextSizeChanged: (size) =>
+                          setState(() => _lyricsTextSize = size),
+                    ),
                   ),
                 ),
               ),
@@ -1128,6 +1187,18 @@ class _NowPlayingViewState extends State<NowPlayingView>
                       onPress: controller.refreshLyrics,
                       child: const Text('Refresh lyrics'),
                     ),
+                  FButton(
+                    key: const Key('lyrics_provider_picker_btn'),
+                    size: FButtonSizeVariant.xs,
+                    mainAxisSize: MainAxisSize.min,
+                    variant: FButtonVariant.outline,
+                    prefix: const Icon(FLucideIcons.sliders, size: 13),
+                    onPress: () => LyricsProviderPicker.show(
+                      context: context,
+                      controller: controller,
+                    ),
+                    child: const Text('Providers'),
+                  ),
                   FButton(
                     key: const Key('immersive_lyrics_toggle'),
                     size: FButtonSizeVariant.xs,
@@ -1683,7 +1754,6 @@ class _NowPlayingViewState extends State<NowPlayingView>
       uri: uri,
       size: size,
       borderRadius: 16,
-      heroTag: 'art_${track.sourceId}_${track.id}',
     );
   }
 
@@ -1891,12 +1961,6 @@ class _NowPlayingViewState extends State<NowPlayingView>
     final accent = NowPlayingPalette.resolveTint(rawAccent);
     final onAccent = NowPlayingPalette.onAccentColor(accent);
     final totalMs = track.duration.inMilliseconds;
-    final progress = totalMs > 0
-        ? (playback.position.inMilliseconds / totalMs).clamp(0.0, 1.0)
-        : 0.0;
-    final remaining = (track.duration - playback.position).isNegative
-        ? Duration.zero
-        : track.duration - playback.position;
     final peaks =
         (track.waveformPeaks != null && track.waveformPeaks!.isNotEmpty)
         ? track.waveformPeaks!
@@ -1919,29 +1983,40 @@ class _NowPlayingViewState extends State<NowPlayingView>
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
           child: Column(
             children: [
-              if (controller.dspProfile.crossfade > Duration.zero &&
-                  playback.isPlaying &&
-                  remaining > Duration.zero &&
-                  remaining <= controller.dspProfile.crossfade &&
-                  controller.queue.currentIndex >= 0 &&
-                  controller.queue.currentIndex + 1 <
-                      controller.queue.tracks.length) ...[
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: FBadge(
-                    key: const Key('crossfade_peek_pill'),
-                    variant: FBadgeVariant.secondary,
-                    child: Text(
-                      'Fading into: ${controller.queue.tracks[controller.queue.currentIndex + 1].title}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+              ValueListenableBuilder<Duration>(
+                valueListenable: _smoothedProgress.clockListenable,
+                builder: (context, position, _) {
+                  final crossfade = controller.dspProfile.crossfade;
+                  final toEnd = track.duration - position;
+                  final showPill =
+                      crossfade > Duration.zero &&
+                      playback.isPlaying &&
+                      toEnd > Duration.zero &&
+                      toEnd <= crossfade &&
+                      controller.queue.currentIndex >= 0 &&
+                      controller.queue.currentIndex + 1 <
+                          controller.queue.tracks.length;
+                  if (!showPill) {
+                    return const SizedBox.shrink();
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: FBadge(
+                      key: const Key('crossfade_peek_pill'),
+                      variant: FBadgeVariant.secondary,
+                      child: Text(
+                        'Fading into: ${controller.queue.tracks[controller.queue.currentIndex + 1].title}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                  ),
-                ),
-              ],
+                  );
+                },
+              ),
               WaveformSeekbar(
                 peaks: peaks,
-                progress: progress,
+                progress: _smoothedProgress.fractionListenable.value,
+                progressListenable: _smoothedProgress.fractionListenable,
                 duration: track.duration,
                 isPlaying: playback.isPlaying,
                 isBuffering: playback.status == PlaybackStatus.loading,
@@ -1954,21 +2029,45 @@ class _NowPlayingViewState extends State<NowPlayingView>
                 playedColor: accent,
                 onSeek: (track.isLiveStream || totalMs <= 0)
                     ? null
-                    : (fraction) => controller.seek(
-                        Duration(milliseconds: (totalMs * fraction).round()),
-                      ),
+                    : (fraction) {
+                        final target = Duration(
+                          milliseconds: (totalMs * fraction).round(),
+                        );
+                        controller.logger.info(
+                          'Now Playing: seek to ${_formatDuration(target)}',
+                        );
+                        controller.seek(target);
+                      },
+                onScrubStart: (position) {
+                  controller.logger.info('Now Playing: scrub start');
+                  _seekPreview.begin(position);
+                },
+                onScrubUpdate: _seekPreview.update,
+                onScrubEnd: _seekPreview.hold,
+                onScrubCancel: (_) => _seekPreview.cancel(),
               ),
               const SizedBox(height: 8),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    _formatDuration(playback.position),
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                      color: colors.mutedForeground,
-                    ),
+                  AnimatedBuilder(
+                    animation: Listenable.merge([
+                      _smoothedProgress.clockListenable,
+                      _seekPreview,
+                    ]),
+                    builder: (context, _) {
+                      final shown =
+                          _seekPreview.value ??
+                          _smoothedProgress.clockListenable.value;
+                      return Text(
+                        _formatDuration(shown),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: colors.mutedForeground,
+                        ),
+                      );
+                    },
                   ),
                   GestureDetector(
                     key: const Key('timestamp_speed_chip'),
@@ -2006,17 +2105,31 @@ class _NowPlayingViewState extends State<NowPlayingView>
                     onTap: track.isLiveStream
                         ? null
                         : () => setState(() => _showRemaining = !_showRemaining),
-                    child: Text(
-                      track.isLiveStream
-                          ? 'LIVE STREAM'
-                          : (_showRemaining
-                                ? '−${_formatDuration(remaining)}'
-                                : _formatDuration(track.duration)),
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                        color: colors.mutedForeground,
-                      ),
+                    child: AnimatedBuilder(
+                      animation: Listenable.merge([
+                        _smoothedProgress.clockListenable,
+                        _seekPreview,
+                      ]),
+                      builder: (context, _) {
+                        final shown =
+                            _seekPreview.value ??
+                            _smoothedProgress.clockListenable.value;
+                        final remaining = (track.duration - shown).isNegative
+                            ? Duration.zero
+                            : track.duration - shown;
+                        return Text(
+                          track.isLiveStream
+                              ? 'LIVE STREAM'
+                              : (_showRemaining
+                                    ? '−${_formatDuration(remaining)}'
+                                    : _formatDuration(track.duration)),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: colors.mutedForeground,
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ],
@@ -2034,7 +2147,12 @@ class _NowPlayingViewState extends State<NowPlayingView>
                         semanticLabel:
                             shuffleActive ? 'Shuffle on' : 'Shuffle off',
                         tint: accent,
-                        onTap: controller.toggleShuffle,
+                        onTap: () {
+                          controller.logger.info(
+                            'Now Playing: shuffle ${controller.shuffleEnabled ? 'off' : 'on'}',
+                          );
+                          controller.toggleShuffle();
+                        },
                         icon: Icon(
                           FLucideIcons.shuffle,
                           size: auxIconSize,
@@ -2069,7 +2187,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
                       }
                     },
                     onLongPress: () {
-                      HapticFeedback.mediumImpact();
+                      unawaited(HapticEvent.confirm());
                       final target =
                           playback.position - const Duration(seconds: 15);
                       controller.seek(
@@ -2087,7 +2205,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
                     onTapUp: (_) => setState(() => _playPressed = false),
                     onTapCancel: () => setState(() => _playPressed = false),
                     onTap: () {
-                      HapticFeedback.lightImpact();
+                      unawaited(HapticEvent.press());
                       controller.togglePlay();
                     },
                     child: Semantics(
@@ -2098,13 +2216,16 @@ class _NowPlayingViewState extends State<NowPlayingView>
                         duration: const Duration(milliseconds: 90),
                         curve: Curves.easeOutBack,
                         child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 500),
-                          curve: Curves.easeInOutCubic,
+                          key: const Key('play_pause_morph_container'),
+                          duration: const Duration(milliseconds: 90),
+                          curve: Curves.easeOutCubic,
                           width: playSize,
                           height: playSize,
                           decoration: BoxDecoration(
                             color: accent,
-                            shape: BoxShape.circle,
+                            borderRadius: BorderRadius.circular(
+                              playback.isPlaying ? playSize / 2 : playSize * 0.28,
+                            ),
                             boxShadow: [
                               BoxShadow(
                                 color: accent.withValues(alpha: 0.35),
@@ -2158,7 +2279,12 @@ class _NowPlayingViewState extends State<NowPlayingView>
                     size: auxSize,
                     semanticLabel: 'Repeat ${repeatMode.name}',
                     tint: accent,
-                    onTap: controller.cycleRepeatMode,
+                    onTap: () {
+                      final nextMode = controller.cycleRepeatMode();
+                      controller.logger.info(
+                        'Now Playing: repeat ${nextMode.name}',
+                      );
+                    },
                     icon: Icon(
                       repeatMode == RepeatMode.one
                           ? FLucideIcons.repeat1

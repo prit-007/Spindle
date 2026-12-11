@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:app_ui/src/theme/now_playing_palette.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
 /// Living 4-blob Lissajous mesh gradient painter derived from the active
@@ -80,6 +81,8 @@ class AmbientBackdrop extends StatefulWidget {
     this.enableBlur = true,
     this.liteMode = false,
     this.isPlaying = false,
+    this.scrubPreview,
+    this.trackDuration,
     super.key,
   });
 
@@ -89,6 +92,8 @@ class AmbientBackdrop extends StatefulWidget {
   final bool enableBlur;
   final bool liteMode;
   final bool isPlaying;
+  final ValueListenable<Duration?>? scrubPreview;
+  final Duration? trackDuration;
 
   @override
   State<AmbientBackdrop> createState() => _AmbientBackdropState();
@@ -148,10 +153,22 @@ class _AmbientBackdropState extends State<AmbientBackdrop>
         children: [
           if (!widget.liteMode && !disableAnimations)
             AnimatedBuilder(
-              animation: _meshController,
+              animation: Listenable.merge([
+                _meshController,
+                if (widget.scrubPreview != null) widget.scrubPreview!,
+              ]),
               builder: (context, _) {
-                final phase =
+                final basePhase =
                     (_meshController.value * _meshSteps).floor() / _meshSteps;
+                var scrubOffset = 0.0;
+                final previewPos = widget.scrubPreview?.value;
+                final totalMs = widget.trackDuration?.inMilliseconds ?? 0;
+                if (previewPos != null && totalMs > 0) {
+                  scrubOffset =
+                      (previewPos.inMilliseconds / totalMs).clamp(0.0, 1.0) *
+                      0.45;
+                }
+                final phase = (basePhase + scrubOffset) % 1.0;
                 return CustomPaint(
                   painter: MeshBackdropPainter(
                     tint: resolvedTint,

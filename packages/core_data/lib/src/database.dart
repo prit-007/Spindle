@@ -173,6 +173,20 @@ class DeviceDspProfiles extends Table {
   Set<Column<Object>> get primaryKey => {deviceId};
 }
 
+@DataClassName('LayoutConfigRow')
+class LayoutConfigs extends Table {
+  TextColumn get screenId => text()();
+  TextColumn get configJson => text()();
+  IntColumn get updatedAtMs => integer()();
+
+  @override
+  String get tableName => 'layout_configs';
+
+  @override
+  Set<Column<Object>> get primaryKey => {screenId};
+}
+
+
 @DataClassName('InstalledPluginRow')
 class InstalledPlugins extends Table {
   TextColumn get pluginId => text()();
@@ -216,6 +230,7 @@ class PluginRepositories extends Table {
     InteractionEvents,
     AiModelState,
     DeviceDspProfiles,
+    LayoutConfigs,
     InstalledPlugins,
     PluginRepositories,
   ],
@@ -224,7 +239,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -263,6 +278,9 @@ class AppDatabase extends _$AppDatabase {
       if (from < 8) {
         await m.createTable(installedPlugins);
         await m.createTable(pluginRepositories);
+      }
+      if (from < 9) {
+        await m.createTable(layoutConfigs);
       }
     },
     beforeOpen: (details) async {

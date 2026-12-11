@@ -65,6 +65,22 @@ void main() {
     expect(find.text('Playback started'), findsNothing);
   });
 
+  testWidgets('LogsView shows records that are logged while it is open', (
+    tester,
+  ) async {
+    final logger = AppLogger();
+
+    await tester.pumpWidget(_wrap(LogsView(logger: logger)));
+    await tester.pumpAndSettle();
+    expect(find.text('No logs yet'), findsOneWidget);
+
+    logger.info('Playback started');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Playback started'), findsOneWidget);
+    expect(find.text('No logs yet'), findsNothing);
+  });
+
   testWidgets('LogsView clear button empties the history', (tester) async {
     final logger = AppLogger();
     logger.info('Playback started');
@@ -74,6 +90,8 @@ void main() {
     expect(find.text('Playback started'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('logs_clear_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('logs_clear_confirm')));
     await tester.pumpAndSettle();
 
     expect(logger.count, 0);
@@ -115,5 +133,116 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.byKey(const Key('logs_export_button')), findsOneWidget);
+  });
+
+  testWidgets('LogsView filters records by the search query', (tester) async {
+    final logger = AppLogger();
+    logger.info('Playback started');
+    logger.info('Navigation: opened Settings');
+
+    await tester.pumpWidget(_wrap(LogsView(logger: logger)));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('logs_search_field')),
+      'settings',
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Navigation: opened Settings'), findsOneWidget);
+    expect(find.text('Playback started'), findsNothing);
+  });
+
+  testWidgets('LogsView search is case-insensitive', (tester) async {
+    final logger = AppLogger();
+    logger.info('Navigation: opened Settings');
+
+    await tester.pumpWidget(_wrap(LogsView(logger: logger)));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('logs_search_field')),
+      'SETTINGS',
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Navigation: opened Settings'), findsOneWidget);
+  });
+
+  testWidgets('LogsView shows per-level counts in the summary', (tester) async {
+    final logger = AppLogger();
+    logger.info('a');
+    logger.info('b');
+    logger.warning('c');
+
+    await tester.pumpWidget(_wrap(LogsView(logger: logger)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('INFO 2'), findsOneWidget);
+    expect(find.text('WARNING 1'), findsOneWidget);
+  });
+
+  testWidgets('LogsView clear button asks for confirmation before clearing', (
+    tester,
+  ) async {
+    final logger = AppLogger();
+    logger.info('Playback started');
+
+    await tester.pumpWidget(_wrap(LogsView(logger: logger)));
+    await tester.pumpAndSettle();
+    expect(find.text('Playback started'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('logs_clear_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Clear logs?'), findsOneWidget);
+    expect(logger.count, 1, reason: 'history must survive until confirmed');
+
+    await tester.tap(find.byKey(const Key('logs_clear_confirm')));
+    await tester.pumpAndSettle();
+
+    expect(logger.count, 0);
+    expect(find.text('No logs yet'), findsOneWidget);
+  });
+
+  testWidgets('LogsView clear confirmation can be dismissed without clearing', (
+    tester,
+  ) async {
+    final logger = AppLogger();
+    logger.info('Playback started');
+
+    await tester.pumpWidget(_wrap(LogsView(logger: logger)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('logs_clear_button')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('logs_clear_cancel')));
+    await tester.pumpAndSettle();
+
+    expect(logger.count, 1);
+    expect(find.text('Playback started'), findsOneWidget);
+  });
+
+  testWidgets('LogsView throttles rapid burst log updates', (tester) async {
+    final logger = AppLogger();
+    await tester.pumpWidget(_wrap(LogsView(logger: logger)));
+    await tester.pumpAndSettle();
+
+    logger.info('burst-log-0');
+    await tester.pumpAndSettle();
+    expect(find.text('burst-log-0'), findsOneWidget);
+
+    for (var i = 1; i <= 4; i++) {
+      logger.info('burst-log-$i');
+    }
+
+    // Inside the 250ms cooldown window, throttled UI has not rebuilt yet.
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('burst-log-4'), findsNothing);
+
+    // After the 250ms throttle window elapses, the coalesced update renders.
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('burst-log-4'), findsOneWidget);
   });
 }

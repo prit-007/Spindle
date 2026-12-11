@@ -32,6 +32,11 @@ class LyricsView extends StatefulWidget {
     this.initialTitle,
     this.initialArtist,
     this.logger,
+    this.displayMode = LyricsDisplayMode.original,
+    this.textSize = 1.0,
+    this.isSmallScreen = false,
+    this.onDisplayModeChanged,
+    this.onTextSizeChanged,
     super.key,
   });
 
@@ -58,6 +63,21 @@ class LyricsView extends StatefulWidget {
 
   /// Called when the user resets the lyric sync offset to zero.
   final VoidCallback? onResetOffset;
+
+  /// Current display mode (original, romanized, translated, withSupplements).
+  final LyricsDisplayMode displayMode;
+
+  /// Text size multiplier (0.5 - 2.0).
+  final double textSize;
+
+  /// When true, uses a more compact layout suitable for side panels.
+  final bool isSmallScreen;
+
+  /// Called when the display mode changes.
+  final ValueChanged<LyricsDisplayMode>? onDisplayModeChanged;
+
+  /// Called when the text size changes.
+  final ValueChanged<double>? onTextSizeChanged;
 
   @override
   State<LyricsView> createState() => _LyricsViewState();
@@ -280,6 +300,19 @@ class _LyricsViewState extends State<LyricsView> {
     return shifted < Duration.zero ? Duration.zero : shifted;
   }
 
+  String _modeLabel(LyricsDisplayMode mode) {
+    switch (mode) {
+      case LyricsDisplayMode.original:
+        return 'Original';
+      case LyricsDisplayMode.withSupplements:
+        return 'Supplements';
+      case LyricsDisplayMode.romanized:
+        return 'Romanized';
+      case LyricsDisplayMode.translated:
+        return 'Translated';
+    }
+  }
+
   @override
   void didUpdateWidget(LyricsView oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -299,6 +332,7 @@ class _LyricsViewState extends State<LyricsView> {
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
+    final smallScreenScale = widget.isSmallScreen ? 0.85 : 1.0;
     final lines = widget.lyrics?.lines ?? const <LyricLine>[];
 
     if (widget.isLoading) {
@@ -382,7 +416,7 @@ class _LyricsViewState extends State<LyricsView> {
             textAlign: isPlainRtl ? TextAlign.right : TextAlign.left,
             style: TextStyle(
               color: colors.foreground.withValues(alpha: 0.85),
-              fontSize: 17,
+              fontSize: 17 * widget.textSize * smallScreenScale,
               fontWeight: FontWeight.w500,
               height: 1.75,
               fontFamilyFallback: _fontFallback,
@@ -424,6 +458,65 @@ class _LyricsViewState extends State<LyricsView> {
                         ? 'Sync'
                         : 'Sync $offsetSign${(offsetMs / 1000).toStringAsFixed(1)}s',
                   ),
+                ),
+                // Display mode toggle (original / romanized / translated / supplements)
+                if (widget.displayMode != LyricsDisplayMode.original ||
+                    (widget.lyrics?.lines.any(
+                      (l) => l.romanized != null || l.translated != null,
+                    ) ?? false))
+                  FButton(
+                    key: const Key('lyrics_display_mode_btn'),
+                    size: FButtonSizeVariant.xs,
+                    mainAxisSize: MainAxisSize.min,
+                    variant: FButtonVariant.outline,
+                    onPress: widget.onDisplayModeChanged == null
+                        ? null
+                        : () {
+                            final next = switch (widget.displayMode) {
+                              LyricsDisplayMode.original =>
+                                  LyricsDisplayMode.withSupplements,
+                              LyricsDisplayMode.withSupplements =>
+                                  LyricsDisplayMode.romanized,
+                              LyricsDisplayMode.romanized =>
+                                  LyricsDisplayMode.translated,
+                              LyricsDisplayMode.translated =>
+                                  LyricsDisplayMode.original,
+                            };
+                            widget.onDisplayModeChanged!(next);
+                          },
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(FLucideIcons.languages, size: 12),
+                        const SizedBox(width: 6),
+                        Text(_modeLabel(widget.displayMode)),
+                      ],
+                    ),
+                  ),
+                // Text size controls
+                FButton.icon(
+                  key: const Key('lyrics_text_size_decrease'),
+                  size: FButtonSizeVariant.xs,
+                  variant: FButtonVariant.ghost,
+                  onPress: widget.onTextSizeChanged == null
+                      ? null
+                      : () => widget.onTextSizeChanged!(
+                          (widget.textSize - 0.1).clamp(0.5, 2.0)),
+                  child: const Icon(FLucideIcons.chevronLeft, size: 14),
+                ),
+                Text(
+                  '${(widget.textSize * 100).round()}%',
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                ),
+                FButton.icon(
+                  key: const Key('lyrics_text_size_increase'),
+                  size: FButtonSizeVariant.xs,
+                  variant: FButtonVariant.ghost,
+                  onPress: widget.onTextSizeChanged == null
+                      ? null
+                      : () => widget.onTextSizeChanged!(
+                          (widget.textSize + 0.1).clamp(0.5, 2.0)),
+                  child: const Icon(FLucideIcons.chevronRight, size: 14),
                 ),
               ],
             ),
@@ -654,6 +747,26 @@ class _LyricsViewState extends State<LyricsView> {
     final direction = isRtl ? TextDirection.rtl : TextDirection.ltr;
     final align = isRtl ? TextAlign.right : TextAlign.left;
 
+    // Determine which text to show based on display mode.
+    final displayText = switch (widget.displayMode) {
+      LyricsDisplayMode.original => line.text,
+      LyricsDisplayMode.romanized => line.romanized ?? line.text,
+      LyricsDisplayMode.translated => line.translated ?? line.text,
+      LyricsDisplayMode.withSupplements => line.text,
+    };
+
+    // Supplemental text shown below primary line in withSupplements mode.
+    final supplementText = switch (widget.displayMode) {
+      LyricsDisplayMode.withSupplements =>
+          line.romanized ?? line.translated,
+      _ => null,
+    };
+
+    final smallScreenScale = widget.isSmallScreen ? 0.85 : 1.0;
+    final baseFontSize = 17.0 * widget.textSize * smallScreenScale;
+    final activeFontSize = 23.0 * widget.textSize * smallScreenScale;
+    final wordFontSize = 22.0 * widget.textSize * smallScreenScale;
+
     if (!active || !hasWords) {
       final color = active
           ? colors.foreground
@@ -665,31 +778,58 @@ class _LyricsViewState extends State<LyricsView> {
         curve: Curves.easeOutCubic,
         style: TextStyle(
           color: color,
-          fontSize: active ? 23 : 17,
+          fontSize: active ? activeFontSize : baseFontSize,
           fontWeight: active ? FontWeight.w800 : FontWeight.w600,
           height: 1.65,
           fontFamilyFallback: _fontFallback,
         ),
         child: Text(
-          line.text,
+          displayText,
           textDirection: direction,
           textAlign: align,
         ),
       );
       if (!active) return textWidget;
-      return AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: colors.primary.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: colors.primary.withValues(alpha: 0.35),
-            width: 1,
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: colors.primary.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: colors.primary.withValues(alpha: 0.35),
+                width: 1,
+              ),
+            ),
+            child: textWidget,
           ),
-        ),
-        child: textWidget,
+          if (supplementText != null && supplementText.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(
+                left: 14,
+                right: 14,
+                top: 4,
+                bottom: 10,
+              ),
+              child: Text(
+                supplementText,
+                style: TextStyle(
+                  fontSize: baseFontSize * 0.65,
+                  fontWeight: FontWeight.w500,
+                  color: colors.primary.withValues(alpha: 0.6),
+                  height: 1.4,
+                  fontFamilyFallback: _fontFallback,
+                ),
+                textDirection: direction,
+                textAlign: align,
+              ),
+            ),
+        ],
       );
     }
 
@@ -703,7 +843,7 @@ class _LyricsViewState extends State<LyricsView> {
         TextSpan(
           text: isLast ? word.text : '${word.text} ',
           style: TextStyle(
-            fontSize: 22,
+            fontSize: wordFontSize,
             height: 1.65,
             fontFamilyFallback: _fontFallback,
             color: wordActive
@@ -719,10 +859,37 @@ class _LyricsViewState extends State<LyricsView> {
         ),
       );
     }
-    return RichText(
-      textDirection: direction,
-      textAlign: align,
-      text: TextSpan(children: spans),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        RichText(
+          textDirection: direction,
+          textAlign: align,
+          text: TextSpan(children: spans),
+        ),
+        if (supplementText != null && supplementText.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(
+              left: 14,
+              right: 14,
+              top: 4,
+              bottom: 10,
+            ),
+            child: Text(
+              supplementText,
+              style: TextStyle(
+                fontSize: baseFontSize * 0.65,
+                fontWeight: FontWeight.w500,
+                color: colors.primary.withValues(alpha: 0.6),
+                height: 1.4,
+                fontFamilyFallback: _fontFallback,
+              ),
+              textDirection: direction,
+              textAlign: align,
+            ),
+          ),
+      ],
     );
   }
 }

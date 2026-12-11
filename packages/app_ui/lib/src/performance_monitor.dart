@@ -3,6 +3,8 @@ import 'dart:collection';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 
+import 'package:app_ui/src/logging/app_logger.dart';
+
 /// Tracks rolling frame timings over a 2-second window and engages Lite mode
 /// automatically when average frame duration exceeds 14ms for 3 seconds.
 final class PerformanceMonitor extends ChangeNotifier {
@@ -10,6 +12,7 @@ final class PerformanceMonitor extends ChangeNotifier {
     bool attachToScheduler = true,
     bool initialLiteMode = false,
     this.onLiteModeChanged,
+    this.logger,
   })  : _liteMode = initialLiteMode,
         // ignore: prefer_initializing_formals
         _attachToScheduler = attachToScheduler {
@@ -24,6 +27,9 @@ final class PerformanceMonitor extends ChangeNotifier {
 
   final bool _attachToScheduler;
   final ValueChanged<bool>? onLiteModeChanged;
+
+  /// Optional sink for Lite mode transitions.
+  final AppLogger? logger;
   final Queue<({DateTime at, double totalMs})> _samples =
       Queue<({DateTime at, double totalMs})>();
 
@@ -36,6 +42,7 @@ final class PerformanceMonitor extends ChangeNotifier {
   void setLiteMode(bool enabled) {
     if (_liteMode == enabled) return;
     _liteMode = enabled;
+    logger?.info('Performance: lite mode ${enabled ? 'on' : 'off'}');
     onLiteModeChanged?.call(enabled);
     if (!_disposed) {
       notifyListeners();

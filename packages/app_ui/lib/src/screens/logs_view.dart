@@ -1,17 +1,19 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:talker/talker.dart';
+import 'package:talker_flutter/talker_flutter.dart';
 
 import 'package:app_ui/src/logging/app_logger.dart';
+import 'package:app_ui/src/logging/log_redaction.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 
 /// Personal Logs page. Accessible to anyone from Settings — no developer
-/// tools required. Shows every logged activity (small to big), filterable by
-/// level, with clear + export/share.
+/// tools required. Shows every logged activity (small to big), searchable and
+/// filterable by level, with clear + export/share.
 class LogsView extends StatefulWidget {
   const LogsView({
     required this.logger,
@@ -26,6 +28,46 @@ class LogsView extends StatefulWidget {
 
 class _LogsViewState extends State<LogsView> {
   LogLevel _filter = LogLevel.debug;
+  String _searchQuery = '';
+
+  /// Owned by this state so the typed query survives rebuilds and is
+  /// released when the page is disposed.
+  final TextEditingController _searchController = TextEditingController();
+  StreamSubscription<TalkerData>? _logSubscription;
+  Timer? _throttleTimer;
+  bool _pendingRefresh = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _subscribeToLogs();
+  }
+
+  @override
+  void didUpdateWidget(LogsView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.logger.talker != widget.logger.talker) {
+      unawaited(_logSubscription?.cancel());
+      _subscribeToLogs();
+    }
+  }
+
+  void _subscribeToLogs() {
+    _logSubscription = widget.logger.talker.stream.listen((_) {
+      if (!mounted) return;
+      if (_throttleTimer == null) {
+        setState(() {});
+        _throttleTimer = Timer(const Duration(milliseconds: 250), () {
+          _throttleTimer = null;
+          if (!mounted || !_pendingRefresh) return;
+          _pendingRefresh = false;
+          setState(() {});
+        });
+      } else {
+        _pendingRefresh = true;
+      }
+    });
+  }
 
   static const _levels = <LogLevel>[
     LogLevel.debug,
@@ -35,10 +77,43 @@ class _LogsViewState extends State<LogsView> {
     LogLevel.critical,
   ];
 
+  @override
+  void dispose() {
+    _throttleTimer?.cancel();
+    unawaited(_logSubscription?.cancel());
+    _searchController.dispose();
+    super.dispose();
+  }
+
   List<TalkerData> get _filtered {
     final all = widget.logger.history;
-    if (_filter == LogLevel.debug) return all;
-    return all.where((e) => e.logLevel == _filter).toList(growable: false);
+    var result = all;
+    if (_filter != LogLevel.debug) {
+      result = result
+          .where((record) => record.logLevel == _filter)
+          .toList(growable: false);
+    }
+    final query = _searchQuery.trim().toLowerCase();
+    if (query.isNotEmpty) {
+      result = result
+          .where((record) => _matchesQuery(record, query))
+          .toList(growable: false);
+    }
+    return result.toList(growable: false);
+  }
+
+  /// The search covers the message, the source tag and any error details so
+  /// a failure can be found by the exception text it produced.
+  static bool _matchesQuery(TalkerData record, String query) {
+    final haystack = StringBuffer()
+      ..write(record.message ?? '')
+      ..write('\n')
+      ..write(record.key ?? '')
+      ..write('\n')
+      ..write(record.exception?.toString() ?? '')
+      ..write('\n')
+      ..write(record.error?.toString() ?? '');
+    return haystack.toString().toLowerCase().contains(query);
   }
 
   Future<void> _exportAndShare() async {
@@ -46,29 +121,12 @@ class _LogsViewState extends State<LogsView> {
     if (records.isEmpty) return;
     widget.logger.info('Logs: exporting ${records.length} record(s)');
 
-    final buffer = StringBuffer();
-    buffer.writeln('Music Player — Activity Logs');
-    buffer.writeln('Exported: ${DateTime.now().toIso8601String()}');
-    buffer.writeln('Total records: ${records.length}');
-    buffer.writeln('=' * 40);
-    for (final record in records) {
-      buffer.writeln(
-        '${record.time.toIso8601String()} '
-        '[${record.logLevel}] ${record.message ?? ''}',
-      );
-      if (record.exception != null) {
-        buffer.writeln('  exception: ${record.exception}');
-      }
-      if (record.stackTrace != null) {
-        buffer.writeln('  stack: ${record.stackTrace}');
-      }
-      buffer.writeln('-');
-    }
+    final text = widget.logger.buildExportText(records: records);
 
     final dir = await getApplicationDocumentsDirectory();
     final stamp = DateTime.now().millisecondsSinceEpoch;
     final file = File('${dir.path}/music_player_logs_$stamp.txt');
-    await file.writeAsString(buffer.toString(), flush: true);
+    await file.writeAsString(text, flush: true);
 
     await SharePlus.instance.share(
       ShareParams(
@@ -85,10 +143,37 @@ class _LogsViewState extends State<LogsView> {
     setState(() => _filter = level);
   }
 
+  Future<void> _confirmClear() async {
+    final confirmed = await showFDialog<bool>(
+      context: context,
+      useRootNavigator: true,
+      barrierDismissible: false,
+      builder: (dialogContext, style, _) => _ClearLogsDialog(
+        recordCount: widget.logger.count,
+        onCancel: () => Navigator.of(dialogContext).pop(false),
+        onConfirm: () => Navigator.of(dialogContext).pop(true),
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    widget.logger.info('Logs: cleared ${widget.logger.count} record(s)');
+    widget.logger.clear();
+    _searchController.clear();
+    setState(() => _searchQuery = '');
+  }
+
   @override
   Widget build(BuildContext context) {
+    return _buildPage(context);
+  }
+
+  Widget _buildPage(BuildContext context) {
     final colors = context.theme.colors;
     final records = _filtered;
+    final counts = widget.logger.levelCounts;
+    final summaryLevels = AppLogger.levelOrder
+        .where((level) => (counts[level] ?? 0) > 0)
+        .toList(growable: false);
+
     return GlassSurface(
       borderRadius: BorderRadius.circular(22),
       accentBorderColor: colors.primary,
@@ -148,6 +233,21 @@ class _LogsViewState extends State<LogsView> {
                   ],
                 ),
                 const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: FTextField(
+                    key: const Key('logs_search_field'),
+                    control: FTextFieldControl.managed(
+                      controller: _searchController,
+                      onChange: (value) {
+                        if (_searchQuery == value.text) return;
+                        setState(() => _searchQuery = value.text);
+                      },
+                    ),
+                    hint: 'Search logs',
+                  ),
+                ),
+                const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -163,10 +263,38 @@ class _LogsViewState extends State<LogsView> {
                         key: Key('logs_filter_${level.name}'),
                         label: level.name.toUpperCase(),
                         selected: _filter == level,
-                        onSelect: () => _selectFilter(level, level.name.toUpperCase()),
+                        onSelect: () =>
+                            _selectFilter(level, level.name.toUpperCase()),
                       ),
                   ],
                 ),
+                if (summaryLevels.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final level in summaryLevels)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.card,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            '${level.name.toUpperCase()} ${counts[level]}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -217,11 +345,7 @@ class _LogsViewState extends State<LogsView> {
                   size: FButtonSizeVariant.sm,
                   mainAxisSize: MainAxisSize.min,
                   variant: FButtonVariant.outline,
-                  onPress: () {
-                    widget.logger.info('Logs: cleared ${widget.logger.count} record(s)');
-                    widget.logger.clear();
-                    setState(() {});
-                  },
+                  onPress: _confirmClear,
                   child: const Text(
                     'Clear all',
                     maxLines: 1,
@@ -270,6 +394,93 @@ class _LogsViewState extends State<LogsView> {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Confirmation shown before the whole history is discarded.
+class _ClearLogsDialog extends StatelessWidget {
+  const _ClearLogsDialog({
+    required this.recordCount,
+    required this.onCancel,
+    required this.onConfirm,
+  });
+
+  final int recordCount;
+  final VoidCallback onCancel;
+  final VoidCallback onConfirm;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Clear logs?',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: colors.foreground,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'This will delete all $recordCount log record(s).',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: colors.mutedForeground,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FButton(
+                        key: const Key('logs_clear_cancel'),
+                        size: FButtonSizeVariant.sm,
+                        mainAxisSize: MainAxisSize.min,
+                        variant: FButtonVariant.outline,
+                        onPress: onCancel,
+                        child: const Text(
+                          'Cancel',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FButton(
+                        key: const Key('logs_clear_confirm'),
+                        size: FButtonSizeVariant.sm,
+                        mainAxisSize: MainAxisSize.min,
+                        variant: FButtonVariant.destructive,
+                        onPress: onConfirm,
+                        child: const Text(
+                          'Clear',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -437,9 +648,9 @@ class _LogTile extends StatelessWidget {
                   Expanded(
                     child: SingleChildScrollView(
                       child: Text(
-                        '${record.message ?? ''}'
-                        '${record.exception != null ? '\n\nException: ${record.exception}' : ''}'
-                        '${record.stackTrace != null ? '\n\nStackTrace:\n${record.stackTrace}' : ''}',
+                        '${redactSecrets(record.message ?? '')}'
+                        '${record.exception != null ? '\n\nException: ${redactSecrets(record.exception.toString())}' : ''}'
+                        '${record.stackTrace != null ? '\n\nStackTrace:\n${redactSecrets(record.stackTrace.toString())}' : ''}',
                         style: const TextStyle(fontSize: 12, height: 1.4),
                       ),
                     ),

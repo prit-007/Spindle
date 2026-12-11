@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:core_domain/core_domain.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart' show AlertDialog, showDialog;
 
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
@@ -271,7 +271,12 @@ class _PlaylistViewState extends State<PlaylistView> {
                     variant: FButtonVariant.primary,
                     size: FButtonSizeVariant.sm,
                     onPress: playlist.tracks.isNotEmpty
-                        ? () => controller.playPlaylist(playlist.id)
+                        ? () {
+                            controller.logger.info(
+                              'Playlist: play "${playlist.name}"',
+                            );
+                            controller.playPlaylist(playlist.id);
+                          }
                         : null,
                     child: const Text('Play'),
                   ),
@@ -280,7 +285,15 @@ class _PlaylistViewState extends State<PlaylistView> {
                     variant: FButtonVariant.outline,
                     size: FButtonSizeVariant.sm,
                     onPress: playlist.tracks.isNotEmpty
-                        ? () => controller.playPlaylist(playlist.id)
+                        ? () {
+                            controller.logger.info(
+                              'Playlist: shuffle "${playlist.name}"',
+                            );
+                            if (!controller.shuffleEnabled) {
+                              controller.toggleShuffle();
+                            }
+                            controller.playPlaylist(playlist.id);
+                          }
                         : null,
                     child: const Text('Shuffle'),
                   ),

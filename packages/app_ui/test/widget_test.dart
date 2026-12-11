@@ -100,7 +100,7 @@ void main() {
     await tester.tap(find.byKey(const Key('mini_player_info')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('mini_player')), findsNothing);
+    expect(find.byKey(const Key('mini_player')), findsOneWidget);
     expect(find.byKey(const Key('close_now_playing')), findsOneWidget);
     expect(find.byKey(const Key('open_lyrics_sheet')), findsOneWidget);
 

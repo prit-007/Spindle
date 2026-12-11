@@ -152,5 +152,46 @@ void main() {
       expect(find.text('LOGS PAGE'), findsOneWidget);
       expect(find.text('Something went wrong'), findsNothing);
     });
+
+    test('runGuarded captures errors that escape the framework handlers', () async {
+      final logger = AppLogger();
+      final handler = AppErrorHandler(logger: logger);
+      addTearDown(handler.dispose);
+
+      handler.init();
+
+      AppErrorHandler.runGuarded(() {
+        Future<void>.microtask(() => throw StateError('zone boom'));
+      });
+
+      await Future<void>.delayed(Duration.zero);
+
+      expect(logger.count, 1);
+      expect(logger.history.first.message, contains('Uncaught zone error'));
+    });
+
+    test('runGuarded returns the value produced by its body', () {
+      expect(AppErrorHandler.runGuarded(() => 42), 42);
+    });
+
+    test('runGuarded is safe to use before a handler is installed', () {
+      expect(AppErrorHandler.runGuarded(() => 'ok'), 'ok');
+    });
+
+    test('suppresses duplicate identical errors within 1 second', () {
+      final logger = AppLogger();
+      final handler = AppErrorHandler(logger: logger);
+      addTearDown(handler.dispose);
+      handler.init();
+
+      final err = StateError('dup-boom');
+      FlutterError.onError?.call(FlutterErrorDetails(exception: err));
+      PlatformDispatcher.instance.onError?.call(err, StackTrace.empty);
+      expect(logger.count, 1);
+
+      final other = StateError('other-boom');
+      PlatformDispatcher.instance.onError?.call(other, StackTrace.empty);
+      expect(logger.count, 2);
+    });
   });
 }

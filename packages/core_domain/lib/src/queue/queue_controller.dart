@@ -33,6 +33,17 @@ final class QueueController {
   int _cursor = 0;
   RepeatMode _repeatMode = RepeatMode.off;
   bool _shuffle = false;
+  bool _locked = false;
+
+  /// Whether destructive queue mutations (clear / replace) are locked.
+  bool get isLocked => _locked;
+
+  /// Enables or disables the queue lock guard.
+  void setLocked(bool value) {
+    if (_locked == value) return;
+    _locked = value;
+    _emit();
+  }
 
   /// Current immutable queue view.
   QueueSnapshot get snapshot => QueueSnapshot(
@@ -55,8 +66,11 @@ final class QueueController {
     return _tracks[_order[_cursor]];
   }
 
-  /// Replace the queue.
+  /// Replace the queue (ignored when [isLocked] is true and a queue is active).
   void setQueue(List<Track> tracks, {int startIndex = 0}) {
+    if (_locked && _tracks.isNotEmpty) {
+      return;
+    }
     _tracks
       ..clear()
       ..addAll(tracks);
@@ -315,8 +329,11 @@ final class QueueController {
     _emit();
   }
 
-  /// Clear all tracks after the current cursor.
+  /// Clear all tracks after the current cursor (ignored when [isLocked]).
   void clearUpcoming() {
+    if (_locked) {
+      return;
+    }
     if (_tracks.isEmpty || _cursor >= _order.length - 1) {
       return;
     }

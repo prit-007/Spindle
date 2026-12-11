@@ -81,6 +81,7 @@ class TrackArtwork extends StatelessWidget {
           cacheHeight: decodePx,
           filterQuality: filterQuality,
           fit: BoxFit.cover,
+          gaplessPlayback: true,
           frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
             if (wasSynchronouslyLoaded || frame != null) {
               return AnimatedOpacity(
@@ -111,6 +112,7 @@ class TrackArtwork extends StatelessWidget {
           cacheHeight: decodePx,
           filterQuality: filterQuality,
           fit: BoxFit.cover,
+          gaplessPlayback: true,
           errorBuilder: (_, _, _) => fallback(),
         ),
       );

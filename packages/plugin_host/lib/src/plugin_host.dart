@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:core_domain/core_domain.dart';
+import 'package:plugin_host/src/plugin_health_counter.dart';
 
 final class _PluginEntry {
   _PluginEntry(this.plugin, {this.enabled = true});
@@ -14,9 +15,11 @@ final class _PluginEntry {
 class PluginHost {
   PluginHost({
     this.callTimeout = const Duration(seconds: 8),
-  });
+    PluginHealthCounter? healthCounter,
+  }) : healthCounter = healthCounter ?? PluginHealthCounter();
 
   final Duration callTimeout;
+  final PluginHealthCounter healthCounter;
   final Map<String, _PluginEntry> _plugins = <String, _PluginEntry>{};
   final List<String> _priorityOrder = <String>[];
 
@@ -100,10 +103,20 @@ class PluginHost {
         'Plugin "$pluginId" lacks audio source resolution capability.',
       );
     }
-    return _runWithTimeout(
-      pluginId,
-      () => entry.plugin.resolveStream(providerTrackId, preferred: preferred),
-    );
+    try {
+      final resolved = await _runWithTimeout(
+        pluginId,
+        () => entry.plugin.resolveStream(providerTrackId, preferred: preferred),
+      );
+      healthCounter.recordSuccess(pluginId);
+      return resolved;
+    } catch (error) {
+      healthCounter.recordFailure(
+        pluginId,
+        category: PlaybackRecoveryPolicy.categorize(error),
+      );
+      rethrow;
+    }
   }
 
   Future<LyricsPayload?> fetchLyrics(String pluginId, Track track) async {
@@ -147,22 +160,62 @@ class PluginHost {
     Track track, {
     AudioQuality preferred = AudioQuality.high,
     bool smartReplaceEnabled = true,
+    RecoveryBudget? budget,
   }) async {
+    final stopwatch = Stopwatch()..start();
+    var currentBudget =
+        budget ??
+        RecoveryBudget(
+          maxRequests: (_plugins.length * 2).clamp(4, 24),
+          maxAttempts: (_plugins.length + 2).clamp(3, 12),
+        );
+
     final primary = _plugins[track.sourceId];
     if (primary != null &&
         primary.enabled &&
         _canResolveAudio(primary.plugin.manifest)) {
-      try {
-        return await _runWithTimeout(
-          primary.plugin.manifest.id,
-          () => primary.plugin.resolveStream(track.id, preferred: preferred),
-        );
-      } catch (_) {
-        if (!smartReplaceEnabled) rethrow;
+      final primaryId = primary.plugin.manifest.id;
+      while (!currentBudget.isExhausted) {
+        try {
+          currentBudget = currentBudget.recordRequest(
+            elapsed: stopwatch.elapsed,
+          );
+          final resolved = await _runWithTimeout(
+            primaryId,
+            () => primary.plugin.resolveStream(track.id, preferred: preferred),
+          );
+          healthCounter.recordSuccess(primaryId);
+          return resolved;
+        } catch (error) {
+          final category = PlaybackRecoveryPolicy.categorize(error);
+          healthCounter.recordFailure(primaryId, category: category);
+          final action = PlaybackRecoveryPolicy.decide(category, currentBudget);
+          currentBudget = currentBudget.recordAttempt(
+            elapsed: stopwatch.elapsed,
+          );
+          if (action == RecoveryAction.refreshUrl) {
+            currentBudget = currentBudget.recordUrlRefresh(
+              elapsed: stopwatch.elapsed,
+            );
+            continue;
+          }
+          if (action == RecoveryAction.retrySameSource &&
+              !currentBudget.isExhausted) {
+            continue;
+          }
+          if (!smartReplaceEnabled) rethrow;
+          break;
+        }
       }
     } else if (!smartReplaceEnabled) {
       throw PluginSecurityException(
         'No enabled audioSource plugin for sourceId "${track.sourceId}".',
+      );
+    }
+
+    if (currentBudget.isExhausted) {
+      throw PluginSecurityException(
+        'Recovery budget exhausted for "${track.title}" by ${track.artist}.',
       );
     }
 
@@ -171,14 +224,17 @@ class PluginHost {
     final query = '${_stripParentheticals(track.title)} ${track.artist}'.trim();
 
     for (final entry in _orderedEntries) {
+      if (currentBudget.isExhausted) break;
       if (!entry.enabled) continue;
       if (entry.plugin.manifest.id == track.sourceId) continue;
       if (!_canResolveAudio(entry.plugin.manifest)) {
         continue;
       }
+      final fallbackId = entry.plugin.manifest.id;
       try {
+        currentBudget = currentBudget.recordRequest(elapsed: stopwatch.elapsed);
         final candidates = await _runWithTimeout(
-          entry.plugin.manifest.id,
+          fallbackId,
           () => entry.plugin.searchTracks(query, limit: 10),
         );
         final match = _findBestMatch(
@@ -189,11 +245,18 @@ class PluginHost {
           targetIsrc: track.isrc,
         );
         if (match == null) continue;
-        return await _runWithTimeout(
-          entry.plugin.manifest.id,
+        final resolved = await _runWithTimeout(
+          fallbackId,
           () => entry.plugin.resolveStream(match.id, preferred: preferred),
         );
-      } catch (_) {
+        healthCounter.recordSuccess(fallbackId);
+        return resolved;
+      } catch (error) {
+        healthCounter.recordFailure(
+          fallbackId,
+          category: PlaybackRecoveryPolicy.categorize(error),
+        );
+        currentBudget = currentBudget.recordAttempt(elapsed: stopwatch.elapsed);
         continue;
       }
     }

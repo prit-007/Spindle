@@ -190,6 +190,9 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                             title: Text(action.title),
                             subtitle: Text(action.subtitle),
                             onPress: () {
+                              widget.controller.logger.info(
+                                'Command palette: ran "${action.title}"',
+                              );
                               Navigator.of(context).pop();
                               action.onRun();
                             },
@@ -227,6 +230,9 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                               overflow: TextOverflow.ellipsis,
                             ),
                             onPress: () {
+                              widget.controller.logger.info(
+                                'Command palette: played track "${track.title}"',
+                              );
                               Navigator.of(context).pop();
                               unawaited(widget.controller.playTrack(track));
                             },

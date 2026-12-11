@@ -1,8 +1,10 @@
 import 'package:core_domain/core_domain.dart';
+import 'package:material_ui/material_ui.dart' show MaterialPageRoute;
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import 'package:app_ui/src/player_controller.dart';
+import 'package:app_ui/src/screens/cache_management_view.dart';
 import 'package:app_ui/src/theme/studio_dark_theme.dart';
 import 'package:app_ui/src/widgets/eq_panel.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
@@ -35,8 +37,24 @@ class _SettingsViewState extends State<SettingsView> {
   final _subsonicTokenController = TextEditingController();
   final _subsonicSaltController = TextEditingController();
   bool _showSubsonicForm = false;
+  bool _parametricEqMode = false;
+  int _parametricEqBand = 0;
+  final _searchController = TextEditingController();
+  String _searchQuery = '';
 
   PlayerController get controller => widget.controller;
+
+  bool _matchesSection(String keywords) {
+    final q = _searchQuery.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return keywords.toLowerCase().contains(q);
+  }
+
+  bool _matchesTile(String keywords) {
+    final q = _searchQuery.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return keywords.toLowerCase().contains(q);
+  }
 
   @override
   void dispose() {
@@ -44,6 +62,7 @@ class _SettingsViewState extends State<SettingsView> {
     _subsonicUserController.dispose();
     _subsonicTokenController.dispose();
     _subsonicSaltController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -141,32 +160,57 @@ class _SettingsViewState extends State<SettingsView> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
-                FTileGroup(
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: FTextField(
+              key: const Key('settings_search_field'),
+              control: FTextFieldControl.managed(
+                controller: _searchController,
+                onChange: (value) => setState(() => _searchQuery = value.text),
+              ),
+              hint: 'Search settings',
+              prefixBuilder: (context, style, variants) =>
+                  FTextField.prefixIconBuilder(
+                    context,
+                    style,
+                    variants,
+                    const Icon(FLucideIcons.search),
+                  ),
+            ),
+          ),
+
+                if (_matchesSection(
+                  'playback dsp audio engine libmpv loudness normalization replaygain limiter speed pitch crossfade bit-perfect gapless output device',
+                ))
+                  FTileGroup(
                   label: const Text('Playback & DSP'),
                   children: [
-                    FTile(
-                      prefix: const Icon(FLucideIcons.cpu, size: 17),
-                      title: const Text('Audio engine'),
-                      subtitle: const Text('libmpv via mpv_audio_kit'),
-                      details: FBadge(
-                        variant: FBadgeVariant.secondary,
-                        child: const Text('Active'),
+                    if (_matchesTile('audio engine libmpv mpv_audio_kit'))
+                      FTile(
+                        prefix: const Icon(FLucideIcons.cpu, size: 17),
+                        title: const Text('Audio engine'),
+                        subtitle: const Text('libmpv via mpv_audio_kit'),
+                        details: FBadge(
+                          variant: FBadgeVariant.secondary,
+                          child: const Text('Active'),
+                        ),
                       ),
-                    ),
-                    FTile(
-                      prefix: const Icon(FLucideIcons.volume2, size: 17),
-                      title: const Text('EBU R128 loudness normalization'),
-                      subtitle: const Text(
-                        'Target -16 LUFS across tracks',
+                    if (_matchesTile('loudness normalization EBU R128 LUFS target'))
+                      FTile(
+                        prefix: const Icon(FLucideIcons.volume2, size: 17),
+                        title: const Text('EBU R128 loudness normalization'),
+                        subtitle: const Text(
+                          'Target -16 LUFS across tracks',
+                        ),
+                        suffix: FSwitch(
+                          key: const Key('loudness_switch'),
+                          value: dsp.loudnessNormalization,
+                          onChange: controller.setLoudnessNormalization,
+                        ),
                       ),
-                      suffix: FSwitch(
-                        key: const Key('loudness_switch'),
-                        value: dsp.loudnessNormalization,
-                        onChange: controller.setLoudnessNormalization,
-                      ),
-                    ),
-                    FTile(
+                    if (_matchesTile('replaygain gain mode album track smart'))
+                      FTile(
                       prefix: const Icon(FLucideIcons.disc, size: 17),
                       title: const Text('ReplayGain mode'),
                       subtitle: Column(
@@ -200,17 +244,19 @@ class _SettingsViewState extends State<SettingsView> {
                         ],
                       ),
                     ),
-                    FTile(
-                      prefix: const Icon(FLucideIcons.shieldCheck, size: 17),
-                      title: const Text('Anti-clipping limiter'),
-                      subtitle: const Text('Protect output at -0.5 dBFS'),
-                      suffix: FSwitch(
-                        key: const Key('limiter_switch'),
-                        value: dsp.limiter,
-                        onChange: controller.setLimiter,
+                    if (_matchesTile('limiter anti-clipping dBFS protect output'))
+                      FTile(
+                        prefix: const Icon(FLucideIcons.shieldCheck, size: 17),
+                        title: const Text('Anti-clipping limiter'),
+                        subtitle: const Text('Protect output at -0.5 dBFS'),
+                        suffix: FSwitch(
+                          key: const Key('limiter_switch'),
+                          value: dsp.limiter,
+                          onChange: controller.setLimiter,
+                        ),
                       ),
-                    ),
-                    FTile(
+                    if (_matchesTile('playback speed pitch scaletempo rate'))
+                      FTile(
                       prefix: const Icon(FLucideIcons.gauge, size: 17),
                       title: const Text('Playback speed'),
                       subtitle: Column(
@@ -239,10 +285,11 @@ class _SettingsViewState extends State<SettingsView> {
                         ],
                       ),
                     ),
-                    FTile(
-                      prefix: const Icon(FLucideIcons.waves, size: 17),
-                      title: const Text('Crossfade duration'),
-                      subtitle: Column(
+                    if (_matchesTile('crossfade duration smooth overlap between tracks'))
+                      FTile(
+                        prefix: const Icon(FLucideIcons.waves, size: 17),
+                        title: const Text('Crossfade duration'),
+                        subtitle: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text('Smooth overlap between tracks'),
@@ -271,10 +318,11 @@ class _SettingsViewState extends State<SettingsView> {
                         ],
                       ),
                     ),
-                    FTile(
-                      prefix: const Icon(FLucideIcons.headphones, size: 17),
-                      title: const Text('Audio output device'),
-                      subtitle: Column(
+                    if (_matchesTile('audio output device USB Bluetooth speaker auto'))
+                      FTile(
+                        prefix: const Icon(FLucideIcons.headphones, size: 17),
+                        title: const Text('Audio output device'),
+                        subtitle: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
@@ -305,10 +353,11 @@ class _SettingsViewState extends State<SettingsView> {
                         ],
                       ),
                     ),
-                    FTile(
-                      prefix: const Icon(FLucideIcons.zap, size: 17),
-                      title: const Text('Audiophile DSP Modes'),
-                      subtitle: Column(
+                    if (_matchesTile('bit perfect bit-perfect passthrough silence trimmer audiophile DSP'))
+                      FTile(
+                        prefix: const Icon(FLucideIcons.zap, size: 17),
+                        title: const Text('Audiophile DSP Modes'),
+                        subtitle: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
@@ -349,13 +398,17 @@ class _SettingsViewState extends State<SettingsView> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 20),
-                FTileGroup(
-                  label: const Text('Appearance & Privacy'),
+                if (_matchesSection(
+                  'appearance privacy theme style lite mode online artwork lyrics',
+                )) ...[
+                  const SizedBox(height: 20),
+                  FTileGroup(
+                    label: const Text('Appearance & Privacy'),
                   children: [
-                    FTile(
-                      prefix: const Icon(FLucideIcons.palette, size: 17),
-                      title: const Text('Theme style'),
+                    if (_matchesTile('theme style preset metrolist walkman retro'))
+                      FTile(
+                        prefix: const Icon(FLucideIcons.palette, size: 17),
+                        title: const Text('Theme style'),
                       subtitle: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -383,9 +436,23 @@ class _SettingsViewState extends State<SettingsView> {
                         ],
                       ),
                     ),
-                    FTile(
-                      prefix: const Icon(FLucideIcons.image, size: 17),
-                      title: const Text('Fetch missing album posters online'),
+                    if (_matchesTile('dynamic track accent chameleon color'))
+                      FTile(
+                        prefix: const Icon(FLucideIcons.palette, size: 17),
+                        title: const Text('Dynamic Track Accent'),
+                        subtitle: Text(
+                          'Chameleon mode matches app accent to the playing track',
+                        ),
+                        suffix: FSwitch(
+                          key: const Key('dynamic_accent_switch'),
+                          value: controller.dynamicAccentEnabled,
+                          onChange: controller.setDynamicAccentEnabled,
+                        ),
+                      ),
+                    if (_matchesTile('online artwork album poster fetch'))
+                      FTile(
+                        prefix: const Icon(FLucideIcons.image, size: 17),
+                        title: const Text('Fetch missing album posters online'),
                       subtitle: const Text(
                         'Look up artwork when embedded cover art is absent',
                       ),
@@ -397,35 +464,55 @@ class _SettingsViewState extends State<SettingsView> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 20),
-                FTileGroup(
-                  label: const Text('On-Device AI & Transparency'),
+                ],
+                if (_matchesSection(
+                  'on-device ai transparency model yamnet linucb events reset',
+                )) ...[
+                  const SizedBox(height: 20),
+                  FTileGroup(
+                    label: const Text('On-Device AI & Transparency'),
                   children: [
-                    FTile(
-                      prefix: Icon(
-                        FLucideIcons.sparkles,
-                        size: 17,
-                        color: accent,
-                      ),
-                      title: const Text('Audio Tagging & Embeddings'),
+                    if (_matchesTile('AI audio tagging embeddings tract-onnx'))
+                      FTile(
+                        prefix: Icon(
+                          FLucideIcons.sparkles,
+                          size: 17,
+                          color: accent,
+                        ),
+                        title: const Text('Audio Tagging & Embeddings'),
                       subtitle: Text(controller.aiEmbeddingModelLabel),
                       details: FBadge(
                         variant: FBadgeVariant.secondary,
                         child: const Text('tract-onnx'),
                       ),
                     ),
-                    FTile(
-                      prefix: const Icon(FLucideIcons.brain, size: 17),
-                      title: const Text('Personalization & Radio Ranker'),
+                    if (_matchesTile('AI personalization radio ranker taste profile'))
+                      FTile(
+                        prefix: const Icon(FLucideIcons.brain, size: 17),
+                        title: const Text('Personalization & Radio Ranker'),
                       subtitle: Text(controller.aiPersonalizerLabel),
                       details: FBadge(
                         variant: FBadgeVariant.outline,
                         child: const Text('100% Offline'),
                       ),
                     ),
-                    FTile(
-                      prefix: const Icon(FLucideIcons.activity, size: 17),
-                      title: const Text('Learned Taste Profile'),
+                    if (_matchesTile('auto queue AI radio automatically append'))
+                      FTile(
+                        prefix: const Icon(FLucideIcons.radio, size: 17),
+                        title: const Text('Auto-Queue AI Radio'),
+                      subtitle: const Text(
+                        'Automatically append matching songs as your queue finishes',
+                      ),
+                      suffix: FSwitch(
+                        key: const Key('auto_queue_switch'),
+                        value: controller.autoQueueEnabled,
+                        onChange: controller.setAutoQueueEnabled,
+                      ),
+                    ),
+                    if (_matchesTile('learned taste profile AI events SQLite'))
+                      FTile(
+                        prefix: const Icon(FLucideIcons.activity, size: 17),
+                        title: const Text('Learned Taste Profile'),
                       subtitle: Text(
                         '${controller.trainedAiEvents} playback & skip interactions stored locally in SQLite',
                       ),
@@ -438,22 +525,26 @@ class _SettingsViewState extends State<SettingsView> {
                         child: const Text('Reset Taste'),
                       ),
                     ),
-                    FTile(
-                      prefix: const Icon(FLucideIcons.fileCode2, size: 17),
-                      title: const Text('Open-Source Audio & ML Stack'),
+                    if (_matchesTile('open source stack libmpv symphonia tract-onnx Drift FTS5 license'))
+                      FTile(
+                        prefix: const Icon(FLucideIcons.fileCode2, size: 17),
+                        title: const Text('Open-Source Audio & ML Stack'),
                       subtitle: const Text(
                         'libmpv (LGPL-3.0+) • symphonia • tract-onnx (Apache-2.0/MIT) • Drift FTS5',
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 20),
-                FTileGroup(
-                  label: const Text('Diagnostics'),
+                ],
+                if (_matchesSection('diagnostics activity logs')) ...[
+                  const SizedBox(height: 20),
+                  FTileGroup(
+                    label: const Text('Diagnostics'),
                   children: [
-                    FTile(
-                      prefix: const Icon(FLucideIcons.fileText, size: 17),
-                      title: const Text('Activity Logs'),
+                    if (_matchesTile('activity logs diagnostics export'))
+                      FTile(
+                        prefix: const Icon(FLucideIcons.fileText, size: 17),
+                        title: const Text('Activity Logs'),
                       subtitle: const Text(
                         'View every app activity and error, then export or share the logs',
                       ),
@@ -462,19 +553,60 @@ class _SettingsViewState extends State<SettingsView> {
                         widget.controller.logger.info(
                           'Navigation: opened Activity Logs',
                         );
-                        Navigator.of(context).pushNamed('/logs');
+                        Navigator.of(
+                          context,
+                          rootNavigator: true,
+                        ).pushNamed('/logs');
                       },
                     ),
+                    if (controller.logger.pluginHealthSummaryProvider != null &&
+                        _matchesTile('plugin health'))
+                      FTile(
+                        prefix: const Icon(FLucideIcons.activity, size: 17),
+                        title: const Text('Plugin Health'),
+                        subtitle: Text(
+                          controller.logger.pluginHealthSummaryProvider!(),
+                        ),
+                      ),
                   ],
                 ),
-                if (widget.onOpenPlugins != null) ...[
+                ],
+                if (_matchesSection('storage cache artwork lyrics orphan disk space')) ...[
+                  const SizedBox(height: 20),
+                  FTileGroup(
+                    label: const Text('Storage & Cache'),
+                    children: [
+                      if (_matchesTile('storage cache artwork lyrics orphan disk space cache management'))
+                        FTile(
+                          prefix: const Icon(FLucideIcons.database, size: 17),
+                          title: const Text('Cache Management'),
+                          subtitle: Text(
+                            'Analyze storage and clear artwork, lyrics, and orphaned cache files',
+                          ),
+                          suffix: const Icon(FLucideIcons.chevronRight, size: 16),
+                          onPress: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => CacheManagementView(
+                                  controller: widget.controller,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                ],
+                if (widget.onOpenPlugins != null &&
+                    _matchesSection('extensions manage sources plugins')) ...[
                   const SizedBox(height: 16),
                   FTileGroup(
                     label: const Text('Extensions'),
                     children: [
-                      FTile(
-                        prefix: const Icon(FLucideIcons.blocks, size: 17),
-                        title: const Text('Manage Sources & Plugins'),
+                      if (_matchesTile('extensions plugins sources manage'))
+                        FTile(
+                          prefix: const Icon(FLucideIcons.blocks, size: 17),
+                          title: const Text('Manage Sources & Plugins'),
                         subtitle: Text(
                           '${controller.activePluginCount} active • Configure servers, repos & Smart Replace',
                         ),
@@ -484,14 +616,18 @@ class _SettingsViewState extends State<SettingsView> {
                     ],
                   ),
                 ],
-                if (controller.plugins.isNotEmpty) ...[
+                if (controller.plugins.isNotEmpty &&
+                    _matchesSection(
+                      'sources plugins smart replace failover opensubsonic server',
+                    )) ...[
                   const SizedBox(height: 20),
                   FTileGroup(
                     label: const Text('Sources & Plugins'),
                     children: [
-                      FTile(
-                        prefix: const Icon(FLucideIcons.wandSparkles, size: 17),
-                        title: const Text('Smart Replace failover'),
+                      if (_matchesTile('smart replace failover plugin'))
+                        FTile(
+                          prefix: const Icon(FLucideIcons.wandSparkles, size: 17),
+                          title: const Text('Smart Replace failover'),
                         subtitle: const Text(
                           'Auto-resolve failed streams from other enabled sources',
                         ),
@@ -502,7 +638,8 @@ class _SettingsViewState extends State<SettingsView> {
                         ),
                       ),
                       for (final entry in controller.plugins)
-                        FTile(
+                        if (_matchesTile('plugin source ${entry.manifest.id} ${entry.manifest.name} ${entry.manifest.capabilities.map((c) => c.name).join(' ')}'))
+                          FTile(
                           prefix: const Icon(FLucideIcons.plug, size: 17),
                           title: Text(entry.manifest.name),
                           subtitle: Text(
@@ -517,7 +654,8 @@ class _SettingsViewState extends State<SettingsView> {
                             ),
                           ),
                         ),
-                      if (controller.onConfigureOpenSubsonic != null)
+                      if (controller.onConfigureOpenSubsonic != null &&
+                          _matchesTile('opensubsonic navidrome server subsonic'))
                         FTile(
                           prefix: const Icon(FLucideIcons.server, size: 17),
                           title: const Text('OpenSubsonic / Navidrome'),
@@ -603,8 +741,9 @@ class _SettingsViewState extends State<SettingsView> {
                     ),
                   ],
                 ],
-                const SizedBox(height: 20),
-                GlassSurface(
+                if (_matchesSection('10-band equalizer eq preset parametric')) ...[
+                  const SizedBox(height: 20),
+                  GlassSurface(
                   borderRadius: BorderRadius.circular(20),
                   accentBorderColor: accent,
                   opacity: 0.72,
@@ -639,13 +778,45 @@ class _SettingsViewState extends State<SettingsView> {
                       EqPanel(
                         profile: dsp,
                         selectedPreset: controller.selectedPreset,
-                        onSelectPreset: controller.applyEqPreset,
-                        onBandChanged: controller.setEqBandGain,
-                        onReset: () => controller.applyEqPreset(EqPreset.flat),
+                        onSelectPreset: (preset) {
+                          controller.logger.info(
+                            'EQ: preset "${preset.label}"',
+                          );
+                          controller.applyEqPreset(preset);
+                        },
+                        onBandChanged: (index, gainDb) {
+                          controller.logger.info(
+                            'EQ: band $index = ${gainDb.toStringAsFixed(1)} dB',
+                          );
+                          controller.setEqBandGain(index, gainDb);
+                        },
+                        onFrequencyChanged: (index, freq) {
+                          controller.logger.info(
+                            'EQ: band $index freq ${freq.toStringAsFixed(1)} Hz',
+                          );
+                          controller.setEqBandFrequency(index, freq);
+                        },
+                        onQChanged: (index, q) {
+                          controller.logger.info(
+                            'EQ: band $index Q ${q.toStringAsFixed(2)}',
+                          );
+                          controller.setEqBandQ(index, q);
+                        },
+                        onReset: () {
+                          controller.logger.info('EQ: reset');
+                          controller.applyEqPreset(EqPreset.flat);
+                        },
+                        parametricMode: _parametricEqMode,
+                        selectedParametricBand: _parametricEqBand,
+                        onParametricModeChanged: (v) =>
+                            setState(() => _parametricEqMode = v),
+                        onParametricBandChanged: (v) =>
+                            setState(() => _parametricEqBand = v),
                       ),
                     ],
                   ),
                 ),
+                ],
               ],
             ),
           ),

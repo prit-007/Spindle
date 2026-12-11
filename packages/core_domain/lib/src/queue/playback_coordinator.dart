@@ -6,6 +6,7 @@ import '../contracts/queue_repository.dart';
 import '../models/lyrics.dart';
 import '../models/playback.dart';
 import '../models/queue.dart';
+import '../models/sleep_timer.dart';
 import '../models/track.dart';
 import 'queue_controller.dart';
 
@@ -94,6 +95,17 @@ final class PlaybackCoordinator {
   final Set<String> _quarantinedTrackIds = <String>{};
   bool _skipGuardTripped = false;
 
+  /// Sleep timer plan — either timed (fires after a duration) or end-of-track
+  /// (pauses on the next track transition).
+  SleepTimerPlan? _sleepTimerPlan;
+  Timer? _sleepTimer;
+  String? _sleepTimerArmedTrackId;
+
+  /// Emits the current volume factor (0.0-1.0) whenever the sleep timer fade
+  /// changes it. Consumers (UI layer) apply this to their own volume control.
+  final StreamController<double> _sleepTimerVolumeController =
+      StreamController<double>.broadcast();
+
   /// Track IDs flagged after playback failures for user inspection.
   Set<String> get quarantinedTrackIds => Set.unmodifiable(_quarantinedTrackIds);
 
@@ -104,6 +116,71 @@ final class PlaybackCoordinator {
   void resetSkipGuard() {
     _recentErrors.clear();
     _skipGuardTripped = false;
+  }
+
+  /// Sleep timer plan, or null when no sleep timer is active.
+  SleepTimerPlan? get sleepTimerPlan => _sleepTimerPlan;
+
+  /// Wall-clock time remaining for a timed sleep timer; null for end-of-track
+  /// plans or when no timer is active.
+  Duration? get sleepTimerRemaining => _sleepTimerPlan?.remaining(DateTime.now());
+
+  /// Whether the active sleep timer is an end-of-track plan.
+  bool get isSleepTimerEndOfTrack => _sleepTimerPlan?.isEndOfTrack ?? false;
+
+  /// Whether the active timed sleep timer is currently in its fade window.
+  bool get isSleepTimerFadingOut {
+    final plan = _sleepTimerPlan;
+    if (plan == null || plan.isEndOfTrack) return false;
+    return plan.volumeFactor(DateTime.now()) < 1.0;
+  }
+
+  /// Stream of volume factor (0.0-1.0) updates for UI-driven volume fade.
+  Stream<double> get sleepTimerVolumeStream =>
+      _sleepTimerVolumeController.stream;
+
+  /// Volume factor for [now] based on the active sleep timer plan.
+  double sleepTimerVolumeFactor(DateTime now) {
+    return _sleepTimerPlan?.volumeFactor(now) ?? 1.0;
+  }
+
+  /// Starts a timed sleep timer that fires after [duration] and applies a
+  /// logarithmic volume taper across the final [fadeWindow].
+  void startSleepTimer(Duration duration, {Duration fadeWindow = const Duration(seconds: 15)}) {
+    cancelSleepTimer();
+    _sleepTimerPlan = SleepTimerPlan.timed(DateTime.now(), duration,
+        fadeWindow: fadeWindow);
+    _sleepTimerVolumeController.add(1.0);
+
+    _sleepTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final now = DateTime.now();
+      final plan = _sleepTimerPlan;
+      if (plan == null) return;
+      if (plan.hasElapsed(now)) {
+        cancelSleepTimer();
+        unawaited(engine.pause());
+        return;
+      }
+      final factor = plan.volumeFactor(now);
+      _sleepTimerVolumeController.add(factor);
+    });
+  }
+
+  /// Arms an end-of-track sleep timer that pauses on the next track
+  /// transition (detected via [PlaybackStatus.completed]).
+  void startEndOfTrackSleepTimer() {
+    cancelSleepTimer();
+    _sleepTimerPlan = SleepTimerPlan.endOfTrack();
+    _sleepTimerArmedTrackId = engine.currentState.trackId;
+  }
+
+  /// Cancels the active sleep timer and restores any fade state.
+  void cancelSleepTimer() {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    _sleepTimerPlan = null;
+    _sleepTimerArmedTrackId = null;
+    _sleepTimerVolumeController.add(1.0);
   }
 
   /// Latest engine state, including the position used by checkpoints.
@@ -262,9 +339,11 @@ final class PlaybackCoordinator {
       return;
     }
     _disposed = true;
+    _sleepTimer?.cancel();
     _timer.cancel();
     await _engineSubscription.cancel();
     await _queueSubscription.cancel();
+    await _sleepTimerVolumeController.close();
     await _lyricsController.close();
     await _lyricsIsLoadingController.close();
     await _flush(force: true);
@@ -284,6 +363,12 @@ final class PlaybackCoordinator {
       if (index >= 0 && index != queue.snapshot.currentIndex) {
         queue.playAt(index);
       }
+      if (_sleepTimerPlan?.isEndOfTrack == true &&
+          _sleepTimerArmedTrackId != null &&
+          trackId != _sleepTimerArmedTrackId) {
+        cancelSleepTimer();
+        unawaited(engine.pause());
+      }
     }
 
     switch (snapshot.status) {
@@ -300,6 +385,10 @@ final class PlaybackCoordinator {
       case PlaybackStatus.completed:
         _dirty = true;
         unawaited(_flush());
+        if (_sleepTimerPlan?.isEndOfTrack == true) {
+          cancelSleepTimer();
+          unawaited(engine.pause());
+        }
       case PlaybackStatus.error:
         final failedTrack = _trackFor(snapshot.trackId);
         if (failedTrack != null &&

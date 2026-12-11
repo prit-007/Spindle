@@ -5,15 +5,21 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
-/// Interactive 10-band parametric EQ panel with a live frequency-response
-/// curve and preset selector.
-class EqPanel extends StatelessWidget {
+/// Interactive EQ panel with 10-band and parametric modes,
+/// a live frequency-response curve and preset selector.
+class EqPanel extends StatefulWidget {
   const EqPanel({
     required this.profile,
     required this.selectedPreset,
     required this.onSelectPreset,
     required this.onBandChanged,
     this.onReset,
+    this.parametricMode = false,
+    this.selectedParametricBand = 0,
+    this.onParametricModeChanged,
+    this.onParametricBandChanged,
+    this.onFrequencyChanged,
+    this.onQChanged,
     super.key,
   });
 
@@ -25,10 +31,33 @@ class EqPanel extends StatelessWidget {
   /// Resets every band back to flat (0 dB).
   final VoidCallback? onReset;
 
+  /// When true, shows parametric controls (frequency, Q) alongside gain.
+  final bool parametricMode;
+
+  /// Currently selected band index for parametric editing.
+  final int selectedParametricBand;
+
+  /// Called when parametric mode toggle changes.
+  final ValueChanged<bool>? onParametricModeChanged;
+
+  /// Called when the selected parametric band changes.
+  final ValueChanged<int>? onParametricBandChanged;
+
+  /// Called when a band's frequency changes.
+  final void Function(int index, double frequencyHz)? onFrequencyChanged;
+
+  /// Called when a band's Q changes.
+  final void Function(int index, double q)? onQChanged;
+
+  @override
+  State<EqPanel> createState() => _EqPanelState();
+}
+
+class _EqPanelState extends State<EqPanel> {
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
-    final bands = profile.eqBands;
+    final bands = widget.profile.eqBands;
 
     return FCard(
       child: Padding(
@@ -48,7 +77,7 @@ class EqPanel extends StatelessWidget {
                   ),
                 ),
                 const Spacer(),
-                if (onReset != null)
+                if (widget.onReset != null)
                   FButton(
                     key: const Key('eq_reset_button'),
                     size: FButtonSizeVariant.xs,
@@ -57,10 +86,28 @@ class EqPanel extends StatelessWidget {
                     prefix: const Icon(FLucideIcons.rotateCcw, size: 13),
                     onPress: () {
                       HapticFeedback.selectionClick();
-                      onReset!();
+                      widget.onReset!();
                     },
                     child: const Text('Reset'),
                   ),
+                const SizedBox(width: 8),
+                FButton.icon(
+                  key: const Key('eq_parametric_toggle'),
+                  size: FButtonSizeVariant.xs,
+                  variant: widget.parametricMode
+                      ? FButtonVariant.primary
+                      : FButtonVariant.outline,
+                  onPress: widget.onParametricModeChanged == null
+                      ? null
+                      : () => widget.onParametricModeChanged!(
+                          !widget.parametricMode),
+                  child: Icon(
+                    widget.parametricMode
+                        ? FLucideIcons.slidersHorizontal
+                        : FLucideIcons.sliders,
+                    size: 13,
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 10),
@@ -72,48 +119,59 @@ class EqPanel extends StatelessWidget {
                   FButton(
                     size: FButtonSizeVariant.sm,
                     mainAxisSize: MainAxisSize.min,
-                    variant: selectedPreset == preset
+                    variant: widget.selectedPreset == preset
                         ? FButtonVariant.primary
                         : FButtonVariant.outline,
                     onPress: () {
                       HapticFeedback.selectionClick();
-                      onSelectPreset(preset);
+                      widget.onSelectPreset(preset);
                     },
                     child: Text(preset.label),
                   ),
               ],
             ),
             const SizedBox(height: 16),
-            SizedBox(
-              height: 72,
-              child: RepaintBoundary(
-                child: CustomPaint(
-                  painter: _EqCurvePainter(
-                    bands: bands,
-                    lineColor: colors.primary,
-                    gridColor: colors.border,
-                    fillColor: colors.primary.withValues(alpha: 0.14),
+            if (widget.parametricMode) ...[
+              _ParametricBandEditor(
+                bands: bands,
+                selectedBand: widget.selectedParametricBand,
+                onFrequencyChanged: widget.onFrequencyChanged,
+                onQChanged: widget.onQChanged,
+                onBandChanged: widget.onBandChanged,
+                onBandSelected: widget.onParametricBandChanged,
+              ),
+            ] else ...[
+              SizedBox(
+                height: 72,
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _EqCurvePainter(
+                      bands: bands,
+                      lineColor: colors.primary,
+                      gridColor: colors.border,
+                      fillColor: colors.primary.withValues(alpha: 0.14),
+                    ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 140,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < bands.length; i++)
-                    Expanded(
-                      child: _EqBandSlider(
-                        band: bands[i],
-                        onChanged: (gain) => onBandChanged(i, gain),
-                        onReset: () => onBandChanged(i, 0),
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 140,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < bands.length; i++)
+                      Expanded(
+                        child: _EqBandSlider(
+                          band: bands[i],
+                          onChanged: (gain) => widget.onBandChanged(i, gain),
+                          onReset: () => widget.onBandChanged(i, 0),
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -211,6 +269,218 @@ class _EqBandSlider extends StatelessWidget {
         Text(
           _formatFreq(band.frequencyHz),
           style: TextStyle(fontSize: 10, color: colors.mutedForeground),
+        ),
+      ],
+    );
+  }
+}
+
+/// Parametric editor for a single EQ band: frequency, gain, and Q controls.
+class _ParametricBandEditor extends StatelessWidget {
+  const _ParametricBandEditor({
+    required this.bands,
+    required this.selectedBand,
+    required this.onBandChanged,
+    this.onFrequencyChanged,
+    this.onQChanged,
+    this.onBandSelected,
+  });
+
+  final List<EqBand> bands;
+  final int selectedBand;
+  final void Function(int index, double gainDb) onBandChanged;
+  final void Function(int index, double frequencyHz)? onFrequencyChanged;
+  final void Function(int index, double q)? onQChanged;
+  final ValueChanged<int>? onBandSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    if (bands.isEmpty) return const SizedBox.shrink();
+
+    final band = bands[selectedBand.clamp(0, bands.length - 1)];
+    final normalizedFreq = ((band.frequencyHz - 20.0) /
+            (20000.0 - 20.0))
+        .clamp(0.0, 1.0);
+    final normalizedQ = ((band.q - 0.1) / (10.0 - 0.1)).clamp(0.0, 1.0);
+    final normalizedGain = ((band.gainDb + 12.0) / 24.0).clamp(0.0, 1.0);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text(
+              'Parametric Band ${selectedBand + 1}',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: colors.mutedForeground,
+              ),
+            ),
+            const Spacer(),
+            FButton.icon(
+              key: const Key('eq_parametric_prev'),
+              size: FButtonSizeVariant.xs,
+              variant: FButtonVariant.ghost,
+              onPress: selectedBand > 0
+                  ? () => onBandSelected?.call(selectedBand - 1)
+                  : null,
+              child: const Icon(FLucideIcons.chevronLeft, size: 12),
+            ),
+            FButton.icon(
+              key: const Key('eq_parametric_next'),
+              size: FButtonSizeVariant.xs,
+              variant: FButtonVariant.ghost,
+              onPress: selectedBand < bands.length - 1
+                  ? () => onBandSelected?.call(selectedBand + 1)
+                  : null,
+              child: const Icon(FLucideIcons.chevronRight, size: 12),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        // Frequency slider
+        _ParametricSlider(
+          key: const Key('eq_parametric_freq'),
+          label: 'Frequency',
+          value: band.frequencyHz,
+          min: 20.0,
+          max: 20000.0,
+          normalized: normalizedFreq,
+          unit: 'Hz',
+          onChanged: (v) =>
+              onFrequencyChanged?.call(selectedBand, v.clamp(20.0, 20000.0)),
+        ),
+        const SizedBox(height: 12),
+        // Gain slider
+        _ParametricSlider(
+          key: const Key('eq_parametric_gain'),
+          label: 'Gain',
+          value: band.gainDb,
+          min: -12.0,
+          max: 12.0,
+          normalized: normalizedGain,
+          unit: 'dB',
+          onChanged: (v) =>
+              onBandChanged(selectedBand, v.clamp(-12.0, 12.0)),
+        ),
+        const SizedBox(height: 12),
+        // Q slider
+        _ParametricSlider(
+          key: const Key('eq_parametric_q'),
+          label: 'Q (Bandwidth)',
+          value: band.q,
+          min: 0.1,
+          max: 10.0,
+          normalized: normalizedQ,
+          unit: '',
+          onChanged: (v) => onQChanged?.call(selectedBand, v.clamp(0.1, 10.0)),
+        ),
+      ],
+    );
+  }
+}
+
+/// A vertical slider for a parametric EQ parameter.
+class _ParametricSlider extends StatelessWidget {
+  const _ParametricSlider({
+    required this.label,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.normalized,
+    required this.unit,
+    required this.onChanged,
+    super.key,
+  });
+
+  final String label;
+  final double value;
+  final double min;
+  final double max;
+  final double normalized;
+  final String unit;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    final formatted = value == value.roundToDouble()
+        ? value.toStringAsFixed(0)
+        : value.toStringAsFixed(1);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: colors.mutedForeground,
+              ),
+            ),
+            Text(
+              '$formatted${unit.isNotEmpty ? ' $unit' : ''}',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: colors.foreground,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            void updateFromDy(double dy) {
+              if (constraints.maxHeight <= 0) return;
+              final fraction = 1.0 - (dy / constraints.maxHeight).clamp(0.0, 1.0);
+              final raw = min + fraction * (max - min);
+              onChanged(raw);
+            }
+
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onVerticalDragUpdate: (details) =>
+                  updateFromDy(details.localPosition.dy),
+              child: Center(
+                child: Container(
+                  width: 6,
+                  height: constraints.maxHeight,
+                  decoration: BoxDecoration(
+                    color: colors.border,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Container(
+                        width: 14,
+                        height: 1,
+                        color: colors.mutedForeground.withValues(alpha: 0.5),
+                      ),
+                      Align(
+                        alignment: Alignment(0, normalized * 2.0 - 1.0),
+                        child: Container(
+                          width: 14,
+                          height: 14,
+                          decoration: BoxDecoration(
+                            color: colors.primary,
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ],
     );

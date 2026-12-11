@@ -21,6 +21,8 @@ final class LyricLine {
     this.end,
     required this.text,
     this.words = const [],
+    this.romanized,
+    this.translated,
   });
 
   /// Line start.
@@ -29,11 +31,29 @@ final class LyricLine {
   /// Line end, when known.
   final Duration? end;
 
-  /// Full line text.
+  /// Full line text (primary language).
   final String text;
+
+  /// Romanized version of [text] (e.g. Japanese kana → romaji), when available.
+  final String? romanized;
+
+  /// Translated version of [text] (e.g. Japanese → English), when available.
+  final String? translated;
 
   /// Word-level timings, when word sync is available.
   final List<LyricWord> words;
+}
+
+/// How lyrics are displayed on screen.
+enum LyricsDisplayMode {
+  /// Show only the primary (original) text.
+  original,
+  /// Show only the romanized text.
+  romanized,
+  /// Show only the translated text.
+  translated,
+  /// Show primary text with romanized/translated supplements below.
+  withSupplements,
 }
 
 /// Parsed lyrics for a track.
@@ -44,6 +64,7 @@ final class LyricsPayload {
     this.hasWordSync = false,
     this.plainText,
     this.source,
+    this.displayMode = LyricsDisplayMode.original,
   });
 
   /// Timed lines.
@@ -57,6 +78,9 @@ final class LyricsPayload {
 
   /// Provider that supplied the lyrics, for diagnostics.
   final String? source;
+
+  /// Current display mode for rendering.
+  final LyricsDisplayMode displayMode;
 
   /// Whether there is anything to render.
   bool get isEmpty =>

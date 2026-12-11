@@ -1,14 +1,15 @@
 import 'package:core_domain/core_domain.dart';
-import 'package:flutter/widgets.dart' hide RepeatMode;
+import 'package:flutter/widgets.dart' hide RepeatMode, TickerProvider;
 import 'package:forui/forui.dart';
 
 import 'package:app_ui/src/player_controller.dart';
+import 'package:app_ui/src/smoothed_progress.dart';
 import 'package:app_ui/src/theme/now_playing_palette.dart';
 import 'package:app_ui/src/widgets/audio_equalizer_bars.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/marquee_text.dart';
+import 'package:app_ui/src/widgets/shared_artwork_hero.dart';
 import 'package:app_ui/src/widgets/solid_play_icon.dart';
-import 'package:app_ui/src/widgets/track_artwork.dart';
 import 'package:app_ui/src/window_size_class.dart';
 
 String _formatBarDuration(Duration d) {
@@ -22,7 +23,7 @@ String _formatBarDuration(Duration d) {
 ///   with a top-edge progress line.
 /// - Desktop/expanded: persistent full-width player bar with artwork, transport,
 ///   interactive seekbar, volume control, and queue/now-playing toggle.
-class MiniPlayer extends StatelessWidget {
+class MiniPlayer extends StatefulWidget {
   const MiniPlayer({
     required this.controller,
     this.onOpenNowPlaying,
@@ -33,12 +34,43 @@ class MiniPlayer extends StatelessWidget {
   final VoidCallback? onOpenNowPlaying;
 
   @override
+  State<MiniPlayer> createState() => _MiniPlayerState();
+}
+
+class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
+  late final SmoothedProgress _smoothedProgress;
+
+  @override
+  void initState() {
+    super.initState();
+    _smoothedProgress = SmoothedProgress(vsync: this);
+    widget.controller.playbackListenable.addListener(_onPlaybackChanged);
+  }
+
+  void _onPlaybackChanged() {
+    final snapshot = widget.controller.playbackListenable.value;
+    _smoothedProgress.sync(
+      position: snapshot.position,
+      duration: widget.controller.currentTrack?.duration ?? snapshot.duration,
+      speed: widget.controller.dspProfile.playbackSpeed,
+      isPlaying: snapshot.status == PlaybackStatus.playing,
+    );
+  }
+
+  @override
+  void dispose() {
+    widget.controller.playbackListenable.removeListener(_onPlaybackChanged);
+    _smoothedProgress.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return RepaintBoundary(
       child: ListenableBuilder(
-        listenable: controller,
+        listenable: widget.controller,
         builder: (context, _) {
-          final track = controller.currentTrack;
+          final track = widget.controller.currentTrack;
           if (track == null) {
             return const SizedBox.shrink();
           }
@@ -49,7 +81,6 @@ class MiniPlayer extends StatelessWidget {
   }
 
   Widget _buildContent(BuildContext context, Track track) {
-
     final width = MediaQuery.sizeOf(context).width;
     final sizeClass = windowSizeClassFor(width);
     final isDesktop =
@@ -58,24 +89,18 @@ class MiniPlayer extends StatelessWidget {
 
     if (isDesktop) {
       return _DesktopPlayerBar(
-        controller: controller,
+        controller: widget.controller,
         track: track,
-        onOpenNowPlaying: onOpenNowPlaying,
+        smoothedProgress: _smoothedProgress,
+        onOpenNowPlaying: widget.onOpenNowPlaying,
       );
     }
 
     final colors = context.theme.colors;
-    final rawAccent = controller.activeAccentColor(colors.primary);
+    final rawAccent = widget.controller.activeAccentColor(colors.primary);
     final accent = NowPlayingPalette.resolveTint(rawAccent);
     final onAccent = NowPlayingPalette.onAccentColor(accent);
-    final durationMs = track.duration.inMilliseconds;
-    final progress = durationMs > 0
-        ? (controller.playback.position.inMilliseconds / durationMs).clamp(
-            0.0,
-            1.0,
-          )
-        : 0.0;
-    final playback = controller.playback;
+    final playback = widget.controller.playback;
     final remaining = (track.duration - playback.position).isNegative
         ? Duration.zero
         : track.duration - playback.position;
@@ -85,15 +110,15 @@ class MiniPlayer extends StatelessWidget {
       child: GestureDetector(
         onVerticalDragEnd: (details) {
           if ((details.primaryVelocity ?? 0) < -250) {
-            onOpenNowPlaying?.call();
+            widget.onOpenNowPlaying?.call();
           }
         },
         onHorizontalDragEnd: (details) {
           final v = details.primaryVelocity ?? 0;
           if (v < -250) {
-            controller.next();
+            widget.controller.next();
           } else if (v > 250) {
-            controller.previous();
+            widget.controller.previous();
           }
         },
         child: AnimatedContainer(
@@ -104,9 +129,9 @@ class MiniPlayer extends StatelessWidget {
             boxShadow: [
               BoxShadow(
                 color: accent.withValues(
-                  alpha: controller.isPlaying ? 0.22 : 0.08,
+                  alpha: widget.controller.isPlaying ? 0.22 : 0.08,
                 ),
-                blurRadius: controller.isPlaying ? 20 : 10,
+                blurRadius: widget.controller.isPlaying ? 20 : 10,
                 offset: const Offset(0, 6),
               ),
             ],
@@ -117,174 +142,193 @@ class MiniPlayer extends StatelessWidget {
             blurSigma: 0,
             opacity: 0.90,
             accentBorderColor: accent.withValues(
-              alpha: controller.isPlaying ? 0.42 : 0.22,
+              alpha: widget.controller.isPlaying ? 0.42 : 0.22,
             ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                height: 61.5,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: GestureDetector(
-                          key: const Key('mini_player_info'),
-                          behavior: HitTestBehavior.opaque,
-                          onTap: onOpenNowPlaying,
-                          child: Row(
-                            children: [
-                              TrackArtwork(
-                                uri: controller.resolvedArtworkUri(track),
-                                size: 44,
-                                borderRadius: 12,
-                                icon: FLucideIcons.music2,
-                                colorSeed: track.album ?? track.artist,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    MarqueeText(
-                                      MetadataCleaner.clean(track.title),
-                                      style: const TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    MarqueeText(
-                                      MetadataCleaner.clean(track.artist),
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: colors.mutedForeground,
-                                      ),
-                                    ),
-                                  ],
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  height: 61.5,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: GestureDetector(
+                            key: const Key('mini_player_info'),
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              widget.controller.logger.info(
+                                'Mini player: opened Now Playing',
+                              );
+                              widget.onOpenNowPlaying?.call();
+                            },
+                            child: Row(
+                              children: [
+                                SharedArtworkHero(
+                                  origin: HeroOrigin.miniPlayer,
+                                  sourceId: track.sourceId,
+                                  entityId: track.id,
+                                  artworkUri: widget.controller
+                                      .resolvedArtworkUri(track),
+                                  size: 44,
+                                  borderRadius: 12,
+                                  active: widget.controller.isPlaying,
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      MarqueeText(
+                                        MetadataCleaner.clean(track.title),
+                                        style: const TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      MarqueeText(
+                                        MetadataCleaner.clean(track.artist),
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: colors.mutedForeground,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      GestureDetector(
-                        key: const Key('mini_player_play_pause'),
-                        onTap: controller.togglePlay,
-                        child: Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: accent,
-                            shape: BoxShape.circle,
+                        const SizedBox(width: 8),
+                        GestureDetector(
+                          key: const Key('mini_player_play_pause'),
+                          onTap: () {
+                            widget.controller.logger.info(
+                              'Mini player: '
+                              '${widget.controller.isPlaying ? 'pause' : 'play'}',
+                            );
+                            widget.controller.togglePlay();
+                          },
+                          child: Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: accent,
+                              shape: BoxShape.circle,
+                            ),
+                            alignment: Alignment.center,
+                            child: widget.controller.isPlaying
+                                ? Icon(
+                                    FLucideIcons.pause,
+                                    size: 18,
+                                    color: onAccent,
+                                  )
+                                : SolidPlayIcon(
+                                    size: 18,
+                                    color: onAccent,
+                                  ),
                           ),
-                          alignment: Alignment.center,
-                          child: controller.isPlaying
-                              ? Icon(
-                                  FLucideIcons.pause,
-                                  size: 18,
-                                  color: onAccent,
-                                )
-                              : SolidPlayIcon(
-                                  size: 18,
-                                  color: onAccent,
-                                ),
                         ),
-                      ),
-                      const SizedBox(width: 4),
-                      SizedBox(
-                        width: 36,
-                        height: 36,
-                        child: FButton.icon(
-                          key: const Key('mini_player_next'),
-                          variant: FButtonVariant.ghost,
-                          size: FButtonSizeVariant.xs,
-                          onPress: controller.next,
-                          child: const Icon(FLucideIcons.skipForward, size: 17),
+                        const SizedBox(width: 4),
+                        SizedBox(
+                          width: 36,
+                          height: 36,
+                          child: FButton.icon(
+                            key: const Key('mini_player_next'),
+                            variant: FButtonVariant.ghost,
+                            size: FButtonSizeVariant.xs,
+                            onPress: () {
+                              widget.controller.logger
+                                  .info('Mini player: next');
+                              widget.controller.next();
+                            },
+                            child:
+                                const Icon(FLucideIcons.skipForward, size: 17),
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (controller.dspProfile.crossfade > Duration.zero &&
-                  playback.isPlaying &&
-                  remaining > Duration.zero &&
-                  remaining <= controller.dspProfile.crossfade &&
-                  controller.queue.currentIndex >= 0 &&
-                  controller.queue.currentIndex + 1 <
-                      controller.queue.tracks.length) ...[
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  child: FBadge(
-                    key: const Key('crossfade_peek_pill'),
-                    variant: FBadgeVariant.secondary,
-                    child: Text(
-                      'Fading into: ${controller.queue.tracks[controller.queue.currentIndex + 1].title}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      ],
                     ),
                   ),
                 ),
-              ],
-              SizedBox(
-                height: 2.5,
-                width: double.infinity,
-                child: ValueListenableBuilder<PlaybackSnapshot>(
-                  valueListenable: controller.playbackListenable,
-                  builder: (context, snapshot, _) {
-                    if (snapshot.status == PlaybackStatus.loading) {
-                      return ColoredBox(
-                        key: const Key('mini_player_buffering_bar'),
-                        color: colors.border.withValues(alpha: 0.45),
-                        child: Align(
-                          alignment: Alignment.center,
-                          child: FractionallySizedBox(
-                            widthFactor: 0.35,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: accent,
-                                borderRadius: BorderRadius.circular(2),
+                if (widget.controller.dspProfile.crossfade > Duration.zero &&
+                    playback.isPlaying &&
+                    remaining > Duration.zero &&
+                    remaining <= widget.controller.dspProfile.crossfade &&
+                    widget.controller.queue.currentIndex >= 0 &&
+                    widget.controller.queue.currentIndex + 1 <
+                        widget.controller.queue.tracks.length) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    child: FBadge(
+                      key: const Key('crossfade_peek_pill'),
+                      variant: FBadgeVariant.secondary,
+                      child: Text(
+                        'Fading into: '
+                        '${widget.controller.queue.tracks[widget.controller.queue.currentIndex + 1].title}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
+                SizedBox(
+                  height: 2.5,
+                  width: double.infinity,
+                  child: ValueListenableBuilder<double>(
+                    valueListenable:
+                        _smoothedProgress.fractionListenable,
+                    builder: (context, fraction, _) {
+                      if (widget.controller.playback.status ==
+                          PlaybackStatus.loading) {
+                        return ColoredBox(
+                          key: const Key('mini_player_buffering_bar'),
+                          color: colors.border.withValues(alpha: 0.45),
+                          child: Align(
+                            alignment: Alignment.center,
+                            child: FractionallySizedBox(
+                              widthFactor: 0.35,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: accent,
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
                               ),
+                            ),
+                          ),
+                        );
+                      }
+                      return ColoredBox(
+                        color: colors.border.withValues(alpha: 0.45),
+                        child: FractionallySizedBox(
+                          alignment: Alignment.centerLeft,
+                          widthFactor: fraction.clamp(0.0, 1.0),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: accent,
+                              borderRadius: BorderRadius.circular(999),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: accent.withValues(alpha: 0.55),
+                                  blurRadius: 8,
+                                ),
+                              ],
                             ),
                           ),
                         ),
                       );
-                    }
-                    final p = durationMs > 0
-                        ? (snapshot.position.inMilliseconds / durationMs)
-                            .clamp(0.0, 1.0)
-                        : progress;
-                    return ColoredBox(
-                      color: colors.border.withValues(alpha: 0.45),
-                      child: FractionallySizedBox(
-                        alignment: Alignment.centerLeft,
-                        widthFactor: p,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: accent,
-                            borderRadius: BorderRadius.circular(999),
-                            boxShadow: [
-                              BoxShadow(
-                                color: accent.withValues(alpha: 0.55),
-                                blurRadius: 8,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
+                    },
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
         ),
       ),
     );
@@ -295,11 +339,13 @@ class _DesktopPlayerBar extends StatelessWidget {
   const _DesktopPlayerBar({
     required this.controller,
     required this.track,
+    required this.smoothedProgress,
     this.onOpenNowPlaying,
   });
 
   final PlayerController controller;
   final Track track;
+  final SmoothedProgress smoothedProgress;
   final VoidCallback? onOpenNowPlaying;
 
   @override
@@ -339,15 +385,20 @@ class _DesktopPlayerBar extends StatelessWidget {
             child: GestureDetector(
               key: const Key('mini_player_info'),
               behavior: HitTestBehavior.opaque,
-              onTap: onOpenNowPlaying,
+              onTap: () {
+                controller.logger.info('Mini player: opened Now Playing');
+                onOpenNowPlaying?.call();
+              },
               child: Row(
                 children: [
-                  TrackArtwork(
-                    uri: controller.resolvedArtworkUri(track),
+                  SharedArtworkHero(
+                    origin: HeroOrigin.miniPlayer,
+                    sourceId: track.sourceId,
+                    entityId: track.id,
+                    artworkUri: controller.resolvedArtworkUri(track),
                     size: 52,
                     borderRadius: 12,
-                    icon: FLucideIcons.music2,
-                    colorSeed: track.album ?? track.artist,
+                    active: controller.isPlaying,
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -425,7 +476,8 @@ class _DesktopPlayerBar extends StatelessWidget {
                       key: const Key('crossfade_peek_pill'),
                       variant: FBadgeVariant.secondary,
                       child: Text(
-                        'Fading into: ${controller.queue.tracks[controller.queue.currentIndex + 1].title}',
+                        'Fading into: '
+                        '${controller.queue.tracks[controller.queue.currentIndex + 1].title}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -438,7 +490,13 @@ class _DesktopPlayerBar extends StatelessWidget {
                     FButton.icon(
                       variant: FButtonVariant.ghost,
                       size: FButtonSizeVariant.xs,
-                      onPress: controller.toggleShuffle,
+                      onPress: () {
+                        controller.logger.info(
+                          'Mini player: shuffle '
+                          '${controller.shuffleEnabled ? 'off' : 'on'}',
+                        );
+                        controller.toggleShuffle();
+                      },
                       child: Icon(
                         FLucideIcons.shuffle,
                         size: 16,
@@ -451,12 +509,21 @@ class _DesktopPlayerBar extends StatelessWidget {
                     FButton.icon(
                       variant: FButtonVariant.ghost,
                       size: FButtonSizeVariant.sm,
-                      onPress: controller.previous,
+                      onPress: () {
+                        controller.logger.info('Mini player: previous');
+                        controller.previous();
+                      },
                       child: const Icon(FLucideIcons.skipBack, size: 18),
                     ),
                     const SizedBox(width: 8),
                     GestureDetector(
-                      onTap: controller.togglePlay,
+                      onTap: () {
+                        controller.logger.info(
+                          'Mini player: '
+                          '${controller.isPlaying ? 'pause' : 'play'}',
+                        );
+                        controller.togglePlay();
+                      },
                       child: Container(
                         width: 40,
                         height: 40,
@@ -481,7 +548,10 @@ class _DesktopPlayerBar extends StatelessWidget {
                     FButton.icon(
                       variant: FButtonVariant.ghost,
                       size: FButtonSizeVariant.sm,
-                      onPress: controller.next,
+                      onPress: () {
+                        controller.logger.info('Mini player: next');
+                        controller.next();
+                      },
                       child: const Icon(FLucideIcons.skipForward, size: 18),
                     ),
                     const SizedBox(width: 6),
@@ -502,29 +572,29 @@ class _DesktopPlayerBar extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 6),
-                ValueListenableBuilder<PlaybackSnapshot>(
-                  valueListenable: controller.playbackListenable,
-                  builder: (context, playback, _) {
-                    final progress = totalMs > 0
-                        ? (playback.position.inMilliseconds / totalMs).clamp(
-                            0.0,
-                            1.0,
-                          )
-                        : 0.0;
-                    return Row(
-                      children: [
-                        Text(
-                          _formatBarDuration(playback.position),
+                Row(
+                  children: [
+                    ValueListenableBuilder<Duration>(
+                      valueListenable: smoothedProgress.clockListenable,
+                      builder: (context, position, _) {
+                        return Text(
+                          _formatBarDuration(position),
                           style: TextStyle(
                             fontSize: 11,
                             fontFeatures: const [FontFeature.tabularFigures()],
                             color: colors.mutedForeground,
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _InteractiveBar(
-                            value: progress,
+                        );
+                      },
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ValueListenableBuilder<double>(
+                        valueListenable:
+                            smoothedProgress.fractionListenable,
+                        builder: (context, fraction, _) {
+                          return _InteractiveBar(
+                            value: fraction.clamp(0.0, 1.0),
                             height: 5,
                             fillColor: accent,
                             trackColor: colors.border,
@@ -535,20 +605,20 @@ class _DesktopPlayerBar extends StatelessWidget {
                                       milliseconds: (totalMs * f).round(),
                                     ),
                                   ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          _formatBarDuration(track.duration),
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                            color: colors.mutedForeground,
-                          ),
-                        ),
-                      ],
-                    );
-                  },
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      _formatBarDuration(track.duration),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: colors.mutedForeground,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
