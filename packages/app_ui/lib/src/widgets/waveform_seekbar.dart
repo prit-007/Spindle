@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -13,6 +14,8 @@ class WaveformSeekbar extends StatefulWidget {
     required this.color,
     required this.playedColor,
     this.progress = 0,
+    this.progressListenable,
+    this.bufferedFraction,
     this.duration = Duration.zero,
     this.isPlaying = false,
     this.isBuffering = false,
@@ -24,6 +27,10 @@ class WaveformSeekbar extends StatefulWidget {
     this.barWidth = 2.0,
     this.barGap = 3.0,
     this.onSeek,
+    this.onScrubStart,
+    this.onScrubUpdate,
+    this.onScrubEnd,
+    this.onScrubCancel,
     super.key,
   });
 
@@ -31,6 +38,14 @@ class WaveformSeekbar extends StatefulWidget {
   final Color color;
   final Color playedColor;
   final double progress;
+
+  /// Optional high-frequency progress source (0.0-1.0). When provided, the
+  /// waveform repaints from this listenable without rebuilding parent widgets.
+  final ValueListenable<double>? progressListenable;
+
+  /// Optional buffered fraction (0.0-1.0) rendered as a subtle baseline lane
+  /// when a complete/known buffered range is available (P2.6).
+  final double? bufferedFraction;
   final Duration duration;
   final bool isPlaying;
   final bool isBuffering;
@@ -42,6 +57,21 @@ class WaveformSeekbar extends StatefulWidget {
   final double barWidth;
   final double barGap;
   final ValueChanged<double>? onSeek;
+
+  /// Called when a horizontal scrub begins, with the finger position resolved
+  /// to an absolute [Duration] (using [duration]).
+  final ValueChanged<Duration>? onScrubStart;
+
+  /// Called while scrubbing, with the live finger position as a [Duration].
+  final ValueChanged<Duration>? onScrubUpdate;
+
+  /// Called when a scrub ends or is cancelled, with the final [Duration].
+  ///
+  /// Emitted before [onSeek] so consumers can clear any preview state.
+  final ValueChanged<Duration>? onScrubEnd;
+
+  /// Called when a scrub gesture is cancelled (no seek should be committed).
+  final ValueChanged<Duration>? onScrubCancel;
 
   @override
   State<WaveformSeekbar> createState() => _WaveformSeekbarState();
@@ -93,16 +123,23 @@ class _WaveformSeekbarState extends State<WaveformSeekbar>
     return '$m:$s';
   }
 
+  Duration _durationFor(double fraction) => Duration(
+    milliseconds: (widget.duration.inMilliseconds * fraction).round(),
+  );
+
   @override
   Widget build(BuildContext context) {
-    final displayProgress = widget.isLiveStream
-        ? 1.0
-        : (_scrubProgress ?? widget.progress).clamp(0.0, 1.0);
-    final isScrubbing = _scrubProgress != null;
     final disableAnimations = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final canSeek = !widget.isLiveStream && widget.onSeek != null;
+    final progressSource = widget.progressListenable;
 
-    return Semantics(
+    Widget buildForProgress(BuildContext context, double sourceProgress, Widget? _) {
+      final displayProgress = widget.isLiveStream
+          ? 1.0
+          : (_scrubProgress ?? sourceProgress).clamp(0.0, 1.0);
+      final isScrubbing = _scrubProgress != null;
+
+      return Semantics(
       label: widget.isLiveStream ? 'Live stream indicator' : 'Audio waveform',
       value: widget.isLiveStream ? 'LIVE' : '${(displayProgress * 100).round()} percent',
       increasedValue:
@@ -135,6 +172,7 @@ class _WaveformSeekbarState extends State<WaveformSeekbar>
                         final next = fractionFromDx(d.localPosition.dx);
                         _lastHapticDecile = (next * 10).floor();
                         setState(() => _scrubProgress = next);
+                        widget.onScrubStart?.call(_durationFor(next));
                       },
                 onHorizontalDragUpdate: !canSeek || width <= 0
                     ? null
@@ -146,6 +184,7 @@ class _WaveformSeekbarState extends State<WaveformSeekbar>
                           HapticFeedback.selectionClick();
                         }
                         setState(() => _scrubProgress = next);
+                        widget.onScrubUpdate?.call(_durationFor(next));
                       },
                 onHorizontalDragEnd: !canSeek
                     ? null
@@ -154,12 +193,17 @@ class _WaveformSeekbarState extends State<WaveformSeekbar>
                         _lastHapticDecile = null;
                         setState(() => _scrubProgress = null);
                         if (target != null) {
+                          widget.onScrubEnd?.call(_durationFor(target));
                           widget.onSeek!(target);
                         }
                       },
                 onHorizontalDragCancel: () {
+                  final cancelled = _scrubProgress;
                   _lastHapticDecile = null;
                   setState(() => _scrubProgress = null);
+                  if (cancelled != null) {
+                    widget.onScrubCancel?.call(_durationFor(cancelled));
+                  }
                 },
                 child: RepaintBoundary(
                   child: AnimatedBuilder(
@@ -169,6 +213,7 @@ class _WaveformSeekbarState extends State<WaveformSeekbar>
                       painter: WaveformPainter(
                         peaks: widget.peaks,
                         progress: displayProgress,
+                        bufferedFraction: widget.bufferedFraction,
                         color: widget.color,
                         playedColor: widget.playedColor,
                         barWidth: widget.barWidth,
@@ -225,6 +270,15 @@ class _WaveformSeekbarState extends State<WaveformSeekbar>
         },
       ),
     );
+    }
+
+    if (progressSource != null) {
+      return ValueListenableBuilder<double>(
+        valueListenable: progressSource,
+        builder: buildForProgress,
+      );
+    }
+    return buildForProgress(context, widget.progress, null);
   }
 }
 
@@ -232,6 +286,7 @@ class WaveformPainter extends CustomPainter {
   const WaveformPainter({
     required this.peaks,
     required this.progress,
+    this.bufferedFraction,
     required this.color,
     required this.playedColor,
     required this.barWidth,
@@ -246,6 +301,7 @@ class WaveformPainter extends CustomPainter {
 
   final List<double> peaks;
   final double progress;
+  final double? bufferedFraction;
   final Color color;
   final Color playedColor;
   final double barWidth;
@@ -268,6 +324,18 @@ class WaveformPainter extends CustomPainter {
     final playheadX = (clampedProgress * size.width)
         .clamp(4.0, math.max(4.0, size.width - 4.0))
         .toDouble();
+
+    final buffered = bufferedFraction?.clamp(0.0, 1.0);
+    if (buffered != null && buffered > clampedProgress) {
+      canvas.drawLine(
+        Offset(0, size.height - 2),
+        Offset(buffered * size.width, size.height - 2),
+        Paint()
+          ..color = playedColor.withValues(alpha: 0.28)
+          ..strokeWidth = 2
+          ..strokeCap = StrokeCap.round,
+      );
+    }
 
     if (abLoopStart != null || abLoopEnd != null) {
       final aX = ((abLoopStart ?? 0.0).clamp(0.0, 1.0)) * size.width;
@@ -422,6 +490,7 @@ class WaveformPainter extends CustomPainter {
   @override
   bool shouldRepaint(WaveformPainter oldDelegate) =>
       progress != oldDelegate.progress ||
+      bufferedFraction != oldDelegate.bufferedFraction ||
       pulse != oldDelegate.pulse ||
       isScrubbing != oldDelegate.isScrubbing ||
       isBuffering != oldDelegate.isBuffering ||

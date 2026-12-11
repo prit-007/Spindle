@@ -156,7 +156,9 @@ final lyricsClient = LrclibClient();
     ..register(LocalLibraryPlugin(libraryRepository: libraryRepository))
     ..register(audiusPlugin)
     ..register(InternetArchivePlugin())
-    ..register(RadioBrowserPlugin());
+    ..register(RadioBrowserPlugin())
+    ..register(YtMusicPlugin());
+  logger.pluginHealthSummaryProvider = pluginHost.healthCounter.formatSummary;
   final installedPluginRecords = await pluginStore.allInstalled();
   for (final record in installedPluginRecords) {
     final manifest = _manifestFromRecord(record);
@@ -234,6 +236,7 @@ final lyricsClient = LrclibClient();
         .firstOrNull,
   );
 
+  StorageUsageReport? lastStorageReport;
   late final PlayerController controller;
   controller = PlayerController(
     coordinator: coordinator,
@@ -378,6 +381,16 @@ final lyricsClient = LrclibClient();
             username: values['username'] ?? '',
           ),
         );
+      } else if (pluginId == 'ytmusic') {
+        final instanceUrl = (values['instanceUrl']?.trim().isNotEmpty ?? false)
+            ? values['instanceUrl']!.trim()
+            : YtMusicPlugin.defaultInstanceUrl;
+        final instanceUri = Uri.tryParse(instanceUrl);
+        if (instanceUri != null &&
+            instanceUri.hasScheme &&
+            instanceUri.host.isNotEmpty) {
+          pluginHost.register(YtMusicPlugin(instanceBaseUrl: instanceUrl));
+        }
       }
       if (await pluginStore.installed(pluginId) != null) {
         await pluginStore.saveConfig(pluginId, jsonEncode(values));
@@ -432,6 +445,88 @@ final lyricsClient = LrclibClient();
       );
     },
     onSearchPlugins: (query) => pluginHost.searchAll(query),
+    onScanRadioStations: ({genre, country, bitrate, limit = 25}) async {
+      final radioPlugin = pluginHost.registeredPlugins
+          .where((e) => e.enabled)
+          .where((e) => e.manifest.capabilities.contains(
+            PluginCapability.liveStreamProvider,
+          ))
+          .firstOrNull;
+      if (radioPlugin == null) return const <Track>[];
+      final stations = await pluginHost.searchTracks(
+        radioPlugin.manifest.id,
+        genre ?? '',
+        limit: limit,
+      );
+      return stations
+          .where((t) => t.isLiveStream)
+          .where((t) {
+            if (country != null && country.isNotEmpty) {
+              final c = t.artist.toLowerCase();
+              return c.contains(country.toLowerCase());
+            }
+            return true;
+          })
+          .where((t) {
+            if (bitrate != null) {
+              return (t.bitrate ?? 0) >= bitrate;
+            }
+            return true;
+          })
+          .take(limit)
+          .toList(growable: false);
+    },
+    onAddRadioStation: (station) async {
+      // Add scanned station to library via DriftLibraryRepository
+      await libraryRepository.upsertTracks([station]);
+      controller.setLibraryTracks(await libraryRepository.allTracks());
+    },
+    onRemoveRadioStation: (stationId) async {
+      // Remove from library
+      await libraryRepository.removeTrack(stationId);
+      controller.setLibraryTracks(await libraryRepository.allTracks());
+    },
+    // Cache the last storage report so cleanOrphans can use it.
+    onAnalyzeStorage: () async {
+      final supportDir = await getApplicationSupportDirectory();
+      final artworkDir = Directory('${supportDir.path}/cache/artwork');
+      final streamDir = Directory('${supportDir.path}/cache/stream');
+      final libraryDir = Directory(await _defaultScanRoot());
+      final report = await StorageAnalyzer.analyze(
+        libraryDir: libraryDir,
+        streamCacheDir: streamDir,
+        artworkCacheDir: artworkDir,
+      );
+      lastStorageReport = report;
+      return CacheStats(
+        libraryBytes: report.libraryBytes,
+        streamCacheBytes: report.streamCacheBytes,
+        artworkCacheBytes: report.artworkCacheBytes,
+        orphanBytes: report.orphanBytes,
+        orphanCount: report.orphanPaths.length,
+      );
+    },
+    onCleanOrphans: (stats) async {
+      final report = lastStorageReport;
+      if (report == null) return 0;
+      return StorageAnalyzer.cleanOrphans(report);
+    },
+    onClearArtworkCache: () async {
+      final supportDir = await getApplicationSupportDirectory();
+      final artworkDir = Directory('${supportDir.path}/cache/artwork');
+      if (await artworkDir.exists()) {
+        await artworkDir.delete(recursive: true);
+        await artworkDir.create(recursive: true);
+      }
+    },
+    onClearLyricsCache: () async {
+      final supportDir = await getApplicationSupportDirectory();
+      final lyricsDir = Directory('${supportDir.path}/cache/lyrics');
+      if (await lyricsDir.exists()) {
+        await lyricsDir.delete(recursive: true);
+        await lyricsDir.create(recursive: true);
+      }
+    },
     onFetchSuggestedTracks: () => audiusPlugin.fetchChartOrFeed('trending'),
     onResolveTrackStream: resolveTrackWithFailover,
     onRescanLibrary: () async {
@@ -443,6 +538,18 @@ final lyricsClient = LrclibClient();
       unawaited(embeddingIndexer.indexMissing());
     },
   );
+
+  // Chameleon: update dynamic accent when track changes
+  String? lastAccentTrackId;
+  controller.playbackListenable.addListener(() {
+    final track = controller.currentTrack;
+    if (track == null || track.id == lastAccentTrackId) return;
+    lastAccentTrackId = track.id;
+    final accent = controller.activeAccentColor(controller.themePreset == PlayerThemePreset.metrolist
+        ? const Color(0xFF38BDF8)
+        : const Color(0xFFF59E0B));
+    controller.setDynamicAccentColor(accent);
+  });
 
   runApp(
     MusicPlayerApp(

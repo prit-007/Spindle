@@ -70,7 +70,7 @@ class AlbumView extends StatelessWidget {
                           size: 112,
                           borderRadius: 12,
                           icon: FLucideIcons.disc3,
-                          heroTag: 'art_${lead.sourceId}_${lead.id}',
+                          heroTag: 'album_art_${lead.sourceId}_${lead.id}',
                         ),
                         const SizedBox(width: 16),
                         Expanded(
@@ -114,7 +114,12 @@ class AlbumView extends StatelessWidget {
                                     size: FButtonSizeVariant.sm,
                                     mainAxisSize: MainAxisSize.min,
                                     prefix: const Icon(FLucideIcons.play, size: 16),
-                                    onPress: () => controller.playTracks(tracks),
+                                    onPress: () {
+                                      controller.logger.info(
+                                        'Album: play "$albumTitle"',
+                                      );
+                                      controller.playTracks(tracks);
+                                    },
                                     child: const Text('Play'),
                                   ),
                                   FButton(
@@ -126,6 +131,9 @@ class AlbumView extends StatelessWidget {
                                       size: 16,
                                     ),
                                     onPress: () {
+                                      controller.logger.info(
+                                        'Album: shuffle "$albumTitle"',
+                                      );
                                       if (!controller.shuffleEnabled) {
                                         controller.toggleShuffle();
                                       }
@@ -175,8 +183,12 @@ class AlbumView extends StatelessWidget {
                       ),
                     ),
                     details: Text(_formatTrack(track.duration)),
-                    onPress: () =>
-                        controller.playTracks(tracks, startIndex: index),
+                    onPress: () {
+                      controller.logger.info(
+                        'Album: play track "${track.title}"',
+                      );
+                      controller.playTracks(tracks, startIndex: index);
+                    },
                   ),
                   const SizedBox(height: 6),
                 ],

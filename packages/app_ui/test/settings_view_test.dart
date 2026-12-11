@@ -2,6 +2,7 @@ import 'package:core_domain/core_domain.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart' show MaterialApp;
 
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/screens/settings_view.dart';
@@ -34,7 +35,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Audio engine'), findsOneWidget);
-    expect(find.byType(FSwitch), findsNWidgets(3));
+    expect(find.byType(FSwitch), findsNWidgets(4));
 
     await tester.tap(find.byKey(const Key('loudness_switch')));
     await tester.pumpAndSettle();
@@ -75,6 +76,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('1.25x'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('1.25x'));
     await tester.pumpAndSettle();
     expect(controller.dspProfile.playbackSpeed, 1.25);
@@ -206,5 +209,135 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('SettingsView search filters sections by keyword', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = PlayerController();
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: _wrap(SettingsView(controller: controller)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // All sections visible by default (scroll to find them).
+    await tester.scrollUntilVisible(
+      find.text('Diagnostics'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Playback & DSP'), findsOneWidget);
+    expect(find.text('Diagnostics'), findsOneWidget);
+
+    // Type 'loudness' — should filter to sections matching.
+    await tester.enterText(find.byKey(const Key('settings_search_field')), 'loudness');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Playback & DSP'), findsOneWidget);
+    expect(find.text('Diagnostics'), findsNothing);
+
+    // Clear the search.
+    await tester.enterText(find.byKey(const Key('settings_search_field')), '');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Playback & DSP'), findsOneWidget);
+    expect(find.text('Diagnostics'), findsOneWidget);
+  });
+
+  testWidgets('SettingsView search filters individual tiles within sections', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = PlayerController();
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: _wrap(SettingsView(controller: controller)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Type 'theme' — should show Appearance & Privacy section but only the Theme style tile.
+    await tester.enterText(find.byKey(const Key('settings_search_field')), 'theme');
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Appearance & Privacy'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Appearance & Privacy'), findsOneWidget);
+    expect(find.text('Theme style'), findsOneWidget);
+    expect(find.text('Fetch missing album posters online'), findsNothing);
+
+    // Type 'loudness' — should show Playback & DSP section but only the loudness tile.
+    await tester.enterText(find.byKey(const Key('settings_search_field')), 'loudness');
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Playback & DSP'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Playback & DSP'), findsOneWidget);
+    expect(find.text('EBU R128 loudness normalization'), findsOneWidget);
+    expect(find.text('Audio engine'), findsNothing);
+  });
+
+  testWidgets('SettingsView search clears when field is emptied', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = PlayerController();
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: _wrap(SettingsView(controller: controller)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('settings_search_field')), 'nonexistentxyz');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Playback & DSP'), findsNothing);
+
+    await tester.enterText(find.byKey(const Key('settings_search_field')), '');
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Diagnostics'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Playback & DSP'), findsOneWidget);
+    expect(find.text('Diagnostics'), findsOneWidget);
   });
 }

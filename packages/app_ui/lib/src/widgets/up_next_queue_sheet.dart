@@ -82,6 +82,7 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
       _lastRemovedTrack = track;
       _lastRemovedIndex = index;
     });
+    widget.controller.logger.info('Queue: removed track "${track.title}"');
     widget.controller.removeFromQueue(index);
     _undoTimer = Timer(const Duration(seconds: 4), () {
       if (mounted) {
@@ -206,6 +207,27 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                           ],
                         ),
                       ),
+                      FButton.icon(
+                        key: const Key('queue_lock_button'),
+                        variant: widget.controller.isQueueLocked
+                            ? FButtonVariant.primary
+                            : FButtonVariant.ghost,
+                        size: FButtonSizeVariant.xs,
+                        onPress: () {
+                          HapticFeedback.selectionClick();
+                          widget.controller.logger.info(
+                            'Queue: lock ${widget.controller.isQueueLocked ? 'off' : 'on'}',
+                          );
+                          widget.controller.toggleQueueLock();
+                        },
+                        child: Icon(
+                          widget.controller.isQueueLocked
+                              ? FLucideIcons.lock
+                              : FLucideIcons.lockOpen,
+                          size: 16,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
                       FButton(
                         key: const Key('suggest_better_songs_btn'),
                         size: FButtonSizeVariant.xs,
@@ -234,6 +256,9 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                                 title: const Text('Shuffle Up Next'),
                                 onPress: () {
                                   HapticFeedback.selectionClick();
+                                  widget.controller.logger.info(
+                                    'Queue: shuffled',
+                                  );
                                   widget.controller.shuffleUpcoming();
                                 },
                               ),
@@ -252,6 +277,25 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                                 },
                               ),
                               FItem(
+                                key: const Key('queue_save_playlist_btn'),
+                                prefix: const Icon(
+                                  FLucideIcons.listPlus,
+                                  size: 16,
+                                ),
+                                title: const Text('Save Queue as Playlist'),
+                                onPress: () {
+                                  HapticFeedback.selectionClick();
+                                  final name =
+                                      'Queue Mix ${DateTime.now().hour.toString().padLeft(2, '0')}:${DateTime.now().minute.toString().padLeft(2, '0')}';
+                                  widget.controller.logger.info(
+                                    'Queue: saved as playlist "$name"',
+                                  );
+                                  unawaited(
+                                    widget.controller.saveQueueAsPlaylist(name),
+                                  );
+                                },
+                              ),
+                              FItem(
                                 key: const Key('queue_clear_upcoming_btn'),
                                 prefix: Icon(
                                   FLucideIcons.trash2,
@@ -264,6 +308,9 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                                 ),
                                 onPress: () {
                                   HapticFeedback.mediumImpact();
+                                  widget.controller.logger.info(
+                                    'Queue: cleared',
+                                  );
                                   widget.controller.clearUpcoming();
                                 },
                               ),
@@ -530,6 +577,9 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                           itemCount: tracks.length,
                           onReorderItem: (oldIndex, newIndex) {
                             HapticFeedback.selectionClick();
+                            widget.controller.logger.info(
+                              'Queue: reordered track "${tracks[oldIndex].title}"',
+                            );
                             widget.controller.moveQueueItem(oldIndex, newIndex);
                           },
                           itemBuilder: (context, index) {
@@ -552,12 +602,43 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                               ),
                               child: Dismissible(
                                 key: ValueKey('dismiss_${track.id}_$index'),
-                                direction: DismissDirection.endToStart,
+                                direction: DismissDirection.horizontal,
+                                confirmDismiss: (direction) async {
+                                  if (direction == DismissDirection.startToEnd) {
+                                    HapticFeedback.selectionClick();
+                                    final target = (currentIndex + 1).clamp(
+                                      0,
+                                      tracks.length - 1,
+                                    );
+                                    widget.controller.moveQueueItem(
+                                      index,
+                                      target,
+                                    );
+                                    return false;
+                                  }
+                                  return true;
+                                },
                                 onDismissed: (_) {
                                   HapticFeedback.lightImpact();
                                   _removeWithUndo(index, track);
                                 },
                                 background: Container(
+                                  margin: const EdgeInsets.only(bottom: 8),
+                                  padding: const EdgeInsets.only(left: 18),
+                                  alignment: Alignment.centerLeft,
+                                  decoration: BoxDecoration(
+                                    color: colors.primary.withValues(
+                                      alpha: 0.22,
+                                    ),
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Icon(
+                                    FLucideIcons.listPlus,
+                                    size: 18,
+                                    color: colors.primary,
+                                  ),
+                                ),
+                                secondaryBackground: Container(
                                   margin: const EdgeInsets.only(bottom: 8),
                                   padding: const EdgeInsets.only(right: 18),
                                   alignment: Alignment.centerRight,
@@ -577,6 +658,9 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                                   behavior: HitTestBehavior.opaque,
                                   onTap: () {
                                     HapticFeedback.selectionClick();
+                                    widget.controller.logger.info(
+                                      'Queue: jumped to track "${track.title}"',
+                                    );
                                     widget.controller.playAt(index);
                                   },
                                   child: Container(

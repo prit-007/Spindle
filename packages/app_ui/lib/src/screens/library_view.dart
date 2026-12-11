@@ -2,10 +2,11 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:core_domain/core_domain.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart'
+    show AlertDialog, MaterialPageRoute, showDialog;
 
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/screens/artist_view.dart';
@@ -14,6 +15,7 @@ import 'package:app_ui/src/widgets/alphabet_scrub_rail.dart';
 import 'package:app_ui/src/widgets/audio_equalizer_bars.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/track_action_sheet.dart';
+import 'package:app_ui/src/widgets/layout_editor_sheet.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
 
 enum _LibraryTab { tracks, albums, artists, playlists, folders }
@@ -515,6 +517,21 @@ class _LibraryViewState extends State<LibraryView> {
                 child: const Text('Radio'),
               ),
               FButton(
+                key: const Key('library_edit_layout_btn'),
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.min,
+                prefix: const Icon(FLucideIcons.grid, size: 16),
+                onPress: () =>
+                    LayoutEditorSheet.show(
+                      context: context,
+                      controller: widget.controller,
+                      screenId: 'library',
+                      title: 'Edit Library Layout',
+                    ),
+                child: const Text('Edit Layout'),
+              ),
+              FButton(
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
                 mainAxisSize: MainAxisSize.min,
@@ -538,6 +555,27 @@ class _LibraryViewState extends State<LibraryView> {
                 child: Icon(
                   _compactRows ? FLucideIcons.list : FLucideIcons.layoutList,
                   size: 16,
+                ),
+              ),
+              FButton.icon(
+                key: const Key('library_filter_button'),
+                variant: widget.controller.hasLibraryFilters
+                    ? FButtonVariant.primary
+                    : FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                onPress: () => _showFilterSheet(context),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(FLucideIcons.sliders, size: 16),
+                    const SizedBox(width: 6),
+                    Text(
+                      widget.controller.hasLibraryFilters
+                          ? 'Filters'
+                          : 'Filter',
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -604,6 +642,200 @@ class _LibraryViewState extends State<LibraryView> {
     },
     child: Text(label),
   );
+
+  /// Bottom sheet for library filtering: source, format, quality, and
+  /// completeness filters with clear/apply actions.
+  Future<void> _showFilterSheet(BuildContext context) async {
+    final controller = widget.controller;
+
+    // Collect available sources and formats from the full library.
+    final sources = <String>{};
+    final formats = <String>{};
+    for (final t in controller.libraryTracks) {
+      sources.add(t.sourceId);
+      if (t.format != null && t.format!.isNotEmpty) {
+        formats.add(t.format!.toUpperCase());
+      }
+    }
+    final sortedSources = sources.toList()..sort();
+    final sortedFormats = formats.toList()..sort();
+
+    final currentSource = controller.librarySourceFilter;
+    final currentFormats = Set<String>.of(controller.libraryFormatFilters);
+    var losslessOnly = controller.libraryLosslessOnly;
+    var albumCompleteOnly = controller.libraryAlbumCompleteOnly;
+
+    await showFSheet<void>(
+      context: context,
+      side: FLayout.btt,
+      mainAxisMaxRatio: 0.82,
+      builder: (ctx) => GlassSurface(
+        key: const Key('library_filter_sheet'),
+        borderRadius: BorderRadius.circular(20),
+        opacity: 0.9,
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Text(
+                  'Filter Library',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: context.theme.colors.foreground,
+                  ),
+                ),
+                const Spacer(),
+                FButton(
+                  key: const Key('library_filter_clear_btn'),
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.xs,
+                  onPress: controller.hasLibraryFilters
+                      ? () {
+                          controller.clearLibraryFilters();
+                          Navigator.pop(ctx);
+                        }
+                      : null,
+                  child: const Text('Clear All'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            // Source filter
+            Text(
+              'Source',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: context.theme.colors.mutedForeground,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _FilterChip(
+                  key: const Key('library_filter_source_all'),
+                  label: 'All',
+                  selected: currentSource == null,
+                  onSelect: () => controller.setLibrarySourceFilter(null),
+                ),
+                for (final source in sortedSources)
+                  _FilterChip(
+                    key: Key('library_filter_source_$source'),
+                    label: source,
+                    selected: currentSource == source,
+                    onSelect: () =>
+                        controller.setLibrarySourceFilter(source),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            // Format filter
+            Text(
+              'Format',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: context.theme.colors.mutedForeground,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final format in sortedFormats)
+                  _FilterChip(
+                    key: Key('library_filter_format_$format'),
+                    label: format,
+                    selected: currentFormats.contains(format),
+                    onSelect: () => controller.toggleLibraryFormatFilter(format),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            // Quality toggle
+            ListenableBuilder(
+              listenable: controller,
+              builder: (_, child) => FTile(
+                key: const Key('library_filter_lossless_tile'),
+                title: const Text('Lossless only'),
+                subtitle: const Text(
+                  'FLAC, WAV, ALAC, and high sample-rate tracks',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                suffix: FSwitch(
+                  key: const Key('library_filter_lossless_switch'),
+                  value: losslessOnly,
+                  onChange: (v) => setState(() => losslessOnly = v),
+                ),
+                onPress: () => setState(() => losslessOnly = !losslessOnly),
+              ),
+            ),
+            const SizedBox(height: 8),
+            ListenableBuilder(
+              listenable: controller,
+              builder: (_, child) => FTile(
+                key: const Key('library_filter_album_complete_tile'),
+                title: const Text('Album complete only'),
+                subtitle: const Text(
+                  'Tracks with track or disc numbers set',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                suffix: FSwitch(
+                  key: const Key('library_filter_album_complete_switch'),
+                  value: albumCompleteOnly,
+                  onChange: (v) => setState(() => albumCompleteOnly = v),
+                ),
+                onPress: () =>
+                    setState(() => albumCompleteOnly = !albumCompleteOnly),
+              ),
+            ),
+            const SizedBox(height: 20),
+
+            // Apply / cancel
+            Row(
+              children: [
+                Expanded(
+                  child: FButton(
+                    key: const Key('library_filter_cancel_btn'),
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.md,
+                    onPress: () => Navigator.pop(ctx),
+                    child: const Text('Cancel'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FButton(
+                    key: const Key('library_filter_apply_btn'),
+                    variant: FButtonVariant.primary,
+                    size: FButtonSizeVariant.md,
+                    onPress: () {
+                      controller.setLibraryLosslessOnly(losslessOnly);
+                      controller.setLibraryAlbumCompleteOnly(albumCompleteOnly);
+                      Navigator.pop(ctx);
+                    },
+                    child: const Text('Apply'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Future<String?> _showNewPlaylistDialog(BuildContext context) async {
     final textController = TextEditingController();
@@ -781,7 +1013,7 @@ class _LibraryViewState extends State<LibraryView> {
         ),
       ),
       SliverPadding(
-        padding: EdgeInsets.fromLTRB(16, 0, rightPad, 0),
+        padding: EdgeInsets.fromLTRB(16, 0, rightPad, 100),
         sliver: SliverList.separated(
           itemCount: tracks.length,
           separatorBuilder: (_, _) => SizedBox(height: _compactRows ? 4 : 6),
@@ -1541,4 +1773,38 @@ class _ScanPainter extends CustomPainter {
       progress != oldDelegate.progress ||
       accentColor != oldDelegate.accentColor ||
       trackColor != oldDelegate.trackColor;
+}
+
+/// Simple filter chip used in the library filter sheet.
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    required this.onSelect,
+    super.key,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    return FButton(
+      key: Key('filter_chip_$label'),
+      size: FButtonSizeVariant.sm,
+      mainAxisSize: MainAxisSize.min,
+      variant: selected ? FButtonVariant.primary : FButtonVariant.outline,
+      onPress: onSelect,
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: selected ? colors.primaryForeground : colors.foreground,
+        ),
+      ),
+    );
+  }
 }

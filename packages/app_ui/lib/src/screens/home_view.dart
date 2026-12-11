@@ -7,12 +7,14 @@ import 'package:local_ai/local_ai.dart';
 
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/widgets/generative_mix_cover.dart';
+import 'package:app_ui/src/widgets/editorial_hero_carousel.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/listening_sparkline.dart';
 import 'package:app_ui/src/widgets/solid_play_icon.dart';
 import 'package:app_ui/src/widgets/sonic_map.dart';
 import 'package:app_ui/src/widgets/studio_skeleton.dart';
 import 'package:app_ui/src/widgets/track_action_sheet.dart';
+import 'package:app_ui/src/widgets/layout_editor_sheet.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
 
 /// Editorial & Bento Home Dashboard: time-aware greeting, stadium mood/filter
@@ -94,7 +96,7 @@ class _HomeViewState extends State<HomeView> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1080),
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
               children: [
                 _header(context, allTracks.length, albums.length, artists.length),
                 const SizedBox(height: 14),
@@ -313,6 +315,21 @@ class _HomeViewState extends State<HomeView> {
                     onPress: () => widget.controller.playAll(shuffle: true),
                     child: const Text('Shuffle'),
                   ),
+                  FButton(
+                      key: const Key('home_edit_layout_btn'),
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      mainAxisSize: MainAxisSize.min,
+                      prefix: const Icon(FLucideIcons.grid, size: 16),
+                      onPress: () =>
+                          LayoutEditorSheet.show(
+                            context: context,
+                            controller: widget.controller,
+                            screenId: 'home',
+                            title: 'Edit Home Layout',
+                          ),
+                      child: const Text('Edit Layout'),
+                    ),
                   if (spotlight != null)
                     FButton(
                       key: const Key('home_spotlight_play_btn'),
@@ -549,7 +566,12 @@ class _HomeViewState extends State<HomeView> {
           children: [
             for (final entry in items)
               GestureDetector(
-                onTap: () => widget.onOpenAlbum(entry.key, entry.value),
+                onTap: () {
+                  widget.controller.logger.info(
+                    'Home: opened album "${entry.key}"',
+                  );
+                  widget.onOpenAlbum(entry.key, entry.value);
+                },
                 child: SizedBox(
                   width: tileWidth,
                   height: 58,
@@ -565,7 +587,7 @@ class _HomeViewState extends State<HomeView> {
                             borderRadius: 12,
                             colorSeed: entry.key,
                             heroTag:
-                                'art_${entry.value.first.sourceId}_${entry.value.first.id}',
+                                'home_art_${entry.value.first.sourceId}_${entry.value.first.id}',
                           ),
                         Expanded(
                           child: Padding(
@@ -683,97 +705,52 @@ class _HomeViewState extends State<HomeView> {
     BuildContext context,
     List<MapEntry<String, List<Track>>> albums,
   ) {
-    final colors = context.theme.colors;
+    final items = albums.map((entry) {
+      final track = entry.value.first;
+      return EditorialHeroItem(
+        id: track.id,
+        sourceId: track.sourceId,
+        title: entry.key,
+        subtitle: '${entry.value.length} tracks',
+        metaBadge: _albumMetaBadge(entry.value),
+        artworkUri: widget.controller.resolvedArtworkUri(track),
+        isActive: widget.controller.currentTrack?.id == track.id,
+      );
+    }).toList(growable: false);
+
     return SizedBox(
-      height: 236,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: albums.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 14),
-        itemBuilder: (context, index) {
-          final entry = albums[index];
-          return GestureDetector(
-            onTap: () => widget.onOpenAlbum(entry.key, entry.value),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(22),
-              child: SizedBox(
-                width: 204,
-                height: 236,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    TrackArtwork(
-                      uri: widget.controller
-                          .resolvedArtworkUri(entry.value.first),
-                      size: 236,
-                      borderRadius: 22,
-                      colorSeed: entry.key,
-                      heroTag:
-                          'art_${entry.value.first.sourceId}_${entry.value.first.id}',
-                    ),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            const Color(0x00000000),
-                            colors.background.withValues(alpha: 0.92),
-                          ],
-                          stops: const [0.42, 1.0],
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: 14,
-                      right: 14,
-                      bottom: 14,
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  entry.key,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                Text(
-                                  '${entry.value.length} tracks',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: colors.mutedForeground,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          GestureDetector(
-                            onTap: () => widget.controller
-                                .playTracks(entry.value, startIndex: 0),
-                            child: GlassSurface(
-                              borderRadius: BorderRadius.circular(999),
-                              padding: const EdgeInsets.all(8),
-                              child: const Icon(FLucideIcons.play, size: 16),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+      height: 244,
+      child: EditorialHeroCarousel(
+        items: items,
+        onOpenItem: (item) {
+          final entry = albums.firstWhere(
+            (e) =>
+                e.value.first.id == item.id &&
+                e.value.first.sourceId == item.sourceId,
           );
+          widget.controller.logger.info(
+            'Home: opened album "${entry.key}"',
+          );
+          widget.onOpenAlbum(entry.key, entry.value);
+        },
+        onPlayItem: (item) {
+          final entry = albums.firstWhere(
+            (e) =>
+                e.value.first.id == item.id &&
+                e.value.first.sourceId == item.sourceId,
+          );
+          widget.controller.playTracks(entry.value, startIndex: 0);
         },
       ),
     );
+  }
+
+  String _albumMetaBadge(List<Track> tracks) {
+    final lossless = tracks.any((t) {
+      final fmt = t.format?.toUpperCase() ?? '';
+      return fmt == 'FLAC' || fmt == 'WAV' || fmt == 'ALAC';
+    });
+    return lossless ? 'Lossless' : '${tracks.length} tracks';
   }
 
   Widget _sonicMixesShelf(
@@ -888,7 +865,7 @@ class _HomeViewState extends State<HomeView> {
                       size: 112,
                       borderRadius: 12,
                       colorSeed: track.title,
-                      heroTag: 'art_${track.sourceId}_${track.id}',
+                      heroTag: 'home_art_${track.sourceId}_${track.id}',
                     ),
                     const SizedBox(height: 8),
                     Text(

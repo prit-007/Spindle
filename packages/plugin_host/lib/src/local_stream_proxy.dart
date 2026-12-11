@@ -29,6 +29,18 @@ class LocalStreamProxy {
   /// Port the proxy is listening on, or `null` before [start].
   int? get port => _server?.port;
 
+  /// Computes the preroll start timestamp when resuming at a non-zero offset
+  /// so the container decoder receives an init segment + preroll (~10 s early)
+  /// (P2.7).
+  static Duration seekPrerollStart(
+    Duration resumeAt, {
+    Duration preroll = const Duration(seconds: 10),
+  }) {
+    if (resumeAt <= Duration.zero) return Duration.zero;
+    final shifted = resumeAt - preroll;
+    return shifted.isNegative ? Duration.zero : shifted;
+  }
+
   /// Starts the loopback HTTP server on an ephemeral port.
   Future<int> start() async {
     if (_server != null) return _server!.port;

@@ -10,11 +10,14 @@ import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/screens/album_view.dart';
 import 'package:app_ui/src/screens/home_view.dart';
 import 'package:app_ui/src/screens/library_view.dart';
+import 'package:app_ui/src/screens/now_playing_route.dart';
 import 'package:app_ui/src/screens/now_playing_view.dart';
 import 'package:app_ui/src/screens/plugins_view.dart';
+import 'package:app_ui/src/screens/radio_screen.dart';
 import 'package:app_ui/src/screens/search_view.dart';
 import 'package:app_ui/src/screens/settings_view.dart';
 import 'package:app_ui/src/widgets/command_palette_dialog.dart';
+import 'package:app_ui/src/widgets/desktop_inspector.dart';
 import 'package:app_ui/src/widgets/mini_player.dart';
 import 'package:app_ui/src/window_size_class.dart';
 
@@ -37,6 +40,7 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
     (label: 'Home', icon: FLucideIcons.house),
     (label: 'Library', icon: FLucideIcons.libraryBig),
     (label: 'Search', icon: FLucideIcons.search),
+    (label: 'Radio', icon: FLucideIcons.radio),
     (label: 'Plugins', icon: FLucideIcons.blocks),
     (label: 'Settings', icon: FLucideIcons.settings),
   ];
@@ -44,12 +48,21 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
   int _index = 0;
   bool _nowPlayingOpen = false;
   ({String title, List<Track> tracks})? _openAlbum;
+
+  /// Whether the screen is wide enough (≥1200dp) for the desktop inspector.
+  bool _isLargeScreen(BuildContext context) =>
+      MediaQuery.sizeOf(context).width >= 1200;
+
+  /// Tabs are built the first time they are opened, so startup does not pay
+  /// for the Library, Search, Plugins and Settings trees.
+  final Set<int> _visitedTabs = <int>{0};
+
   late final PerformanceMonitor _performanceMonitor;
 
   @override
   void initState() {
     super.initState();
-    _performanceMonitor = PerformanceMonitor()
+    _performanceMonitor = PerformanceMonitor(logger: widget.controller.logger)
       ..addListener(_onPerformanceChanged);
   }
 
@@ -67,10 +80,12 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
         controller: widget.controller,
         onOpenSearch: () {
           widget.controller.logger.info('Navigation: opened Search');
+          widget.controller.setNowPlayingVisible(false);
+          _setNowPlaying(false);
           setState(() {
-            _nowPlayingOpen = false;
             _openAlbum = null;
             _index = 2;
+            _visitedTabs.add(2);
           });
         },
       ),
@@ -93,7 +108,7 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
   void _handleBack() {
     if (_nowPlayingOpen) {
       widget.controller.logger.info('Navigation: closed Now Playing');
-      setState(() => _nowPlayingOpen = false);
+      _setNowPlaying(false);
       return;
     }
     if (_openAlbum != null) {
@@ -115,11 +130,36 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
       HapticFeedback.selectionClick();
     }
     widget.controller.logger.info('Navigation: opened $label');
+    widget.controller.setNowPlayingVisible(false);
+    _setNowPlaying(false);
     setState(() {
       _index = index;
       _openAlbum = null;
-      _nowPlayingOpen = false;
+      _visitedTabs.add(index);
     });
+  }
+
+  Widget _buildTabRoot(int index) {
+    return switch (index) {
+      0 => HomeView(
+        controller: widget.controller,
+        onOpenAlbum: _openAlbumView,
+      ),
+      1 => LibraryView(
+        controller: widget.controller,
+        onOpenAlbum: _openAlbumView,
+      ),
+      2 => SearchView(
+        controller: widget.controller,
+        onOpenAlbum: _openAlbumView,
+      ),
+      3 => RadioScreen(controller: widget.controller),
+      4 => PluginsView(controller: widget.controller),
+      _ => SettingsView(
+        controller: widget.controller,
+        onOpenPlugins: () => _openTab(4, 'Plugins'),
+      ),
+    };
   }
 
   void _setNowPlaying(bool open) {
@@ -128,7 +168,82 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
     widget.controller.logger.info(
       'Navigation: ${open ? 'opened' : 'closed'} Now Playing',
     );
-    setState(() => _nowPlayingOpen = open);
+    widget.controller.setNowPlayingVisible(open);
+    if (open) {
+      setState(() => _nowPlayingOpen = true);
+      final navigator = Navigator.maybeOf(context);
+      if (navigator != null) {
+        unawaited(
+          navigator
+              .push(
+                NowPlayingPageRoute(
+                  builder: (_) => NowPlayingView(
+                    controller: widget.controller,
+                    liteMode: _performanceMonitor.liteMode,
+                    onOpenAlbum: (albumTitle, tracks) {
+                      HapticFeedback.selectionClick();
+                      widget.controller.setNowPlayingVisible(false);
+                      setState(() => _nowPlayingOpen = false);
+                      _openAlbumView(albumTitle, tracks);
+                    },
+                    onClose: () {
+                      widget.controller.setNowPlayingVisible(false);
+                      setState(() => _nowPlayingOpen = false);
+                      Navigator.of(context).pop();
+                    },
+                  ),
+                  reducedMotion: _performanceMonitor.liteMode,
+                ),
+              )
+              .then((_) {})
+              .whenComplete(() {
+                if (mounted) setState(() => _nowPlayingOpen = false);
+              }),
+        );
+      }
+    } else {
+      setState(() => _nowPlayingOpen = false);
+      final navigator = Navigator.maybeOf(context);
+      if (navigator != null) {
+        navigator.pop();
+      }
+    }
+  }
+
+  /// Desktop inspector panel shown alongside the main tab content on large
+  /// screens (≥1200dp). Provides quick access to lyrics and the up-next queue
+  /// without leaving the current tab.
+  Widget _desktopContent(BuildContext context, bool compact, Widget body) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Main tab content takes the majority of the width.
+        Expanded(
+          flex: 3,
+          child: Column(
+            children: [
+              if (compact)
+                _ImmersiveTopHeader(
+                  key: const Key('immersive_shell_header'),
+                  title: _openAlbum?.title ?? _destinations[_index].label,
+                  controller: widget.controller,
+                  onBack: _openAlbum != null
+                      ? () => setState(() => _openAlbum = null)
+                      : null,
+                ),
+              Expanded(
+                child: body,
+              ),
+            ],
+          ),
+        ),
+        // Inspector panel on the right.
+        Expanded(
+          flex: 1,
+          child: DesktopInspector(controller: widget.controller),
+        ),
+      ],
+    );
   }
 
   @override
@@ -147,38 +262,55 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
         sizeClass == WindowSizeClass.medium;
 
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    final Widget body;
-    if (_openAlbum != null) {
-      body = AlbumView(
-        controller: widget.controller,
-        albumTitle: _openAlbum!.title,
-        tracks: _openAlbum!.tracks,
-        onBack: () {
-          widget.controller.logger.info('Navigation: closed album view');
-          setState(() => _openAlbum = null);
-        },
-      );
-    } else {
-      body = switch (_index) {
-        0 => HomeView(
-          controller: widget.controller,
-          onOpenAlbum: _openAlbumView,
+
+    // Tabs keep their state alive in an IndexedStack but only the selected one
+    // is onstage. Unvisited tabs are never built, so their subtrees cost
+    // nothing until the person opens them.
+    final tabs = IndexedStack(
+      key: const Key('shell_indexed_stack'),
+      index: _openAlbum == null ? _index : null,
+      children: [
+        for (var i = 0; i < _destinations.length; i++)
+          TickerMode(
+            key: Key('shell_tab_ticker_$i'),
+            enabled: i == _index && !_nowPlayingOpen && _openAlbum == null,
+            child: _visitedTabs.contains(i)
+                // Only the visible tab may contribute heroes: two alive tabs
+                // can show the same artwork and would collide on the tag.
+                ? HeroMode(
+                    enabled: i == _index && _openAlbum == null,
+                    child: _buildTabRoot(i),
+                  )
+                : const SizedBox.shrink(),
+          ),
+      ],
+    );
+
+    // The album is a sibling of the tabs so it can own its ticker mode and
+    // keep the (background) tabs from ticking while it is open.
+    final Widget body = Stack(
+      fit: StackFit.expand,
+      children: [
+        tabs,
+        TickerMode(
+          key: const Key('shell_album_ticker'),
+          enabled: _openAlbum != null && !_nowPlayingOpen,
+          child: _openAlbum == null
+              ? const SizedBox.shrink()
+              : AlbumView(
+                  controller: widget.controller,
+                  albumTitle: _openAlbum!.title,
+                  tracks: _openAlbum!.tracks,
+                  onBack: () {
+                    widget.controller.logger.info(
+                      'Navigation: closed album view',
+                    );
+                    setState(() => _openAlbum = null);
+                  },
+                ),
         ),
-        1 => LibraryView(
-          controller: widget.controller,
-          onOpenAlbum: _openAlbumView,
-        ),
-        2 => SearchView(
-          controller: widget.controller,
-          onOpenAlbum: _openAlbumView,
-        ),
-        3 => PluginsView(controller: widget.controller),
-        _ => SettingsView(
-          controller: widget.controller,
-          onOpenPlugins: () => _openTab(3, 'Plugins'),
-        ),
-      };
-    }
+      ],
+    );
 
     final content = Stack(
       children: [
@@ -219,52 +351,24 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
         Positioned.fill(
           child: SafeArea(
             bottom: false,
-            child: Column(
-              children: [
-                if (compact)
-                  _ImmersiveTopHeader(
-                    key: const Key('immersive_shell_header'),
-                    title: _openAlbum?.title ?? _destinations[_index].label,
-                    controller: widget.controller,
-                    onBack: _openAlbum != null
-                        ? () => setState(() => _openAlbum = null)
-                        : null,
-                  ),
-                Expanded(
-                  child: AnimatedSwitcher(
-                    duration: disableAnimations
-                        ? Duration.zero
-                        : const Duration(milliseconds: 240),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    transitionBuilder: (child, animation) {
-                      final isAlbum = child.key is ValueKey<String> &&
-                          (child.key as ValueKey<String>)
-                              .value
-                              .startsWith('album:');
-                      final slide = Tween<Offset>(
-                        begin: isAlbum
-                            ? const Offset(0.08, 0)
-                            : const Offset(0, 0.02),
-                        end: Offset.zero,
-                      ).animate(animation);
-                      return FadeTransition(
-                        opacity: animation,
-                        child: SlideTransition(position: slide, child: child),
-                      );
-                    },
-                    child: KeyedSubtree(
-                      key: ValueKey(
-                        _openAlbum != null
-                            ? 'album:${_openAlbum!.title}'
-                            : 'tab:$_index',
+            child: _isLargeScreen(context)
+                ? _desktopContent(context, compact, body)
+                : Column(
+                    children: [
+                      if (compact)
+                        _ImmersiveTopHeader(
+                          key: const Key('immersive_shell_header'),
+                          title: _openAlbum?.title ?? _destinations[_index].label,
+                          controller: widget.controller,
+                          onBack: _openAlbum != null
+                              ? () => setState(() => _openAlbum = null)
+                              : null,
+                        ),
+                      Expanded(
+                        child: body,
                       ),
-                      child: body,
-                    ),
+                    ],
                   ),
-                ),
-              ],
-            ),
           ),
         ),
         Positioned(
@@ -441,54 +545,8 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
           RepaintBoundary(
             child: TickerMode(
               enabled: !_nowPlayingOpen,
-              child: Offstage(
-                offstage: _nowPlayingOpen,
-                child: IgnorePointer(
-                  ignoring: _nowPlayingOpen,
-                  child: ExcludeSemantics(
-                    excluding: _nowPlayingOpen,
-                    child: shellRoot,
-                  ),
-                ),
-              ),
+              child: shellRoot,
             ),
-          ),
-          AnimatedSwitcher(
-            duration: disableAnimations
-                ? Duration.zero
-                : (_performanceMonitor.liteMode
-                    ? const Duration(milliseconds: 190)
-                    : const Duration(milliseconds: 380)),
-            switchInCurve: Curves.easeInOutCubic,
-            switchOutCurve: Curves.easeInOutCubic,
-            transitionBuilder: (child, animation) {
-              final slide = Tween<Offset>(
-                begin: const Offset(0, 0.12),
-                end: Offset.zero,
-              ).animate(animation);
-              return FadeTransition(
-                opacity: animation,
-                child: SlideTransition(position: slide, child: child),
-              );
-            },
-            child: _nowPlayingOpen
-                ? RepaintBoundary(
-                    key: const ValueKey('now_playing_root'),
-                    child: FScaffold(
-                      childPad: false,
-                      child: NowPlayingView(
-                        controller: widget.controller,
-                        liteMode: _performanceMonitor.liteMode,
-                        onOpenAlbum: (albumTitle, tracks) {
-                          HapticFeedback.selectionClick();
-                          setState(() => _nowPlayingOpen = false);
-                          _openAlbumView(albumTitle, tracks);
-                        },
-                        onClose: () => _setNowPlaying(false),
-                      ),
-                    ),
-                  )
-                : const SizedBox.shrink(key: ValueKey('now_playing_closed')),
           ),
         ],
           ),

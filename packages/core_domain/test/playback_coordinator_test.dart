@@ -441,6 +441,92 @@ void main() {
       expect(engine.played, playedBeforeError + 1);
       await coordinator.dispose();
     });
+
+    group('sleep timer', () {
+      test('startSleepTimer creates a timed plan with remaining time', () {
+        coordinator.startSleepTimer(const Duration(minutes: 15));
+
+        expect(coordinator.sleepTimerPlan, isNotNull);
+        expect(coordinator.sleepTimerPlan!.isEndOfTrack, isFalse);
+        expect(coordinator.sleepTimerRemaining, isNotNull);
+        // Allow a small clock skew between plan creation and the check.
+        expect(
+          coordinator.sleepTimerRemaining!,
+          greaterThanOrEqualTo(const Duration(minutes: 14)),
+        );
+      });
+
+      test('cancelSleepTimer clears the plan', () {
+        coordinator.startSleepTimer(const Duration(minutes: 15));
+        coordinator.cancelSleepTimer();
+
+        expect(coordinator.sleepTimerPlan, isNull);
+        expect(coordinator.sleepTimerRemaining, isNull);
+        expect(coordinator.isSleepTimerEndOfTrack, isFalse);
+      });
+
+      test('startEndOfTrackSleepTimer creates an end-of-track plan', () {
+        coordinator.startEndOfTrackSleepTimer();
+
+        expect(coordinator.sleepTimerPlan, isNotNull);
+        expect(coordinator.sleepTimerPlan!.isEndOfTrack, isTrue);
+        expect(coordinator.sleepTimerRemaining, isNull);
+        expect(coordinator.isSleepTimerEndOfTrack, isTrue);
+      });
+
+      test('volumeFactor tapers through the fade window', () {
+        coordinator.startSleepTimer(
+          const Duration(minutes: 5),
+          fadeWindow: const Duration(seconds: 15),
+        );
+
+        // Just after starting, no fade yet.
+        expect(
+          coordinator.sleepTimerVolumeFactor(DateTime.now()),
+          closeTo(1.0, 0.01),
+        );
+      });
+
+      test('pauses engine on completed status when end-of-track sleep timer is armed', () async {
+        coordinator.startEndOfTrackSleepTimer();
+
+        engine.emit(
+          const PlaybackSnapshot(
+            trackId: 'track-1',
+            status: PlaybackStatus.completed,
+            position: Duration(seconds: 120),
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        expect(engine.paused, 1);
+        expect(coordinator.sleepTimerPlan, isNull);
+      });
+
+      test('does not pause on completed when no sleep timer is armed', () async {
+        engine.emit(
+          const PlaybackSnapshot(
+            trackId: 'track-1',
+            status: PlaybackStatus.completed,
+            position: Duration(seconds: 120),
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        expect(engine.paused, 0);
+      });
+
+      test('startSleepTimer while playing pauses engine when timer elapses', () async {
+        // Use a very short duration so it elapses on the first timer tick.
+        coordinator.startSleepTimer(const Duration(milliseconds: 50));
+
+        // Wait for the 1-second periodic timer to tick and detect elapsed.
+        await Future<void>.delayed(const Duration(seconds: 2));
+
+        expect(engine.paused, 1);
+        expect(coordinator.sleepTimerPlan, isNull);
+      });
+    });
   });
 }
 

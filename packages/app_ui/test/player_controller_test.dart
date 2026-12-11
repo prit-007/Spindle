@@ -330,6 +330,29 @@ void main() {
     expect(controller.queue.tracks[1].id, 'c3');
   });
 
+  test('getListeningStats computes aggregates from play history', () async {
+    final controller = PlayerController();
+    addTearDown(controller.dispose);
+
+    // Play a track 3 times via _recordRecentlyPlayed (internal path)
+    // Use playLibraryTrack which records plays
+    await controller.playLibraryTrack(0);
+    await controller.playLibraryTrack(0);
+    await controller.playLibraryTrack(1);
+
+    final stats = await controller.getListeningStats();
+
+    expect(stats.totalPlays, greaterThanOrEqualTo(3));
+    expect(stats.hasHistory, isTrue);
+    expect(stats.uniqueTracks, greaterThanOrEqualTo(1));
+    expect(stats.uniqueArtists, greaterThanOrEqualTo(1));
+    expect(stats.topTracks.isNotEmpty, isTrue);
+    expect(stats.topArtists.isNotEmpty, isTrue);
+    expect(stats.averageMinutesPerPlay, greaterThanOrEqualTo(0.0));
+    expect(stats.firstPlayAt, isNotNull);
+    expect(stats.lastPlayAt, isNotNull);
+  });
+
   test('plugin callbacks expose plugin list, toggle, and Smart Replace', () async {
     var toggledId = '';
     var toggledValue = false;
@@ -540,6 +563,239 @@ void main() {
       PlayerController.demoLibrary.take(2).toList(),
     );
     expect(copilot.suggestions, isNotEmpty);
+  });
+
+  group('library filters', () {
+    late List<Track> mixedTracks;
+
+    setUp(() {
+      mixedTracks = [
+        Track(
+          id: 't1', title: 'Lossless Track', artist: 'Artist A',
+          sourceId: 'local', format: 'FLAC', bitrate: 1411,
+          trackNumber: 1, discNumber: 1, album: 'Album A',
+        ),
+        Track(
+          id: 't2', title: 'Lossy Track', artist: 'Artist A',
+          sourceId: 'local', format: 'MP3', bitrate: 320,
+          trackNumber: 2, discNumber: 1, album: 'Album A',
+        ),
+        Track(
+          id: 't3', title: 'Plugin Track', artist: 'Artist B',
+          sourceId: 'opensubsonic', format: 'OPUS', bitrate: 160,
+          album: null,
+        ),
+        Track(
+          id: 't4', title: 'No Number Track', artist: 'Artist C',
+          sourceId: 'local', format: 'FLAC',
+          album: 'Album C',
+        ),
+      ];
+    });
+
+    test('source filter retains only matching source tracks', () {
+      final controller = PlayerController(
+        libraryTracks: mixedTracks,
+      );
+      addTearDown(controller.dispose);
+
+      controller.setLibrarySourceFilter('local');
+      final filtered = controller.sortedLibraryTracks;
+      expect(filtered.length, 3);
+      expect(filtered.every((t) => t.sourceId == 'local'), isTrue);
+
+      controller.setLibrarySourceFilter('opensubsonic');
+      final filtered2 = controller.sortedLibraryTracks;
+      expect(filtered2.length, 1);
+      expect(filtered2.single.id, 't3');
+
+      controller.setLibrarySourceFilter(null);
+      expect(controller.sortedLibraryTracks.length, 4);
+    });
+
+    test('format filter retains only matching format tracks', () {
+      final controller = PlayerController(
+        libraryTracks: mixedTracks,
+      );
+      addTearDown(controller.dispose);
+
+      controller.toggleLibraryFormatFilter('FLAC');
+      final filtered = controller.sortedLibraryTracks;
+      expect(filtered.length, 2);
+      expect(filtered.every((t) => t.format == 'FLAC'), isTrue);
+
+      // Toggle FLAC off -> back to all tracks
+      controller.toggleLibraryFormatFilter('FLAC');
+      final filtered2 = controller.sortedLibraryTracks;
+      expect(filtered2.length, 4);
+
+      // Add MP3 filter -> only MP3 tracks
+      controller.toggleLibraryFormatFilter('MP3');
+      final filtered3 = controller.sortedLibraryTracks;
+      expect(filtered3.length, 1);
+      expect(filtered3.single.id, 't2');
+
+      controller.clearLibraryFormatFilters();
+      expect(controller.sortedLibraryTracks.length, 4);
+      expect(controller.libraryFormatFilters, isEmpty);
+    });
+
+    test('lossless only filter retains lossless tracks', () {
+      final controller = PlayerController(
+        libraryTracks: mixedTracks,
+      );
+      addTearDown(controller.dispose);
+
+      controller.setLibraryLosslessOnly(true);
+      final filtered = controller.sortedLibraryTracks;
+      expect(filtered.length, 2);
+      expect(filtered.any((t) => t.id == 't1'), isTrue);
+      expect(filtered.any((t) => t.id == 't4'), isTrue);
+      expect(filtered.any((t) => t.id == 't2'), isFalse);
+      expect(filtered.any((t) => t.id == 't3'), isFalse);
+
+      controller.setLibraryLosslessOnly(false);
+      expect(controller.sortedLibraryTracks.length, 4);
+    });
+
+    test('album complete only filter retains tracks with track/disc numbers', () {
+      final controller = PlayerController(
+        libraryTracks: mixedTracks,
+      );
+      addTearDown(controller.dispose);
+
+      controller.setLibraryAlbumCompleteOnly(true);
+      final filtered = controller.sortedLibraryTracks;
+      expect(filtered.length, 2);
+      expect(filtered.any((t) => t.id == 't1'), isTrue);
+      expect(filtered.any((t) => t.id == 't2'), isTrue);
+      expect(filtered.any((t) => t.id == 't3'), isFalse);
+      expect(filtered.any((t) => t.id == 't4'), isFalse);
+
+      controller.setLibraryAlbumCompleteOnly(false);
+      expect(controller.sortedLibraryTracks.length, 4);
+    });
+
+    test('all filters combined narrow results correctly', () {
+      final controller = PlayerController(
+        libraryTracks: mixedTracks,
+      );
+      addTearDown(controller.dispose);
+
+      controller.setLibrarySourceFilter('local');
+      controller.toggleLibraryFormatFilter('FLAC');
+      controller.setLibraryLosslessOnly(true);
+      controller.setLibraryAlbumCompleteOnly(true);
+
+      final filtered = controller.sortedLibraryTracks;
+      expect(filtered.length, 1);
+      expect(filtered.single.id, 't1');
+    });
+
+    test('clearLibraryFilters resets all filters', () {
+      final controller = PlayerController(
+        libraryTracks: mixedTracks,
+      );
+      addTearDown(controller.dispose);
+
+      controller.setLibrarySourceFilter('local');
+      controller.toggleLibraryFormatFilter('FLAC');
+      controller.setLibraryLosslessOnly(true);
+      controller.setLibraryAlbumCompleteOnly(true);
+
+      expect(controller.hasLibraryFilters, isTrue);
+
+      controller.clearLibraryFilters();
+
+      expect(controller.hasLibraryFilters, isFalse);
+      expect(controller.librarySourceFilter, isNull);
+      expect(controller.libraryFormatFilters, isEmpty);
+      expect(controller.libraryLosslessOnly, isFalse);
+      expect(controller.libraryAlbumCompleteOnly, isFalse);
+      expect(controller.sortedLibraryTracks.length, 4);
+    });
+  });
+
+  group('lyrics providers', () {
+    test('default providers are ordered by priority', () {
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
+
+      final providers = controller.lyricsProviders;
+      expect(providers.length, 4);
+      expect(providers[0].name, 'Cache');
+      expect(providers[0].priority, 0);
+      expect(providers[1].name, 'Embedded Tags');
+      expect(providers[1].priority, 1);
+      expect(providers[2].name, 'Sidecar Files');
+      expect(providers[2].priority, 2);
+      expect(providers[3].name, 'LRCLIB');
+      expect(providers[3].priority, 3);
+      expect(providers.every((p) => p.enabled), isTrue);
+    });
+
+    test('setLyricsProviderPriority reorders providers', () {
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
+
+      controller.setLyricsProviderPriority('LRCLIB', 0);
+      final providers = controller.lyricsProviders;
+      expect(providers[0].name, 'LRCLIB');
+      expect(providers[0].priority, 0);
+      expect(providers[1].name, 'Cache');
+      expect(providers[1].priority, 1);
+      expect(providers[2].name, 'Embedded Tags');
+      expect(providers[2].priority, 2);
+      expect(providers[3].name, 'Sidecar Files');
+      expect(providers[3].priority, 3);
+    });
+
+    test('toggleLyricsProviderEnabled flips enabled state', () {
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
+
+      expect(controller.lyricsProviders.firstWhere((p) => p.name == 'LRCLIB').enabled, isTrue);
+
+      controller.toggleLyricsProviderEnabled('LRCLIB');
+      expect(controller.lyricsProviders.firstWhere((p) => p.name == 'LRCLIB').enabled, isFalse);
+
+      controller.toggleLyricsProviderEnabled('LRCLIB');
+      expect(controller.lyricsProviders.firstWhere((p) => p.name == 'LRCLIB').enabled, isTrue);
+    });
+
+    test('reorderLyricsProviders moves provider to new index', () {
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
+
+      controller.reorderLyricsProviders(3, 0);
+      final providers = controller.lyricsProviders;
+      expect(providers[0].name, 'LRCLIB');
+      expect(providers[0].priority, 0);
+      expect(providers[1].name, 'Cache');
+      expect(providers[1].priority, 1);
+      expect(providers[2].name, 'Embedded Tags');
+      expect(providers[2].priority, 2);
+      expect(providers[3].name, 'Sidecar Files');
+      expect(providers[3].priority, 3);
+    });
+
+    test('setLyricsProviderPriority with unknown name is no-op', () {
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
+
+      controller.setLyricsProviderPriority('Unknown', 0);
+      expect(controller.lyricsProviders.length, 4);
+      expect(controller.lyricsProviders[0].name, 'Cache');
+    });
+
+    test('toggleLyricsProviderEnabled with unknown name is no-op', () {
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
+
+      controller.toggleLyricsProviderEnabled('Unknown');
+      expect(controller.lyricsProviders.length, 4);
+      expect(controller.lyricsProviders.every((p) => p.enabled), isTrue);
+    });
   });
 }
 

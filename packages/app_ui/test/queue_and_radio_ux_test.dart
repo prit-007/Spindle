@@ -313,4 +313,100 @@ void main() {
       expect(find.byKey(const Key('alphabet_scrub_rail')), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'Phase 1 Slice 1 & 2: Queue lock, saveQueueAsPlaylist, end-of-track sleep timer, and IndexedStack + TickerMode tab preservation',
+    (tester) async {
+      tester.view.physicalSize = const Size(420, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
+      await controller.playTracks(controller.libraryTracks, startIndex: 0);
+      final initialCount = controller.queue.tracks.length;
+
+      // 1. Queue lock blocks clearUpcoming until unlocked.
+      controller.toggleQueueLock();
+      expect(controller.isQueueLocked, isTrue);
+      controller.clearUpcoming();
+      expect(controller.queue.tracks.length, initialCount);
+
+      controller.toggleQueueLock();
+      expect(controller.isQueueLocked, isFalse);
+
+      // 2. Save Queue as Playlist.
+      final saved = await controller.saveQueueAsPlaylist('Phase 1 Mix');
+      expect(saved, isNotNull);
+      expect(saved!.name, 'Phase 1 Mix');
+      expect(saved.tracks.length, initialCount);
+
+      // 3. Sleep Timer End of Track pauses on next track transition.
+      await controller.togglePlay();
+      controller.startEndOfTrackSleepTimer();
+      expect(controller.isSleepTimerEndOfTrack, isTrue);
+      expect(controller.isPlaying, isTrue);
+      controller.next();
+      await tester.pump();
+      expect(controller.isSleepTimerEndOfTrack, isFalse);
+      expect(controller.isPlaying, isFalse);
+
+      // 4. AdaptiveShell uses IndexedStack + TickerMode and preserves tab scroll offset.
+      await tester.pumpWidget(
+        _wrap(
+          FScaffold(
+            childPad: false,
+            child: MusicPlayerApp(controller: controller),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.byKey(const Key('shell_indexed_stack')), findsOneWidget);
+      expect(
+        tester
+            .widget<TickerMode>(find.byKey(const Key('shell_tab_ticker_0')))
+            .enabled,
+        isTrue,
+      );
+      expect(
+        tester
+            .widget<TickerMode>(
+              find.byKey(
+                const Key('shell_tab_ticker_1'),
+                skipOffstage: false,
+              ),
+            )
+            .enabled,
+        isFalse,
+      );
+
+      // Switch to Library, scroll down, switch to Search, switch back to Library.
+      await tester.tap(find.text('Library').last);
+      await tester.pump(const Duration(milliseconds: 200));
+      final libScroll = find.descendant(
+        of: find.byType(LibraryView),
+        matching: find.byType(CustomScrollView),
+      );
+      await tester.drag(libScroll.first, const Offset(0, -180));
+      await tester.pump(const Duration(milliseconds: 100));
+      final scrolledOffset = tester
+          .widget<CustomScrollView>(libScroll.first)
+          .controller!
+          .offset;
+      expect(scrolledOffset, greaterThan(0));
+
+      await tester.tap(find.text('Search').last);
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.tap(find.text('Library').last);
+      await tester.pump(const Duration(milliseconds: 150));
+
+      final restoredOffset = tester
+          .widget<CustomScrollView>(libScroll.first)
+          .controller!
+          .offset;
+      expect(restoredOffset, scrolledOffset);
+    },
+  );
 }

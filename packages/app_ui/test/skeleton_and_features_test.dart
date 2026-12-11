@@ -241,7 +241,7 @@ void main() {
         textDirection: TextDirection.ltr,
         child: FTheme(
           data: buildStudioDarkTheme(touch: false),
-          child: const LyricsShareDialog(
+          child: LyricsShareDialog(
             track: Track(
               id: 't1',
               title: 'Night Drive',

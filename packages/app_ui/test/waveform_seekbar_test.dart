@@ -91,4 +91,50 @@ void main() {
     expect(seek, isNotNull);
     expect(seek!, closeTo(0.6, 0.05));
   });
+
+  testWidgets('emits scrub start/update/end as track-relative durations', (
+    tester,
+  ) async {
+    final starts = <Duration>[];
+    final updates = <Duration>[];
+    final ends = <Duration>[];
+
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: SizedBox(
+            width: 200,
+            child: WaveformSeekbar(
+              peaks: const [0.3, 0.7, 0.5, 0.9, 0.4, 0.6],
+              color: const Color(0xFF222222),
+              playedColor: const Color(0xFFF59E0B),
+              progress: 0.25,
+              duration: const Duration(minutes: 4),
+              onScrubStart: starts.add,
+              onScrubUpdate: updates.add,
+              onScrubEnd: ends.add,
+              onScrubCancel: (_) {},
+              onSeek: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final topLeft = tester.getTopLeft(find.byType(WaveformSeekbar));
+    final gesture = await tester.startGesture(topLeft + const Offset(40, 28));
+    await gesture.moveTo(topLeft + const Offset(80, 28));
+    await tester.pump(const Duration(milliseconds: 20));
+    await gesture.moveTo(topLeft + const Offset(120, 28));
+    await tester.pump(const Duration(milliseconds: 50));
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(starts, hasLength(1));
+    expect(updates, isNotEmpty);
+    expect(ends, hasLength(1));
+    // 4 min * 0.6 = 144 s at the release point.
+    expect(ends.single.inSeconds, closeTo(144, 4));
+  });
 }
