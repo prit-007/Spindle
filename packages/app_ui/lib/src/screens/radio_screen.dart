@@ -13,6 +13,10 @@ import 'package:app_ui/src/widgets/track_artwork.dart';
 /// Provides a list of configured live radio stations with play/pause controls,
 /// stream metadata (format, bitrate, sample rate), and add/remove station
 /// actions. Live stream tracks are identified by [Track.isLiveStream].
+///
+/// Supports scanning external radio directories (e.g. Radio Browser API) via
+/// plugin callbacks, with genre/country/bitrate filtering and one-tap add to
+/// library.
 class RadioScreen extends StatefulWidget {
   const RadioScreen({
     required this.controller,
@@ -26,6 +30,22 @@ class RadioScreen extends StatefulWidget {
 }
 
 class _RadioScreenState extends State<RadioScreen> {
+  final _genreController = TextEditingController();
+  final _countryController = TextEditingController();
+  final _bitrateController = TextEditingController();
+  String? _scanGenre;
+  String? _scanCountry;
+  int? _scanBitrate;
+  bool _showScanResults = false;
+
+  @override
+  void dispose() {
+    _genreController.dispose();
+    _countryController.dispose();
+    _bitrateController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -34,6 +54,7 @@ class _RadioScreenState extends State<RadioScreen> {
         final liveTracks = widget.controller.libraryTracks
             .where((t) => t.isLiveStream)
             .toList(growable: false);
+        final scanned = widget.controller.radioStations;
         final colors = context.theme.colors;
         final currentTrack = widget.controller.currentTrack;
         final isCurrentLive = currentTrack != null && currentTrack.isLiveStream;
@@ -69,6 +90,41 @@ class _RadioScreenState extends State<RadioScreen> {
               const SizedBox(height: 16),
             ],
 
+            // Station scanning section
+            _ScanControls(
+              controller: widget.controller,
+              isScanning: widget.controller.isScanningRadio,
+              genre: _scanGenre,
+              country: _scanCountry,
+              bitrate: _scanBitrate,
+              genreController: _genreController,
+              countryController: _countryController,
+              bitrateController: _bitrateController,
+              onScan: _scanRadioStations,
+              onClearFilters: _clearScanFilters,
+              onToggleResults: () =>
+                  setState(() => _showScanResults = !_showScanResults),
+            ),
+            const SizedBox(height: 16),
+
+            if (_showScanResults && scanned.isNotEmpty) ...[
+              Text(
+                'Scanned Stations (${scanned.length})',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: colors.mutedForeground,
+                ),
+              ),
+              const SizedBox(height: 8),
+              ...scanned.map((track) => _ScanStationTile(
+                controller: widget.controller,
+                track: track,
+                isPlaying: isCurrentLive && currentTrack.id == track.id,
+              )),
+              const SizedBox(height: 16),
+            ],
+
             // Station list
             Text(
               'Stations (${liveTracks.length})',
@@ -100,8 +156,8 @@ class _RadioScreenState extends State<RadioScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Add tracks with isLiveStream enabled to your library '
-                      'to use them as radio stations.',
+                      'Scan the radio directory above to discover stations, '
+                      'or add tracks with isLiveStream enabled to your library.',
                       style: TextStyle(
                         fontSize: 12,
                         color: colors.mutedForeground,
@@ -144,6 +200,255 @@ class _RadioScreenState extends State<RadioScreen> {
             ),
           ],
         );
+      },
+    );
+  }
+
+  Future<void> _scanRadioStations() async {
+    try {
+      await widget.controller.scanRadioStations(
+        genre: _scanGenre,
+        country: _scanCountry,
+        bitrate: _scanBitrate,
+      );
+      setState(() => _showScanResults = true);
+    } catch (e) {
+      // Error already surfaced via controller notifications; ignore here.
+    }
+  }
+
+  void _clearScanFilters() {
+    _genreController.clear();
+    _countryController.clear();
+    _bitrateController.clear();
+    setState(() {
+      _scanGenre = null;
+      _scanCountry = null;
+      _scanBitrate = null;
+    });
+  }
+}
+
+/// Scan controls: filters + scan button.
+class _ScanControls extends StatelessWidget {
+  const _ScanControls({
+    required this.controller,
+    required this.isScanning,
+    required this.genre,
+    required this.country,
+    required this.bitrate,
+    required this.genreController,
+    required this.countryController,
+    required this.bitrateController,
+    required this.onScan,
+    required this.onClearFilters,
+    required this.onToggleResults,
+  });
+
+  final PlayerController controller;
+  final bool isScanning;
+  final String? genre;
+  final String? country;
+  final int? bitrate;
+  final TextEditingController genreController;
+  final TextEditingController countryController;
+  final TextEditingController bitrateController;
+  final VoidCallback onScan;
+  final VoidCallback onClearFilters;
+  final VoidCallback onToggleResults;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    final hasFilters = genre != null || country != null || bitrate != null;
+
+    return GlassSurface(
+      borderRadius: BorderRadius.circular(16),
+      accentBorderColor: colors.primary.withValues(alpha: 0.3),
+      opacity: 0.72,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text(
+                'Scan Radio Directory',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: colors.foreground,
+                ),
+              ),
+              const Spacer(),
+              GestureDetector(
+                onTap: onToggleResults,
+                child: Text(
+                  isScanning ? 'Scanning…' : 'Results',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: colors.primary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: FTextField(
+                  control: FTextFieldControl.managed(
+                    controller: genreController,
+                    onChange: (v) {},
+                  ),
+                  hint: 'Genre (e.g. jazz, rock)',
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FTextField(
+                  control: FTextFieldControl.managed(
+                    controller: countryController,
+                    onChange: (v) {},
+                  ),
+                  hint: 'Country (e.g. us, uk)',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: FTextField(
+                  control: FTextFieldControl.managed(
+                    controller: bitrateController,
+                    onChange: (v) {},
+                  ),
+                  hint: 'Min bitrate (kbps)',
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 88,
+                child: FButton(
+                  key: const Key('radio_scan_btn'),
+                  variant: FButtonVariant.primary,
+                  onPress: isScanning ? null : onScan,
+                  child: isScanning
+                      ? const FCircularProgress()
+                      : const Text('Scan'),
+                ),
+              ),
+            ],
+          ),
+          if (hasFilters) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FButton(
+                variant: FButtonVariant.ghost,
+                onPress: onClearFilters,
+                child: const Text('Clear filters'),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Individual scanned station tile.
+class _ScanStationTile extends StatelessWidget {
+  const _ScanStationTile({
+    required this.controller,
+    required this.track,
+    required this.isPlaying,
+  });
+
+  final PlayerController controller;
+  final Track track;
+  final bool isPlaying;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+
+    return FTile(
+      key: Key('radio_scan_station_${track.id}'),
+      prefix: TrackArtwork(
+        uri: track.artworkUri,
+        size: 44,
+        borderRadius: 8,
+        active: isPlaying,
+        colorSeed: track.album ?? track.artist,
+      ),
+      title: Text(
+        track.title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: isPlaying ? colors.primary : colors.foreground,
+        ),
+      ),
+      subtitle: track.artist.isNotEmpty
+          ? Text(
+              track.artist,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: colors.mutedForeground,
+              ),
+            )
+          : null,
+      suffix: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (track.format != null)
+            Text(
+              track.format!.toUpperCase(),
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                color: colors.mutedForeground,
+              ),
+            ),
+          const SizedBox(width: 8),
+          FButton(
+            size: FButtonSizeVariant.xs,
+            variant: isPlaying ? FButtonVariant.destructive : FButtonVariant.ghost,
+            onPress: () {
+              if (isPlaying) {
+                unawaited(controller.togglePlay());
+              } else {
+                unawaited(controller.playTracks([track]));
+              }
+            },
+            child: Icon(
+              isPlaying ? FLucideIcons.stopCircle : FLucideIcons.playCircle,
+              size: 14,
+            ),
+          ),
+          const SizedBox(width: 8),
+          FButton(
+            size: FButtonSizeVariant.xs,
+            variant: FButtonVariant.outline,
+            onPress: () async {
+              await controller.addRadioStation(track);
+            },
+            child: const Icon(FLucideIcons.plus, size: 14),
+          ),
+        ],
+      ),
+      selected: isPlaying,
+      onPress: () {
+        unawaited(controller.playTracks([track]));
       },
     );
   }
