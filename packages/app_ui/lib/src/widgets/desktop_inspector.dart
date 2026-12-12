@@ -225,6 +225,7 @@ class _UpNextList extends StatelessWidget {
           key: Key('inspector_queue_$index'),
           prefix: TrackArtwork(
             uri: controller.resolvedArtworkUri(track),
+                      thumbnailUri: controller.resolvedThumbnailUri(track),
             size: 32,
             borderRadius: 6,
             active: isCurrent,

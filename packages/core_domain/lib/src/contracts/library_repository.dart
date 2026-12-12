@@ -14,6 +14,9 @@ abstract interface class LibraryRepository {
 
   /// Remove a track by domain id.
   Future<void> removeTrack(String trackId);
+
+  /// Updates only the duration for [trackId]. No-op when the track is missing.
+  Future<void> updateTrackDuration(String trackId, Duration duration);
 }
 
 /// Persistence boundary for cached lyrics.

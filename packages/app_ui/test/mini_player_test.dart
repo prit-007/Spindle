@@ -99,7 +99,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.pumpWidget(
-      _wrap(MiniPlayer(controller: controller, onOpenNowPlaying: () => opened = true)),
+      _wrap(MiniPlayer(controller: controller, onOpenNowPlaying: (_) => opened = true)),
     );
     await tester.pumpAndSettle();
 

@@ -144,4 +144,27 @@ void main() {
     expect(loaded.waveformPeaks![1], closeTo(0.5, 0.01));
     expect(loaded.waveformPeaks![2], closeTo(1.0, 0.01));
   });
+
+  test('updateTrackDuration heals zero-duration rows without touching metadata', () async {
+    await repo.upsertTracks([
+      sampleTrack('t1', title: 'Unknown', duration: Duration.zero),
+    ]);
+
+    await repo.updateTrackDuration('t1', const Duration(minutes: 3, seconds: 14));
+
+    final loaded = (await repo.allTracks()).single;
+    expect(loaded.id, 't1');
+    expect(loaded.title, 'Unknown');
+    expect(loaded.duration, const Duration(minutes: 3, seconds: 14));
+  });
+
+  test('updateTrackDuration ignores non-positive or missing ids', () async {
+    await repo.upsertTracks([sampleTrack('t1', duration: const Duration(seconds: 5))]);
+
+    await repo.updateTrackDuration('t1', Duration.zero);
+    await repo.updateTrackDuration('missing', const Duration(seconds: 9));
+
+    final loaded = (await repo.allTracks()).single;
+    expect(loaded.duration, const Duration(seconds: 5));
+  });
 }

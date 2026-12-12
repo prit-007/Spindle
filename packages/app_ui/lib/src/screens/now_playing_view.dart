@@ -25,6 +25,7 @@ import 'package:app_ui/src/widgets/waveform_seekbar.dart';
 import 'package:app_ui/src/window_size_class.dart';
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart' hide RepeatMode;
 import 'package:forui/forui.dart';
 import 'package:local_ai/local_ai.dart';
@@ -158,10 +159,24 @@ double _lyricsTextSize = 1.0;
   /// Coalesces high-frequency playhead updates into ~12 fps lyric rebuilds.
   void _pushLyricsPosition() {
     final next = _smoothedProgress.value;
-    if ((next - _lyricsPosition.value).abs() >=
+    if ((next - _lyricsPosition.value).abs() <
         const Duration(milliseconds: 80)) {
-      _lyricsPosition.value = next;
+      return;
     }
+    final phase = WidgetsBinding.instance.schedulerPhase;
+    final building = phase == SchedulerPhase.persistentCallbacks ||
+        phase == SchedulerPhase.midFrameMicrotasks;
+    if (building) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if ((_smoothedProgress.value - _lyricsPosition.value).abs() >=
+            const Duration(milliseconds: 80)) {
+          _lyricsPosition.value = _smoothedProgress.value;
+        }
+      });
+      return;
+    }
+    _lyricsPosition.value = next;
   }
 
   void _syncBreathing() {
@@ -731,6 +746,7 @@ double _lyricsTextSize = 1.0;
                                 sourceId: track.sourceId,
                                 trackId: track.id,
                                 artworkUri: controller.resolvedArtworkUri(track),
+                                thumbnailUri: controller.resolvedThumbnailUri(track),
                                 size: artSize,
                                 isPlaying: isPlaying,
                                 accentColor: tint,
@@ -1629,6 +1645,7 @@ double _lyricsTextSize = 1.0;
                             prefix: TrackArtwork(
                               key: Key('queue_poster_$index'),
                               uri: controller.resolvedArtworkUri(item),
+                    thumbnailUri: controller.resolvedThumbnailUri(item),
                               size: 44,
                               borderRadius: 10,
                               icon: active ? FLucideIcons.volume2 : FLucideIcons.disc3,
@@ -1752,6 +1769,7 @@ double _lyricsTextSize = 1.0;
     }
     return TrackArtwork(
       uri: uri,
+      thumbnailUri: controller.resolvedThumbnailUri(track),
       size: size,
       borderRadius: 16,
     );

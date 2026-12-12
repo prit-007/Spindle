@@ -16,6 +16,7 @@ import 'package:app_ui/src/widgets/studio_skeleton.dart';
 import 'package:app_ui/src/widgets/track_action_sheet.dart';
 import 'package:app_ui/src/widgets/layout_editor_sheet.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
+import 'package:app_ui/src/widgets/section_morph_route.dart';
 
 /// Editorial & Bento Home Dashboard: time-aware greeting, stadium mood/filter
 /// pills, Jump Back In bento grid, 4-row Quick Picks matrix, On Rotation album
@@ -28,7 +29,7 @@ class HomeView extends StatefulWidget {
   });
 
   final PlayerController controller;
-  final void Function(String albumTitle, List<Track> tracks) onOpenAlbum;
+  final void Function(String albumTitle, List<Track> tracks, [Rect? sourceRect]) onOpenAlbum;
 
   @override
   State<HomeView> createState() => _HomeViewState();
@@ -338,6 +339,7 @@ class _HomeViewState extends State<HomeView> {
                       mainAxisSize: MainAxisSize.min,
                       prefix: TrackArtwork(
                         uri: widget.controller.resolvedArtworkUri(spotlight),
+                        thumbnailUri: widget.controller.resolvedThumbnailUri(spotlight),
                         size: 18,
                         borderRadius: 5,
                         icon: FLucideIcons.disc3,
@@ -570,7 +572,7 @@ class _HomeViewState extends State<HomeView> {
                   widget.controller.logger.info(
                     'Home: opened album "${entry.key}"',
                   );
-                  widget.onOpenAlbum(entry.key, entry.value);
+                  widget.onOpenAlbum(entry.key, entry.value, captureSourceRect(context));
                 },
                 child: SizedBox(
                   width: tileWidth,
@@ -583,6 +585,8 @@ class _HomeViewState extends State<HomeView> {
                           TrackArtwork(
                             uri: widget.controller
                                 .resolvedArtworkUri(entry.value.first),
+                            thumbnailUri: widget.controller
+                                .resolvedThumbnailUri(entry.value.first),
                             size: 58,
                             borderRadius: 12,
                             colorSeed: entry.key,
@@ -647,6 +651,7 @@ class _HomeViewState extends State<HomeView> {
               child: FTile(
               prefix: TrackArtwork(
                 uri: widget.controller.resolvedArtworkUri(slice[i]),
+                thumbnailUri: widget.controller.resolvedThumbnailUri(slice[i]),
                 size: 42,
                 borderRadius: 10,
                 colorSeed: slice[i].album ?? slice[i].artist,
@@ -714,6 +719,7 @@ class _HomeViewState extends State<HomeView> {
         subtitle: '${entry.value.length} tracks',
         metaBadge: _albumMetaBadge(entry.value),
         artworkUri: widget.controller.resolvedArtworkUri(track),
+        thumbnailUri: widget.controller.resolvedThumbnailUri(track),
         isActive: widget.controller.currentTrack?.id == track.id,
       );
     }).toList(growable: false);
@@ -731,7 +737,7 @@ class _HomeViewState extends State<HomeView> {
           widget.controller.logger.info(
             'Home: opened album "${entry.key}"',
           );
-          widget.onOpenAlbum(entry.key, entry.value);
+          widget.onOpenAlbum(entry.key, entry.value, captureSourceRect(context));
         },
         onPlayItem: (item) {
           final entry = albums.firstWhere(
@@ -862,6 +868,7 @@ class _HomeViewState extends State<HomeView> {
                   children: [
                     TrackArtwork(
                       uri: widget.controller.resolvedArtworkUri(track),
+                      thumbnailUri: widget.controller.resolvedThumbnailUri(track),
                       size: 112,
                       borderRadius: 12,
                       colorSeed: track.title,

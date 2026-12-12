@@ -9,6 +9,7 @@ crate-type = ["rlib", "cdylib", "staticlib"]
 
 [dependencies]
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+sha2 = "0.10"
 lofty = "0.22"
 symphonia = { version = "0.5", features = ["wav", "flac", "mp3", "ogg", "vorbis", "pcm"] }
 tract-onnx = "0.23"

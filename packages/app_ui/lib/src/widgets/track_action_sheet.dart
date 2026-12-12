@@ -56,6 +56,7 @@ Future<void> showTrackActionSheet(
                   children: [
                     TrackArtwork(
                       uri: controller.resolvedArtworkUri(track),
+                      thumbnailUri: controller.resolvedThumbnailUri(track),
                       size: 52,
                       borderRadius: 12,
                       icon: FLucideIcons.disc3,

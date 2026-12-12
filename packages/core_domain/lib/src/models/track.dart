@@ -20,6 +20,7 @@ final class Track {
     this.uri,
     this.streamHeaders = const {},
     this.artworkUri,
+    this.thumbnailUri,
     this.dominantColor,
     this.secondaryColor,
     this.waveformPeaks,
@@ -81,6 +82,9 @@ final class Track {
   /// Artwork location, when known.
   final Uri? artworkUri;
 
+  /// Small cached artwork thumbnail (preferred for lists/mini-player).
+  final Uri? thumbnailUri;
+
   /// Dominant ARGB color (`0xFFRRGGBB`) extracted from the artwork, when known.
   final int? dominantColor;
 
@@ -104,6 +108,64 @@ final class Track {
   @override
   int get hashCode => Object.hash(id, sourceId);
 
+  /// Returns a copy with selected fields replaced.
+  Track copyWith({
+    String? id,
+    String? title,
+    String? artist,
+    Object? album = _sentinel,
+    Object? composer = _sentinel,
+    Object? genre = _sentinel,
+    Object? year = _sentinel,
+    Object? trackNumber = _sentinel,
+    Object? discNumber = _sentinel,
+    Object? bitrate = _sentinel,
+    Object? sampleRate = _sentinel,
+    Object? format = _sentinel,
+    Object? isrc = _sentinel,
+    Duration? duration,
+    String? sourceId,
+    Object? uri = _sentinel,
+    Map<String, String>? streamHeaders,
+    Object? artworkUri = _sentinel,
+    Object? thumbnailUri = _sentinel,
+    Object? dominantColor = _sentinel,
+    Object? secondaryColor = _sentinel,
+    Object? waveformPeaks = _sentinel,
+    bool? isExplicit,
+    bool? isLiveStream,
+  }) {
+    return Track(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      artist: artist ?? this.artist,
+      album: identical(album, _sentinel) ? this.album : album as String?,
+      composer: identical(composer, _sentinel) ? this.composer : composer as String?,
+      genre: identical(genre, _sentinel) ? this.genre : genre as String?,
+      year: identical(year, _sentinel) ? this.year : year as int?,
+      trackNumber: identical(trackNumber, _sentinel) ? this.trackNumber : trackNumber as int?,
+      discNumber: identical(discNumber, _sentinel) ? this.discNumber : discNumber as int?,
+      bitrate: identical(bitrate, _sentinel) ? this.bitrate : bitrate as int?,
+      sampleRate: identical(sampleRate, _sentinel) ? this.sampleRate : sampleRate as int?,
+      format: identical(format, _sentinel) ? this.format : format as String?,
+      isrc: identical(isrc, _sentinel) ? this.isrc : isrc as String?,
+      duration: duration ?? this.duration,
+      sourceId: sourceId ?? this.sourceId,
+      uri: identical(uri, _sentinel) ? this.uri : uri as Uri?,
+      streamHeaders: streamHeaders ?? this.streamHeaders,
+      artworkUri: identical(artworkUri, _sentinel) ? this.artworkUri : artworkUri as Uri?,
+      thumbnailUri: identical(thumbnailUri, _sentinel) ? this.thumbnailUri : thumbnailUri as Uri?,
+      dominantColor: identical(dominantColor, _sentinel) ? this.dominantColor : dominantColor as int?,
+      secondaryColor: identical(secondaryColor, _sentinel) ? this.secondaryColor : secondaryColor as int?,
+      waveformPeaks: identical(waveformPeaks, _sentinel) ? this.waveformPeaks : waveformPeaks as List<double>?,
+      isExplicit: isExplicit ?? this.isExplicit,
+      isLiveStream: isLiveStream ?? this.isLiveStream,
+    );
+  }
+
   @override
   String toString() => 'Track($sourceId:$id, $title)';
 }
+
+const Object _sentinel = Object();
+

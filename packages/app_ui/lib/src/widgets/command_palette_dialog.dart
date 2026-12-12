@@ -215,6 +215,7 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                           FTile(
                             prefix: TrackArtwork(
                               uri: widget.controller.resolvedArtworkUri(track),
+                              thumbnailUri: widget.controller.resolvedThumbnailUri(track),
                               size: 36,
                               borderRadius: 8,
                               colorSeed: track.album ?? track.title,

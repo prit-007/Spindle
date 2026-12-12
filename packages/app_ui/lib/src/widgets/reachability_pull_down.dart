@@ -1,91 +1,104 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 /// Wraps a scrollable child and enables one-handed reachability on tall mobile
 /// screens.
 ///
-/// When the user pulls down past the top scroll edge (overscroll), the entire
-/// content slides down into the lower "thumb zone" of the screen so top-bar
-/// controls become reachable with one thumb. Releasing or pulling back up
-/// restores the content to its original position.
-///
-/// On wide screens (≥840dp), reachability is disabled and the child renders
-/// normally.
+/// Pulling down past the top scroll edge slides content toward the thumb zone
+/// with logarithmic damping. Releasing springs it back.
 class ReachabilityPullDown extends StatefulWidget {
   const ReachabilityPullDown({
     required this.child,
-    this.threshold = 0.3, // fraction of screen height to trigger
-    this.slideFraction = 0.5, // fraction of screen height to slide down
+    this.maxPullDistance = 140.0,
+    this.enabled = true,
     super.key,
   });
 
   final Widget child;
-  final double threshold;
-  final double slideFraction;
+  final double maxPullDistance;
+  final bool enabled;
 
   @override
   State<ReachabilityPullDown> createState() => _ReachabilityPullDownState();
 }
 
-class _ReachabilityPullDownState extends State<ReachabilityPullDown> {
-  final ValueNotifier<double> _pullProgress = ValueNotifier<double>(0.0);
-  bool _isReachabilityActive = false;
+class _ReachabilityPullDownState extends State<ReachabilityPullDown>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _springBackController;
+  double _rawPull = 0.0;
+  double _visualOffset = 0.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _springBackController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 240),
+    )..addListener(() {
+        setState(() {
+          _visualOffset = _rawPull * (1.0 - _springBackController.value);
+          if (_springBackController.isCompleted) {
+            _rawPull = 0.0;
+            _visualOffset = 0.0;
+          }
+        });
+      });
+  }
+
+  double _dampedOffset(double raw) {
+    if (raw <= 0) return 0.0;
+    return widget.maxPullDistance *
+        (1.0 - math.exp(-raw / widget.maxPullDistance));
+  }
+
+  void _accumulatePull(double delta) {
+    if (!widget.enabled || delta <= 0) return;
+    _springBackController.stop();
+    setState(() {
+      _rawPull += delta;
+      _visualOffset = _dampedOffset(_rawPull);
+    });
+  }
+
+  void _releasePull() {
+    if (_rawPull <= 0) return;
+    _springBackController.forward(from: 0.0);
+  }
 
   @override
   void dispose() {
-    _pullProgress.dispose();
+    _springBackController.dispose();
     super.dispose();
-  }
-
-  bool _onScrollNotification(ScrollNotification notification) {
-    final metrics = notification.metrics;
-    if (metrics.axis != Axis.vertical) return true;
-
-    // Detect overscroll past the top edge (pixels < 0)
-    if (metrics.pixels < 0 && metrics.extentAfter == metrics.extentInside) {
-      // User is at the top and pulling down
-      final pullAmount = -metrics.pixels;
-      final progress =
-          (pullAmount / (widget.threshold * 200.0)).clamp(0.0, 1.0);
-      _pullProgress.value = progress;
-
-      if (progress >= widget.threshold && !_isReachabilityActive) {
-        _isReachabilityActive = true;
-        _pullProgress.value = 1.0;
-      }
-    } else if (_isReachabilityActive) {
-      // User has scrolled back into content; restore
-      _isReachabilityActive = false;
-      _pullProgress.value = 0.0;
-    }
-    return true;
   }
 
   @override
   Widget build(BuildContext context) {
-    final screenHeight = MediaQuery.sizeOf(context).height;
     final screenWidth = MediaQuery.sizeOf(context).width;
-
-    // On wide screens (≥840dp), reachability is disabled
+    final screenHeight = MediaQuery.sizeOf(context).height;
     final isWide = screenHeight < 600 || screenWidth >= 840;
-
-    if (isWide) {
-      return NotificationListener<ScrollNotification>(
-        onNotification: _onScrollNotification,
-        child: widget.child,
-      );
+    if (isWide || !widget.enabled) {
+      return widget.child;
     }
 
     return NotificationListener<ScrollNotification>(
-      onNotification: _onScrollNotification,
-      child: ValueListenableBuilder<double>(
-        valueListenable: _pullProgress,
-        builder: (context, progress, _) {
-          final slideY = progress * screenHeight * widget.slideFraction;
-          return Transform.translate(
-            offset: Offset(0, slideY),
-            child: widget.child,
-          );
-        },
+      onNotification: (notification) {
+        if (notification.metrics.axis != Axis.vertical) return false;
+        if (notification is OverscrollNotification &&
+            notification.overscroll < 0) {
+          _accumulatePull(-notification.overscroll);
+        } else if (notification is ScrollUpdateNotification &&
+            notification.metrics.pixels < 0) {
+          _accumulatePull(-notification.metrics.pixels);
+        } else if (notification is ScrollEndNotification) {
+          _releasePull();
+        }
+        return false;
+      },
+      child: Transform.translate(
+        key: const ValueKey('reachability_pull_transform'),
+        offset: Offset(0, _visualOffset),
+        child: widget.child,
       ),
     );
   }

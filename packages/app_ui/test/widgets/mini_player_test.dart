@@ -39,7 +39,7 @@ void main() {
           alignment: Alignment.bottomCenter,
           child: MiniPlayer(
             controller: controller,
-            onOpenNowPlaying: () => openedCount++,
+            onOpenNowPlaying: (_) => openedCount++,
           ),
         ),
       ),

@@ -400,6 +400,7 @@ class _PlaylistViewState extends State<PlaylistView> {
             ),
             prefix: TrackArtwork(
               uri: controller.resolvedArtworkUri(track),
+                      thumbnailUri: controller.resolvedThumbnailUri(track),
               size: 42,
               borderRadius: 6,
               icon: isCurrent ? FLucideIcons.volume2 : FLucideIcons.music,

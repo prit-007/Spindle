@@ -31,12 +31,42 @@ void main() {
       startAt: const Duration(seconds: 42),
     );
 
-    expect(player.openedItems.map((i) => i.trackId), ['a', 'b']);
-    expect(player.openedIndex, 1);
+    // Multi-track queue still loads only selected item atomically.
+    expect(player.openCalls, 0);
+    expect(player.openAtomicCalls, 1);
+    expect(player.openedAtomicItem?.trackId, 'b');
+    expect(player.openedAtomicPlay, isFalse);
     expect(player.openedStartAt, const Duration(seconds: 42));
     expect(engine.currentState.trackId, 'b');
     expect(engine.currentState.position, const Duration(seconds: 42));
     expect(engine.currentState.status, PlaybackStatus.loading);
+  });
+
+  test('single-track load uses atomic openItemAtomic (no playlist churn)', () async {
+    await engine.loadQueue(
+      [AudioSourceItem(trackId: 'only', uri: Uri.file('/only.flac'))],
+      startAt: const Duration(seconds: 5),
+    );
+
+    expect(player.openAtomicCalls, 1);
+    expect(player.openCalls, 0);
+    expect(player.openedAtomicItem?.trackId, 'only');
+    expect(player.openedAtomicPlay, isFalse);
+    expect(player.openedStartAt, const Duration(seconds: 5));
+  });
+
+  test('multi-track queue loads selected item atomically (no 463-item playlist)', () async {
+    final items = [
+      for (var i = 0; i < 463; i++)
+        AudioSourceItem(trackId: 't$i', uri: Uri.file('/music/$i.flac')),
+    ];
+
+    await engine.loadQueue(items, initialIndex: 67);
+
+    expect(player.openAtomicCalls, 1);
+    expect(player.openCalls, 0);
+    expect(player.openedAtomicItem?.trackId, 't67');
+    expect(player.openedAtomicPlay, isFalse);
   });
 
   test('loadQueue with no items clears the engine back to idle', () async {
@@ -99,9 +129,30 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 15));
     expect(engine.currentState.status, PlaybackStatus.loading);
 
-    player.emit(const MpvPlayerSnapshot(phase: MpvPlaybackPhase.completed));
+    player.emit(
+      const MpvPlayerSnapshot(
+        phase: MpvPlaybackPhase.completed,
+        position: Duration(minutes: 3),
+        duration: Duration(minutes: 3),
+      ),
+    );
     await Future<void>.delayed(const Duration(milliseconds: 15));
     expect(engine.currentState.status, PlaybackStatus.completed);
+  });
+
+  test('guards bogus completed-at-zero-duration as probing/loading', () async {
+    player.emit(
+      const MpvPlayerSnapshot(
+        trackId: 'vbr',
+        phase: MpvPlaybackPhase.completed,
+        position: Duration.zero,
+        duration: Duration.zero,
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 15));
+
+    expect(engine.currentState.status, PlaybackStatus.loading);
+    expect(engine.currentState.trackId, 'vbr');
   });
 
   test('player errors surface as an error snapshot', () async {
@@ -145,17 +196,19 @@ void main() {
     await done;
   });
 
-  test('loadQueue jumps without reopening when items are unchanged', () async {
+  test('loadQueue loads selected item atomically when queue is unchanged', () async {
     final items = [
       AudioSourceItem(trackId: 'a', uri: Uri.file('/a.flac')),
       AudioSourceItem(trackId: 'b', uri: Uri.file('/b.flac')),
     ];
     await engine.loadQueue(items, initialIndex: 0);
-    expect(player.openCalls, 1);
+    expect(player.openAtomicCalls, 1);
+    expect(player.openCalls, 0);
 
     await engine.loadQueue(items, initialIndex: 1);
-    expect(player.openCalls, 1);
-    expect(player.jumpedIndices, [1]);
+    expect(player.openCalls, 0);
+    expect(player.openAtomicCalls, 2);
+    expect(player.openedAtomicItem?.trackId, 'b');
     expect(engine.currentState.trackId, 'b');
   });
 
@@ -167,6 +220,7 @@ void main() {
     ];
     await engine.loadQueue(items, initialIndex: 0);
 
+    // Simulate mpv reporting natural progression to b.
     player.emit(
       const MpvPlayerSnapshot(
         trackId: 'b',
@@ -176,7 +230,8 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 15));
 
     await engine.skipToNext();
-    expect(player.jumpedIndices.last, 2);
+    expect(player.openAtomicCalls, greaterThanOrEqualTo(2));
+    expect(player.openedAtomicItem?.trackId, 'c');
     expect(engine.currentState.trackId, 'c');
   });
 }
@@ -186,6 +241,9 @@ final class FakeMpvPlayer implements MpvPlayer {
 
   List<AudioSourceItem> openedItems = const [];
   int openCalls = 0;
+  int openAtomicCalls = 0;
+  AudioSourceItem? openedAtomicItem;
+  bool openedAtomicPlay = true;
   int openedIndex = 0;
   Duration openedStartAt = Duration.zero;
   final List<int> jumpedIndices = [];
@@ -218,6 +276,18 @@ final class FakeMpvPlayer implements MpvPlayer {
     openCalls++;
     openedItems = items;
     openedIndex = initialIndex;
+    openedStartAt = startAt;
+  }
+
+  @override
+  Future<void> openItemAtomic(
+    AudioSourceItem item, {
+    Duration startAt = Duration.zero,
+    bool play = true,
+  }) async {
+    openAtomicCalls++;
+    openedAtomicItem = item;
+    openedAtomicPlay = play;
     openedStartAt = startAt;
   }
 

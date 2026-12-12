@@ -169,7 +169,7 @@ void main() {
         _wrap(
           HomeView(
             controller: controller,
-            onOpenAlbum: (title, tracks) {},
+            onOpenAlbum: (title, tracks, [_]) {},
           ),
         ),
       );
@@ -281,7 +281,7 @@ void main() {
             alignment: Alignment.bottomCenter,
             child: MiniPlayer(
               controller: controller,
-              onOpenNowPlaying: () {},
+              onOpenNowPlaying: (_) {},
             ),
           ),
         ),

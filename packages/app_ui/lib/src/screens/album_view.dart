@@ -67,6 +67,7 @@ class AlbumView extends StatelessWidget {
                       children: [
                         TrackArtwork(
                           uri: controller.resolvedArtworkUri(lead),
+                          thumbnailUri: controller.resolvedThumbnailUri(lead),
                           size: 112,
                           borderRadius: 12,
                           icon: FLucideIcons.disc3,

@@ -106,6 +106,9 @@ final class _FakeLibraryRepo implements LibraryRepository {
   Future<void> removeTrack(String trackId) async {}
 
   @override
+  Future<void> updateTrackDuration(String trackId, Duration duration) async {}
+
+  @override
   Future<List<Track>> search(String query, {int limit = 50}) async {
     lastQuery = query;
     return results;

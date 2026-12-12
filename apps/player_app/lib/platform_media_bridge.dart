@@ -95,7 +95,7 @@ class PlatformMediaBridge {
               title: track.title,
               artist: track.artist,
               album: track.album,
-              thumbnail: track.artworkUri?.toString(),
+              thumbnail: track.thumbnailUri?.toString() ?? track.artworkUri?.toString(),
             ),
           ),
         );

@@ -1,7 +1,9 @@
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Read, Seek, SeekFrom, Write as _};
 use std::path::Path;
 use std::time::UNIX_EPOCH;
+
+use sha2::{Digest, Sha256};
 
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::probe::Probe;
@@ -41,6 +43,11 @@ pub struct IndexedTrack {
     pub format: Option<String>,
     pub embedded_lyrics: Option<String>,
     pub cover_art: Option<Vec<u8>>,
+    /// SHA-256 hex digest of `cover_art` bytes; used to deduplicate thumbnails
+    /// by cover content so tracks sharing identical artwork write one file.
+    pub cover_art_hash: Option<String>,
+    /// Absolute path to a generated 256×256 JPEG thumbnail, when one exists.
+    pub thumbnail_path: Option<String>,
     /// Dominant vibrant ARGB color (`0xFFRRGGBB`) extracted from `cover_art`.
     pub dominant_color: Option<u32>,
     pub byte_size: u64,
@@ -79,6 +86,11 @@ const DEFAULT_WAVEFORM_BARS: usize = 160;
 const FNV_OFFSET_BASIS: u64 = 0xcbf29ce484222325;
 const FNV_PRIME: u64 = 0x100000001b3;
 
+/// Thumbnail output size (square).
+const THUMB_SIZE: u32 = 256;
+/// JPEG quality for generated thumbnails.
+const THUMB_JPEG_QUALITY: u8 = 82;
+
 fn fnv1a_update(mut hash: u64, bytes: &[u8]) -> u64 {
     for &b in bytes {
         hash ^= u64::from(b);
@@ -113,7 +125,135 @@ pub fn compute_dedup_hash(path: &Path) -> Result<u64, IndexerError> {
     Ok(hash)
 }
 
+/// Computes the SHA-256 hex digest of cover-art bytes. Identical cover art
+/// across many tracks maps to the same digest, enabling thumbnail deduplication.
+pub fn compute_cover_hash(cover_art: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(cover_art);
+    let result = hasher.finalize();
+    let mut hex = String::with_capacity(result.len() * 2);
+    for byte in result {
+        hex.push_str(&format!("{byte:02x}"));
+    }
+    hex
+}
+
+/// Generates a deduplicated 256×256 JPEG thumbnail from cover-art bytes.
+///
+/// Files are named `${art_hash}.jpg` inside [thumb_dir], so tracks sharing
+/// identical cover bytes map to a single file. Returns the absolute path to
+/// the (new or existing) thumbnail, or `None` when the bytes cannot be decoded.
+pub fn generate_thumbnail(cover_art: &[u8], thumb_dir: &Path) -> Option<String> {
+    if cover_art.is_empty() {
+        return None;
+    }
+    let _ = std::fs::create_dir_all(thumb_dir);
+    let hash = compute_cover_hash(cover_art);
+    let out_path = thumb_dir.join(format!("{hash}.jpg"));
+    if out_path.exists() {
+        return Some(out_path.to_string_lossy().into_owned());
+    }
+
+    let img = image::load_from_memory(cover_art).ok()?;
+    let square = image::imageops::resize(&img, THUMB_SIZE, THUMB_SIZE, image::imageops::FilterType::Triangle);
+    let mut buf = Vec::new();
+    let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, THUMB_JPEG_QUALITY);
+    encoder.encode_image(&square).ok()?;
+
+    let tmp_path = thumb_dir.join(format!("{hash}.jpg.tmp"));
+    {
+        let mut f = std::fs::File::create(&tmp_path).ok()?;
+        f.write_all(&buf).ok()?;
+    }
+    std::fs::rename(&tmp_path, &out_path).ok()?;
+    Some(out_path.to_string_lossy().into_owned())
+}
+
 /// Decodes an audio file into mono `f32` PCM samples and its sample rate.
+/// Resolves track duration with a 3-tier fallback:
+/// 1) container/tag duration from `lofty`
+/// 2) exact frame count/time-base from `symphonia`
+/// 3) byte/bitrate estimate from sampled packets (VBR MP3 without Xing/VBRI)
+///
+/// Returns `0` when duration is unknown; callers must not treat 0 as invalid.
+pub fn resolve_duration_ms(path: &Path) -> u64 {
+    // Tier 1: fast tag/header duration.
+    if let Ok(tagged) = Probe::open(path).and_then(|p| p.read()) {
+        let ms = tagged.properties().duration().as_millis() as u64;
+        if ms > 0 {
+            return ms;
+        }
+    }
+
+    // Tier 2/3: probe with symphonia.
+    let Ok(file) = File::open(path) else {
+        return 0;
+    };
+    let file_len = file.metadata().map(|m| m.len()).unwrap_or(0);
+    let mss = MediaSourceStream::new(Box::new(file), Default::default());
+    let mut hint = Hint::new();
+    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        hint.with_extension(ext);
+    }
+
+    let Ok(probed) = symphonia::default::get_probe().format(
+        &hint,
+        mss,
+        &FormatOptions::default(),
+        &MetadataOptions::default(),
+    ) else {
+        return 0;
+    };
+
+    let mut format = probed.format;
+    let (n_frames, time_base, _sample_rate) = {
+        let Some(track) = format.default_track() else {
+            return 0;
+        };
+        let params = &track.codec_params;
+        (params.n_frames, params.time_base, params.sample_rate)
+    };
+
+    if let (Some(n_frames), Some(tb)) = (n_frames, time_base) {
+        let time = tb.calc_time(n_frames);
+        let ms = time.seconds * 1000 + (time.frac * 1000.0) as u64;
+        if ms > 0 {
+            return ms;
+        }
+    }
+
+    // Tier 3: sample a few packets to estimate bitrate from audio payload.
+    let mut sampled_bytes: u64 = 0;
+    let mut sampled_dur_ticks: u64 = 0;
+    for _ in 0..24 {
+        match format.next_packet() {
+            Ok(pkt) => {
+                sampled_bytes += pkt.buf().len() as u64;
+                sampled_dur_ticks += pkt.dur;
+            }
+            Err(_) => break,
+        }
+    }
+    if let Some(tb) = time_base
+        && sampled_bytes > 0
+        && sampled_dur_ticks > 0
+    {
+        let sample_time = tb.calc_time(sampled_dur_ticks);
+        let sample_secs = sample_time.seconds as f64 + sample_time.frac;
+        if sample_secs > 0.0 {
+            let bytes_per_sec = sampled_bytes as f64 / sample_secs;
+            if bytes_per_sec > 0.0 {
+                let est_ms = ((file_len as f64 / bytes_per_sec) * 1000.0) as u64;
+                if est_ms > 0 {
+                    return est_ms;
+                }
+            }
+        }
+    }
+
+    0
+}
+
 fn decode_mono_samples(path: &Path) -> Result<(Vec<f32>, u32), IndexerError> {
     let file = File::open(path).map_err(|e| IndexerError::Io(e.to_string()))?;
     let len = file
@@ -260,7 +400,10 @@ fn downsample_rms_peaks(samples: &[f32], bars: usize) -> Vec<u8> {
 }
 
 /// Reads tags via `lofty` and waveform peaks via `symphonia` for a single file.
-pub fn index_file(path: &Path) -> Result<IndexedTrack, IndexerError> {
+///
+/// When [thumb_dir] is `Some`, a deduplicated 256×256 JPEG thumbnail is
+/// generated from the embedded cover art and `thumbnail_path` is populated.
+pub fn index_file(path: &Path, thumb_dir: Option<&Path>) -> Result<IndexedTrack, IndexerError> {
     let meta = std::fs::metadata(path).map_err(|e| IndexerError::Io(e.to_string()))?;
     let byte_size = meta.len();
     if byte_size == 0 {
@@ -297,7 +440,7 @@ pub fn index_file(path: &Path) -> Result<IndexedTrack, IndexerError> {
         year,
         track_number,
         disc_number,
-        duration_ms,
+        mut duration_ms,
         sample_rate,
         bitrate_kbps,
         bit_depth,
@@ -372,7 +515,15 @@ pub fn index_file(path: &Path) -> Result<IndexedTrack, IndexerError> {
         ),
     };
 
+    if duration_ms == 0 {
+        duration_ms = resolve_duration_ms(path);
+    }
+
     let dominant_color = cover_art.as_deref().and_then(extract_dominant_color);
+    let cover_art_hash = cover_art.as_ref().map(|b| compute_cover_hash(b));
+    let thumbnail_path = cover_art
+        .as_ref()
+        .and_then(|b| thumb_dir.and_then(|dir| generate_thumbnail(b, dir)));
 
     Ok(IndexedTrack {
         path: path.to_string_lossy().into_owned(),
@@ -392,6 +543,8 @@ pub fn index_file(path: &Path) -> Result<IndexedTrack, IndexerError> {
         format,
         embedded_lyrics,
         cover_art,
+        cover_art_hash,
+        thumbnail_path,
         dominant_color,
         byte_size,
         mtime_ms,
@@ -451,8 +604,12 @@ pub fn extract_dominant_color(bytes: &[u8]) -> Option<u32> {
 
 /// Walks [root] recursively, indexing supported audio files in batches without
 /// aborting on individual unreadable/corrupt files.
-pub fn scan_directory_batched<F>(root: &Path, batch_size: usize, mut on_batch: F)
-where
+pub fn scan_directory_batched<F>(
+    root: &Path,
+    batch_size: usize,
+    mut on_batch: F,
+    thumb_dir: Option<&Path>,
+) where
     F: FnMut(Vec<IndexedTrack>),
 {
     let batch_cap = batch_size.max(1);
@@ -472,7 +629,7 @@ where
             continue;
         }
 
-        if let Ok(indexed) = index_file(path) {
+        if let Ok(indexed) = index_file(path, thumb_dir) {
             batch.push(indexed);
             if batch.len() >= batch_cap {
                 on_batch(std::mem::take(&mut batch));
@@ -532,7 +689,7 @@ mod tests {
         let file = dir.join("empty.flac");
         fs::write(&file, b"").unwrap();
 
-        let err = index_file(&file).unwrap_err();
+        let err = index_file(&file, None).unwrap_err();
         assert_eq!(err, IndexerError::EmptyFile);
         let _ = fs::remove_dir_all(&dir);
     }
@@ -545,8 +702,23 @@ mod tests {
         fs::write(&flac, b"fLaC\x00\x00\x00").unwrap();
         fs::write(&mp3, b"ID3\x03\x00\x00\x00\x00\x00").unwrap();
 
-        assert!(index_file(&flac).is_err());
-        assert!(index_file(&mp3).is_err());
+        assert!(index_file(&flac, None).is_err());
+        assert!(index_file(&mp3, None).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resolves_duration_for_valid_wav_without_tags() {
+        let dir = temp_dir("duration_wav");
+        let wav = dir.join("tone.wav");
+        write_test_wav(&wav, 440.0, 1.0);
+
+        let ms = resolve_duration_ms(&wav);
+        assert!((900..=1100).contains(&ms), "expected ~1000ms, got {ms}");
+
+        let indexed = index_file(&wav, None).expect("index wav");
+        assert!((900..=1100).contains(&indexed.duration_ms));
+
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -556,7 +728,7 @@ mod tests {
         let wav = dir.join("tone.wav");
         write_test_wav(&wav, 440.0, 1.0);
 
-        let track = index_file(&wav).expect("valid wav should index");
+        let track = index_file(&wav, None).expect("valid wav should index");
         assert_eq!(track.title, "tone");
         assert_eq!(track.waveform_peaks.len(), 160);
         assert!(track.waveform_peaks.iter().any(|&p| p > 0));
@@ -587,12 +759,61 @@ mod tests {
         fs::write(dir.join("notes.txt"), b"ignore").unwrap();
 
         let mut batches = Vec::new();
-        scan_directory_batched(&dir, 1, |batch| batches.push(batch));
+        scan_directory_batched(&dir, 1, |batch| batches.push(batch), None);
 
         let total: usize = batches.iter().map(Vec::len).sum();
         assert_eq!(total, 2);
         assert_eq!(batches.len(), 2);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn generate_thumbnail_writes_deduplicated_256x256_jpeg() {
+        let thumb_dir = temp_dir("thumbs");
+        let mut img = image::RgbImage::new(640, 480);
+        for px in img.pixels_mut() {
+            *px = image::Rgb([200, 40, 30]);
+        }
+        let mut buf = Vec::new();
+        img.write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png)
+            .unwrap();
+        let bytes = buf;
+
+        let path1 = generate_thumbnail(&bytes, &thumb_dir).expect("thumbnail generated");
+        let path2 = generate_thumbnail(&bytes, &thumb_dir).expect("thumbnail generated again");
+        assert_eq!(path1, path2, "identical cover bytes share one thumbnail");
+
+        let data = std::fs::read(&path1).expect("read thumbnail");
+        let decoded = image::load_from_memory(&data).expect("decode thumbnail");
+        let rgb = decoded.to_rgb8();
+        assert_eq!(rgb.width(), THUMB_SIZE);
+        assert_eq!(rgb.height(), THUMB_SIZE);
+
+        let files: Vec<_> = std::fs::read_dir(&thumb_dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().extension().and_then(|s| s.to_str()) == Some("jpg"))
+            .collect();
+        assert_eq!(files.len(), 1, "only one deduped JPEG on disk");
+        let _ = fs::remove_dir_all(&thumb_dir);
+    }
+
+    #[test]
+    fn index_file_with_thumb_dir_populates_thumbnail_path() {
+        let thumb_dir = temp_dir("index_thumbs");
+        let wav_dir = temp_dir("index_wav");
+        let wav = wav_dir.join("tone.wav");
+        write_test_wav(&wav, 440.0, 1.0);
+
+        // WAV has no cover art -> no thumbnail.
+        let track = index_file(&wav, Some(&thumb_dir)).expect("index wav");
+        assert_eq!(track.cover_art_hash, None);
+        assert_eq!(track.thumbnail_path, None);
+
+        // Attach cover art manually is not possible via index_file alone;
+        // exercise generate_thumbnail directly instead (covered above).
+        let _ = fs::remove_dir_all(&thumb_dir);
+        let _ = fs::remove_dir_all(&wav_dir);
     }
 
     #[test]

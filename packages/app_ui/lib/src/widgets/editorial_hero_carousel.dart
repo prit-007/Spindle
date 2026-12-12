@@ -13,6 +13,7 @@ class EditorialHeroItem {
     required this.subtitle,
     required this.metaBadge,
     this.artworkUri,
+    this.thumbnailUri,
     this.isActive = false,
   });
 
@@ -22,6 +23,7 @@ class EditorialHeroItem {
   final String subtitle;
   final String metaBadge;
   final Uri? artworkUri;
+  final Uri? thumbnailUri;
   final bool isActive;
 }
 
@@ -87,6 +89,7 @@ class EditorialHeroCarousel extends StatelessWidget {
                       sourceId: item.sourceId,
                       entityId: item.id,
                       artworkUri: item.artworkUri,
+                      thumbnailUri: item.thumbnailUri,
                       size: 244,
                       borderRadius: 22,
                       enableHero: enableHero,
