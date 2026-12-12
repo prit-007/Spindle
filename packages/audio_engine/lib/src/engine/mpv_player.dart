@@ -118,6 +118,14 @@ abstract interface class MpvPlayer {
     Duration startAt = Duration.zero,
   });
 
+  /// Loads a single item atomically (single loadfile replace), avoiding
+  /// stop/seek/open-playlist churn for common single-track transitions.
+  Future<void> openItemAtomic(
+    AudioSourceItem item, {
+    Duration startAt = Duration.zero,
+    bool play = true,
+  });
+
   /// Jumps to the entry at [index] within the currently loaded queue.
   Future<void> jump(int index);
 

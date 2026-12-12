@@ -48,7 +48,7 @@ void main() {
           children: [
             MiniPlayer(
               controller: controller,
-              onOpenNowPlaying: () {},
+              onOpenNowPlaying: (_) {},
             ),
             const SizedBox(height: 24),
             EditorialHeroCarousel(
@@ -105,7 +105,7 @@ void main() {
       wrap(
         MiniPlayer(
           controller: controller,
-          onOpenNowPlaying: () {
+          onOpenNowPlaying: (_) {
             nowPlayingOpened = true;
           },
         ),

@@ -10,7 +10,7 @@ import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/screens/album_view.dart';
 import 'package:app_ui/src/screens/home_view.dart';
 import 'package:app_ui/src/screens/library_view.dart';
-import 'package:app_ui/src/screens/now_playing_route.dart';
+import 'package:app_ui/src/widgets/section_morph_route.dart';
 import 'package:app_ui/src/screens/now_playing_view.dart';
 import 'package:app_ui/src/screens/plugins_view.dart';
 import 'package:app_ui/src/screens/radio_screen.dart';
@@ -100,8 +100,10 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
     super.dispose();
   }
 
-  void _openAlbumView(String title, List<Track> tracks) {
+  void _openAlbumView(String title, List<Track> tracks, [Rect? _]) {
     widget.controller.logger.info('Navigation: opened album "$title"');
+    // Keep album as an in-shell state swap so tab ticker/hero modes remain
+    // deterministic (and tests/pumpAndSettle are stable).
     setState(() => _openAlbum = (title: title, tracks: tracks));
   }
 
@@ -162,51 +164,50 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
     };
   }
 
-  void _setNowPlaying(bool open) {
-    if (_nowPlayingOpen == open) return;
+  Future<void> _openNowPlaying({Rect? sourceRect}) async {
+    if (_nowPlayingOpen) return;
     HapticFeedback.selectionClick();
-    widget.controller.logger.info(
-      'Navigation: ${open ? 'opened' : 'closed'} Now Playing',
+    widget.controller.logger.info('Navigation: opened Now Playing');
+    widget.controller.setNowPlayingVisible(true);
+    setState(() => _nowPlayingOpen = true);
+    final navigator = Navigator.maybeOf(context);
+    if (navigator == null) return;
+    await navigator.push(
+      SectionMorphRoute<void>(
+        sourceRect: sourceRect,
+        sourceRadius: 20,
+        reducedMotion: _performanceMonitor.liteMode,
+        destinationBuilder: (_) => NowPlayingView(
+          controller: widget.controller,
+          liteMode: _performanceMonitor.liteMode,
+          onOpenAlbum: (albumTitle, tracks) {
+            HapticFeedback.selectionClick();
+            widget.controller.setNowPlayingVisible(false);
+            setState(() => _nowPlayingOpen = false);
+            _openAlbumView(albumTitle, tracks);
+          },
+          onClose: () {
+            widget.controller.setNowPlayingVisible(false);
+            setState(() => _nowPlayingOpen = false);
+            Navigator.of(context).pop();
+          },
+        ),
+      ),
     );
-    widget.controller.setNowPlayingVisible(open);
-    if (open) {
-      setState(() => _nowPlayingOpen = true);
-      final navigator = Navigator.maybeOf(context);
-      if (navigator != null) {
-        unawaited(
-          navigator
-              .push(
-                NowPlayingPageRoute(
-                  builder: (_) => NowPlayingView(
-                    controller: widget.controller,
-                    liteMode: _performanceMonitor.liteMode,
-                    onOpenAlbum: (albumTitle, tracks) {
-                      HapticFeedback.selectionClick();
-                      widget.controller.setNowPlayingVisible(false);
-                      setState(() => _nowPlayingOpen = false);
-                      _openAlbumView(albumTitle, tracks);
-                    },
-                    onClose: () {
-                      widget.controller.setNowPlayingVisible(false);
-                      setState(() => _nowPlayingOpen = false);
-                      Navigator.of(context).pop();
-                    },
-                  ),
-                  reducedMotion: _performanceMonitor.liteMode,
-                ),
-              )
-              .then((_) {})
-              .whenComplete(() {
-                if (mounted) setState(() => _nowPlayingOpen = false);
-              }),
-        );
-      }
-    } else {
+    if (mounted) {
+      widget.controller.setNowPlayingVisible(false);
       setState(() => _nowPlayingOpen = false);
-      final navigator = Navigator.maybeOf(context);
-      if (navigator != null) {
-        navigator.pop();
-      }
+    }
+  }
+
+  void _setNowPlaying(bool open) {
+    if (open) {
+      unawaited(_openNowPlaying());
+    } else {
+      if (!_nowPlayingOpen) return;
+      widget.controller.setNowPlayingVisible(false);
+      setState(() => _nowPlayingOpen = false);
+      Navigator.maybeOf(context)?.pop();
     }
   }
 
@@ -378,7 +379,7 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
           bottom: 0,
           child: MiniPlayer(
             controller: widget.controller,
-            onOpenNowPlaying: () => _setNowPlaying(true),
+            onOpenNowPlaying: (sourceRect) => _openNowPlaying(sourceRect: sourceRect),
           ),
         ),
       ],

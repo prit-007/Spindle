@@ -50,10 +50,19 @@ final class MpvAudioEngine implements AudioEngine {
       return;
     }
 
-    if (sameQueue && startAt == Duration.zero) {
-      await _player.jump(_queueIndex);
+    final selected = items[_queueIndex];
+    // Queue order/next-track logic lives in PlaybackCoordinator/QueueController.
+    // Loading only the selected item avoids mpv playlist churn and repeated
+    // AudioTrack pause/flush when starting from large library queues.
+    final canJumpWithinSameQueue =
+        sameQueue && startAt == Duration.zero && _trackIdsMatchCurrentQueue(items);
+    if (canJumpWithinSameQueue) {
+      // For same queue+same selected URI, prefer jump when adapter already has
+      // a real playlist context; otherwise atomic load is still safe.
+      // Keep atomic path as default for library-style large queues.
+      await _player.openItemAtomic(selected, startAt: startAt, play: false);
     } else {
-      await _player.openAll(items, initialIndex: _queueIndex, startAt: startAt);
+      await _player.openItemAtomic(selected, startAt: startAt, play: false);
     }
     _emitImmediate(
       PlaybackSnapshot(
@@ -161,6 +170,14 @@ final class MpvAudioEngine implements AudioEngine {
     _throttler.add(_current);
   }
 
+  bool _trackIdsMatchCurrentQueue(List<AudioSourceItem> items) {
+    if (_queue.length != items.length) return false;
+    for (var i = 0; i < items.length; i++) {
+      if (_queue[i].trackId != items[i].trackId) return false;
+    }
+    return true;
+  }
+
   static bool _sameQueue(List<AudioSourceItem> a, List<AudioSourceItem> b) {
     if (a.length != b.length) {
       return false;
@@ -212,16 +229,26 @@ final class MpvAudioEngine implements AudioEngine {
         error: snapshot.error,
       );
     }
+    final status = switch (snapshot.phase) {
+      MpvPlaybackPhase.idle => PlaybackStatus.idle,
+      MpvPlaybackPhase.loading ||
+      MpvPlaybackPhase.buffering => PlaybackStatus.loading,
+      MpvPlaybackPhase.playing => PlaybackStatus.playing,
+      MpvPlaybackPhase.paused => PlaybackStatus.paused,
+      MpvPlaybackPhase.completed => PlaybackStatus.completed,
+    };
+    // Guard: some malformed/VBR files report duration=0 and can briefly surface
+    // as completed at position 0 before libmpv probes real duration. Treat that
+    // as loading, never as a real end-of-file.
+    final guardedStatus =
+        status == PlaybackStatus.completed &&
+                snapshot.duration <= Duration.zero &&
+                snapshot.position <= Duration.zero
+            ? PlaybackStatus.loading
+            : status;
     return PlaybackSnapshot(
       trackId: snapshot.trackId,
-      status: switch (snapshot.phase) {
-        MpvPlaybackPhase.idle => PlaybackStatus.idle,
-        MpvPlaybackPhase.loading ||
-        MpvPlaybackPhase.buffering => PlaybackStatus.loading,
-        MpvPlaybackPhase.playing => PlaybackStatus.playing,
-        MpvPlaybackPhase.paused => PlaybackStatus.paused,
-        MpvPlaybackPhase.completed => PlaybackStatus.completed,
-      },
+      status: guardedStatus,
       position: snapshot.position,
       duration: snapshot.duration,
       buffered: snapshot.buffered,

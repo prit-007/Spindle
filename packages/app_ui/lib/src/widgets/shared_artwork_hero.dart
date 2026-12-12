@@ -43,6 +43,7 @@ class SharedArtworkHero extends StatelessWidget {
     required this.sourceId,
     required this.entityId,
     required this.artworkUri,
+    this.thumbnailUri,
     required this.size,
     required this.borderRadius,
     this.enableHero = true,
@@ -55,6 +56,7 @@ class SharedArtworkHero extends StatelessWidget {
   final String sourceId;
   final String entityId;
   final Uri? artworkUri;
+  final Uri? thumbnailUri;
   final double size;
   final double borderRadius;
   final bool enableHero;
@@ -85,6 +87,7 @@ class SharedArtworkHero extends StatelessWidget {
         ),
         child: TrackArtwork(
           uri: artworkUri,
+          thumbnailUri: thumbnailUri,
           size: size,
           borderRadius: borderRadius,
           active: active,

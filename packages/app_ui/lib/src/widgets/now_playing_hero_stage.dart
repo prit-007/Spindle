@@ -25,6 +25,7 @@ class NowPlayingHeroStage extends StatefulWidget {
     required this.sourceId,
     required this.trackId,
     required this.artworkUri,
+    this.thumbnailUri,
     required this.size,
     required this.isPlaying,
     required this.accentColor,
@@ -38,6 +39,7 @@ class NowPlayingHeroStage extends StatefulWidget {
   final String sourceId;
   final String trackId;
   final Uri? artworkUri;
+  final Uri? thumbnailUri;
   final double size;
   final bool isPlaying;
   final Color accentColor;
@@ -79,6 +81,7 @@ class _NowPlayingHeroStageState extends State<NowPlayingHeroStage> {
   }
 
   void _onPointerMove(PointerMoveEvent event) {
+    if (!mounted) return;
     final box = context.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
     final size = box.size;
@@ -165,6 +168,7 @@ class _NowPlayingHeroStageState extends State<NowPlayingHeroStage> {
                         sourceId: widget.sourceId,
                         entityId: widget.trackId,
                         artworkUri: widget.artworkUri,
+                        thumbnailUri: widget.thumbnailUri,
                         size: widget.size,
                         borderRadius: 24,
                         enableHero: widget.enableHero,

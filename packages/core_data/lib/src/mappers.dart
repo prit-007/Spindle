@@ -21,6 +21,7 @@ extension TrackRowX on TrackRow {
     duration: Duration(milliseconds: durationMs),
     uri: uri == null ? null : Uri.parse(uri!),
     artworkUri: artworkUri == null ? null : Uri.parse(artworkUri!),
+    thumbnailUri: thumbnailUri == null ? null : Uri.parse(thumbnailUri!),
     dominantColor: dominantColor,
     secondaryColor: secondaryColor,
     waveformPeaks: waveformPeaks == null
@@ -47,6 +48,7 @@ TracksCompanion trackCompanion(Track track) => TracksCompanion.insert(
   format: Value(track.format),
   durationMs: Value(track.duration.inMilliseconds),
   artworkUri: Value(track.artworkUri?.toString()),
+  thumbnailUri: Value(track.thumbnailUri?.toString()),
   dominantColor: Value(track.dominantColor),
   secondaryColor: track.secondaryColor == null
       ? const Value.absent()

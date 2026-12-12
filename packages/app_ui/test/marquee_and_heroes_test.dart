@@ -56,7 +56,7 @@ void main() {
     addTearDown(controller.dispose);
 
     await tester.pumpWidget(
-      _wrap(HomeView(controller: controller, onOpenAlbum: (_, _) {})),
+      _wrap(HomeView(controller: controller, onOpenAlbum: (_, _, [_]) {})),
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('home_hero_banner')), findsOneWidget);
@@ -118,7 +118,7 @@ void main() {
 
       // 2. HomeView renders spotlight play button and starts/toggles playback.
       await tester.pumpWidget(
-        _wrap(HomeView(controller: controller, onOpenAlbum: (_, _) {})),
+        _wrap(HomeView(controller: controller, onOpenAlbum: (_, _, [_]) {})),
       );
       await tester.pump(const Duration(milliseconds: 200));
       final spotlightBtn = find.byKey(const Key('home_spotlight_play_btn'));

@@ -6,7 +6,7 @@ fn main() {
         eprintln!("Usage: inspect_track <path>");
         std::process::exit(2);
     };
-    match audio_indexer::index_file(Path::new(&path_arg)) {
+    match audio_indexer::index_file(Path::new(&path_arg), None) {
         Ok(track) => {
             println!("Title:        {}", track.title);
             println!("Artist:       {}", track.artist);

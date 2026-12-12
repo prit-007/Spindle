@@ -403,6 +403,9 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                                     uri: widget.controller.resolvedArtworkUri(
                                       s.track,
                                     ),
+                                    thumbnailUri: widget.controller.resolvedThumbnailUri(
+                                      s.track,
+                                    ),
                                     size: 36,
                                     borderRadius: 8,
                                     colorSeed: s.track.album ?? s.track.artist,
@@ -521,6 +524,9 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                       children: [
                         TrackArtwork(
                           uri: widget.controller.resolvedArtworkUri(
+                            currentTrack,
+                          ),
+                          thumbnailUri: widget.controller.resolvedThumbnailUri(
                             currentTrack,
                           ),
                           size: 40,
@@ -692,6 +698,8 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                                           key: Key('queue_poster_$index'),
                                           uri: widget.controller
                                               .resolvedArtworkUri(track),
+                                          thumbnailUri: widget.controller
+                                              .resolvedThumbnailUri(track),
                                           size: 42,
                                           borderRadius: 8,
                                           active: isCurrent,

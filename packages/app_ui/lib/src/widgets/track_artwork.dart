@@ -10,6 +10,7 @@ import 'package:app_ui/src/widgets/studio_skeleton.dart';
 class TrackArtwork extends StatelessWidget {
   const TrackArtwork({
     required this.uri,
+    this.thumbnailUri,
     this.size = 44,
     this.borderRadius = 8,
     this.icon = FLucideIcons.music,
@@ -20,6 +21,7 @@ class TrackArtwork extends StatelessWidget {
   });
 
   final Uri? uri;
+  final Uri? thumbnailUri;
   final double size;
   final double borderRadius;
   final IconData icon;
@@ -62,12 +64,15 @@ class TrackArtwork extends StatelessWidget {
     );
 
     final dpr = MediaQuery.devicePixelRatioOf(context);
+    // DPR-clamped decode: keeps small list/mini-player art from decoding as
+    // full embedded covers (e.g. 540x540 -> ~168x168 on 3x for 56dp).
     final decodePx = (size * dpr).round().clamp(48, 384);
-    final filterQuality = size <= 128
-        ? FilterQuality.low
-        : FilterQuality.medium;
+    final filterQuality = size <= 128 ? FilterQuality.low : FilterQuality.medium;
 
-    final resolved = uri;
+    final isSmallSurface = size <= 160;
+    // Prefer pre-scaled thumbnail on small surfaces; full-res on large/hero.
+    final resolved = isSmallSurface ? (thumbnailUri ?? uri) : (uri ?? thumbnailUri);
+    final fullRes = uri;
     Widget child;
     if (resolved != null &&
         (resolved.scheme == 'http' || resolved.scheme == 'https')) {
@@ -113,6 +118,21 @@ class TrackArtwork extends StatelessWidget {
           filterQuality: filterQuality,
           fit: BoxFit.cover,
           gaplessPlayback: true,
+          frameBuilder: (!isSmallSurface && thumbnailUri != null && fullRes != null && fullRes.scheme == 'file')
+              ? (context, image, frame, wasSynchronouslyLoaded) {
+                  if (wasSynchronouslyLoaded || frame != null) return image;
+                  return Image.file(
+                    File.fromUri(thumbnailUri!),
+                    width: size,
+                    height: size,
+                    cacheWidth: 256,
+                    cacheHeight: 256,
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, _, _) => fallback(),
+                  );
+                }
+              : null,
           errorBuilder: (_, _, _) => fallback(),
         ),
       );

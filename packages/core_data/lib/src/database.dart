@@ -20,6 +20,7 @@ class Tracks extends Table {
   BlobColumn get waveformPeaks => blob().nullable()();
   TextColumn get lyricsText => text().nullable()();
   TextColumn get artworkUri => text().nullable()();
+  TextColumn get thumbnailUri => text().nullable()();
   IntColumn get dominantColor => integer().nullable()();
   IntColumn get secondaryColor => integer().nullable()();
   TextColumn get genre => text().nullable()();
@@ -239,7 +240,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -281,6 +282,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 9) {
         await m.createTable(layoutConfigs);
+      }
+      if (from < 10) {
+        await m.addColumn(tracks, tracks.thumbnailUri);
       }
     },
     beforeOpen: (details) async {

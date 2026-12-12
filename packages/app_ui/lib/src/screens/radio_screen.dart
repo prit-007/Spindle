@@ -381,6 +381,7 @@ class _ScanStationTile extends StatelessWidget {
       key: Key('radio_scan_station_${track.id}'),
       prefix: TrackArtwork(
         uri: track.artworkUri,
+        thumbnailUri: track.thumbnailUri,
         size: 44,
         borderRadius: 8,
         active: isPlaying,
@@ -635,6 +636,7 @@ class _StationTile extends StatelessWidget {
       key: Key('radio_station_${track.id}'),
       prefix: TrackArtwork(
         uri: track.artworkUri,
+        thumbnailUri: track.thumbnailUri,
         size: 44,
         borderRadius: 8,
         active: isPlaying,

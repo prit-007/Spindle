@@ -87,6 +87,9 @@ class ArtistView extends StatelessWidget {
                           children: [
                             TrackArtwork(
                               uri: heroArt,
+                              thumbnailUri: tracks.isNotEmpty
+                                  ? controller.resolvedThumbnailUri(tracks.first)
+                                  : null,
                               size: 76,
                               borderRadius: 16,
                               colorSeed: artistName,
@@ -209,6 +212,9 @@ class ArtistView extends StatelessWidget {
                                   uri: controller.resolvedArtworkUri(
                                     albumTracks.first,
                                   ),
+                                  thumbnailUri: controller.resolvedThumbnailUri(
+                                    albumTracks.first,
+                                  ),
                                   size: 108,
                                   borderRadius: 12,
                                   colorSeed: entry.key,
@@ -263,6 +269,7 @@ class ArtistView extends StatelessWidget {
                           : null,
                       prefix: TrackArtwork(
                         uri: controller.resolvedArtworkUri(track),
+                      thumbnailUri: controller.resolvedThumbnailUri(track),
                         size: 40,
                         borderRadius: 6,
                       ),

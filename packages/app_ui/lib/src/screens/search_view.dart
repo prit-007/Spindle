@@ -391,6 +391,10 @@ class _SearchViewState extends State<SearchView> {
                                             .resolvedArtworkUri(
                                               entry.tracks.first,
                                             ),
+                                        thumbnailUri: widget.controller
+                                            .resolvedThumbnailUri(
+                                              entry.tracks.first,
+                                            ),
                                         size: 42,
                                         borderRadius: 10,
                                         icon: FLucideIcons.disc3,
@@ -443,6 +447,10 @@ class _SearchViewState extends State<SearchView> {
                                       prefix: TrackArtwork(
                                         uri: widget.controller
                                             .resolvedArtworkUri(
+                                              entry.tracks.first,
+                                            ),
+                                        thumbnailUri: widget.controller
+                                            .resolvedThumbnailUri(
                                               entry.tracks.first,
                                             ),
                                         size: 42,
@@ -518,6 +526,8 @@ class _SearchViewState extends State<SearchView> {
                                         prefix: TrackArtwork(
                                           uri: widget.controller
                                               .resolvedArtworkUri(track),
+                                          thumbnailUri: widget.controller
+                                              .resolvedThumbnailUri(track),
                                           size: 42,
                                           borderRadius: 10,
                                           colorSeed: track.album ?? track.artist,

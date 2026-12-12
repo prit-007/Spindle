@@ -58,4 +58,49 @@ void main() {
     expect(provider.height, 384);
     expect(image.filterQuality, FilterQuality.medium);
   });
+
+  testWidgets('prefers thumbnail for small surfaces and full art for large surfaces', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrap(
+        const Column(
+          children: [
+            TrackArtwork(
+              uri: null,
+              thumbnailUri: null,
+              size: 44,
+            ),
+          ],
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(
+      _wrap(
+        TrackArtwork(
+          uri: Uri.file('/tmp/full-art.png'),
+          thumbnailUri: Uri.file('/tmp/thumb-art.png'),
+          size: 44,
+        ),
+      ),
+    );
+    var image = tester.widget<Image>(find.byType(Image));
+    expect((image.image as ResizeImage).imageProvider, isA<FileImage>());
+    expect(((image.image as ResizeImage).imageProvider as FileImage).file.path,
+        '/tmp/thumb-art.png');
+
+    await tester.pumpWidget(
+      _wrap(
+        TrackArtwork(
+          uri: Uri.file('/tmp/full-art.png'),
+          thumbnailUri: Uri.file('/tmp/thumb-art.png'),
+          size: 320,
+        ),
+      ),
+    );
+    image = tester.widget<Image>(find.byType(Image).first);
+    expect(((image.image as ResizeImage).imageProvider as FileImage).file.path,
+        '/tmp/full-art.png');
+  });
 }

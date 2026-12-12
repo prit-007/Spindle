@@ -97,7 +97,7 @@ void main() {
         _wrap(
           LibraryView(
             controller: controller,
-            onOpenAlbum: (_, _) {},
+            onOpenAlbum: (_, _, [_]) {},
           ),
         ),
       );
@@ -204,7 +204,7 @@ void main() {
 
       // 2. LibraryView full-page scroll + compact inline quality + deduplicated artists
       await tester.pumpWidget(
-        _wrap(LibraryView(controller: controller, onOpenAlbum: (_, _) {})),
+        _wrap(LibraryView(controller: controller, onOpenAlbum: (_, _, [_]) {})),
       );
       await tester.pumpAndSettle();
       expect(find.byType(CustomScrollView), findsOneWidget);
@@ -304,7 +304,7 @@ void main() {
       expect(controller.sortedLibraryTracks.last.id, 'z1');
 
       await tester.pumpWidget(
-        _wrap(LibraryView(controller: controller, onOpenAlbum: (_, _) {})),
+        _wrap(LibraryView(controller: controller, onOpenAlbum: (_, _, [_]) {})),
       );
       await tester.pumpAndSettle();
 

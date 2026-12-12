@@ -8,86 +8,83 @@ void main() {
         textDirection: TextDirection.ltr,
         child: FTheme(
           data: buildStudioDarkTheme(touch: true),
-          child: child,
+          child: SizedBox(width: 390, height: 700, child: child),
         ),
       );
+
+  Transform reachabilityTransform(WidgetTester tester) {
+    return tester.widget<Transform>(
+      find.byKey(const ValueKey('reachability_pull_transform')),
+    );
+  }
 
   testWidgets(
     'ReachabilityPullDown slides content down into thumb zone on overscroll',
     (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
       await tester.pumpWidget(
         wrap(
           ReachabilityPullDown(
-            child: Column(
-              children: [
-                const Text('Header', key: Key('reach_header')),
-                const SizedBox(height: 20),
-                Expanded(
-                  child: ListView.builder(
-                    itemCount: 20,
-                    itemBuilder: (_, i) => SizedBox(
-                      height: 40,
-                      child: Text('Item $i'),
-                    ),
-                  ),
-                ),
-              ],
+            child: ListView.builder(
+              itemCount: 30,
+              itemBuilder: (_, i) => SizedBox(
+                height: 56,
+                child: Text('Item $i'),
+              ),
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      // Initially header is at top
-      expect(find.byKey(const Key('reach_header')), findsOneWidget);
+      // Pull down past top edge; this creates overscroll on clamping physics.
+      final gesture = await tester.startGesture(const Offset(200, 200));
+      await gesture.moveBy(const Offset(0, 160));
+      await tester.pump();
 
-      // Drag down past top edge to trigger reachability
-      final scrollable = find.byType(ListView);
-      await tester.drag(scrollable, const Offset(0, -120));
+      final t = reachabilityTransform(tester);
+      expect(t.transform.getTranslation().y, greaterThan(20));
+
+      await gesture.up();
       await tester.pumpAndSettle();
 
-      // Content should now be shifted down (reachability active)
-      // Transform.translate should move content toward bottom half
-      expect(find.byType(Transform), findsWidgets);
+      final after = reachabilityTransform(tester);
+      expect(after.transform.getTranslation().y, closeTo(0, 0.5));
     },
   );
 
   testWidgets(
     'ReachabilityPullDown restores content when scrolled back up',
     (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
       await tester.pumpWidget(
         wrap(
           ReachabilityPullDown(
-            child: Column(
-              children: [
-                const Text('Header'),
-                const SizedBox(height: 20),
-                Expanded(
-                  child: ListView.builder(
-                    itemCount: 20,
-                    itemBuilder: (_, i) => SizedBox(
-                      height: 40,
-                      child: Text('Item $i'),
-                    ),
-                  ),
-                ),
-              ],
+            child: ListView.builder(
+              itemCount: 30,
+              itemBuilder: (_, i) => SizedBox(height: 56, child: Text('Item $i')),
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      // Trigger reachability
-      await tester.drag(find.byType(ListView), const Offset(0, -120));
-      await tester.pumpAndSettle();
+      final gesture = await tester.startGesture(const Offset(200, 200));
+      await gesture.moveBy(const Offset(0, 140));
+      await tester.pump();
+      expect(reachabilityTransform(tester).transform.getTranslation().y, greaterThan(10));
 
-      // Drag back up to restore
-      await tester.drag(find.byType(ListView), const Offset(0, 120));
+      await gesture.up();
       await tester.pumpAndSettle();
-
-      // Content should be back at top (no transform)
-      expect(find.byType(Transform), findsNothing);
+      expect(reachabilityTransform(tester).transform.getTranslation().y, closeTo(0, 0.5));
     },
   );
 
@@ -96,35 +93,25 @@ void main() {
     (tester) async {
       tester.view.physicalSize = const Size(1280, 900);
       tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
         wrap(
           ReachabilityPullDown(
-            child: Column(
-              children: [
-                const Text('Header'),
-                const SizedBox(height: 20),
-                Expanded(
-                  child: ListView.builder(
-                    itemCount: 20,
-                    itemBuilder: (_, i) => SizedBox(
-                      height: 40,
-                      child: Text('Item $i'),
-                    ),
-                  ),
-                ),
-              ],
+            child: ListView.builder(
+              itemCount: 20,
+              itemBuilder: (_, i) => SizedBox(height: 40, child: Text('Item $i')),
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      // Drag down should NOT trigger reachability on wide screens
-      await tester.drag(find.byType(ListView), const Offset(0, -120));
+      await tester.drag(find.byType(ListView), const Offset(0, 120));
       await tester.pumpAndSettle();
 
-      expect(find.byType(Transform), findsNothing);
+      expect(find.byKey(const ValueKey('reachability_pull_transform')), findsNothing);
     },
   );
 }

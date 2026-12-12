@@ -83,6 +83,34 @@ final class MpvKitPlayer implements MpvPlayer {
   }
 
   @override
+  Future<void> openItemAtomic(
+    AudioSourceItem item, {
+    Duration startAt = Duration.zero,
+    bool play = true,
+  }) async {
+    _trackIds = [item.trackId];
+    await _player.open(
+      Media(
+        item.uri.toString(),
+        httpHeaders: item.headers.isEmpty ? null : item.headers,
+        extras: {'trackId': item.trackId},
+      ),
+      play: false,
+    );
+    if (startAt > Duration.zero) {
+      try {
+        await _player.seek(startAt);
+      } on Object {
+        // Ignore seek errors if backend is not ready yet.
+      }
+    }
+    if (play) {
+      await _player.play();
+    }
+    _publish();
+  }
+
+  @override
   Future<void> jump(int index) async {
     await _player.jump(index);
     _publish();

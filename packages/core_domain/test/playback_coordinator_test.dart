@@ -155,6 +155,44 @@ void main() {
     await expectLater(coordinator.playAt(0), throwsA(isA<StateError>()));
   });
 
+  test('self-heals zero duration from engine snapshot without skipping', () async {
+    final library = FakeLibraryRepository();
+    final c = PlaybackCoordinator(
+      engine: engine,
+      queueRepository: repository,
+      libraryRepository: library,
+      queue: QueueController(),
+      persistInterval: const Duration(milliseconds: 20),
+    );
+    c.queue.restore([
+      Track(
+        id: 'vbr',
+        title: 'VBR',
+        artist: 'A',
+        uri: Uri.file('/music/vbr.mp3'),
+        duration: Duration.zero,
+      ),
+    ]);
+
+    // Engine reports real duration after probing (track was "0:00" in DB).
+    engine.emit(
+      const PlaybackSnapshot(
+        trackId: 'vbr',
+        status: PlaybackStatus.playing,
+        position: Duration(seconds: 1),
+        duration: Duration(minutes: 3, seconds: 44),
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(c.queue.snapshot.currentTrack?.duration,
+        const Duration(minutes: 3, seconds: 44));
+    expect(library.updatedDurations['vbr'],
+        const Duration(minutes: 3, seconds: 44));
+    expect(c.skipGuardTripped, isFalse);
+    await c.dispose();
+  });
+
   group('source-agnostic queue + EQ pipeline (local + remote)', () {
     test('local and remote tracks load with correct isRemote flags', () async {
       final local = Track(
@@ -637,6 +675,27 @@ final class FakeAudioEngine implements AudioEngine {
     disposed = true;
     await _state.close();
   }
+}
+
+final class FakeLibraryRepository implements LibraryRepository {
+  final Map<String, Duration> updatedDurations = <String, Duration>{};
+
+  @override
+  Future<List<Track>> allTracks() async => const [];
+
+  @override
+  Future<void> removeTrack(String trackId) async {}
+
+  @override
+  Future<List<Track>> search(String query, {int limit = 50}) async => const [];
+
+  @override
+  Future<void> updateTrackDuration(String trackId, Duration duration) async {
+    updatedDurations[trackId] = duration;
+  }
+
+  @override
+  Future<void> upsertTracks(Iterable<Track> tracks) async {}
 }
 
 final class FakeQueueRepository implements QueueRepository {

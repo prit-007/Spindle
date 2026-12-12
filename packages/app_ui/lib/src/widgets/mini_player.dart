@@ -31,7 +31,7 @@ class MiniPlayer extends StatefulWidget {
   });
 
   final PlayerController controller;
-  final VoidCallback? onOpenNowPlaying;
+  final void Function(Rect? sourceRect)? onOpenNowPlaying;
 
   @override
   State<MiniPlayer> createState() => _MiniPlayerState();
@@ -110,7 +110,9 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
       child: GestureDetector(
         onVerticalDragEnd: (details) {
           if ((details.primaryVelocity ?? 0) < -250) {
-            widget.onOpenNowPlaying?.call();
+            final box = context.findRenderObject() as RenderBox?;
+            final rect = box == null ? null : (box.localToGlobal(Offset.zero) & box.size);
+            widget.onOpenNowPlaying?.call(rect);
           }
         },
         onHorizontalDragEnd: (details) {
@@ -161,7 +163,11 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                               widget.controller.logger.info(
                                 'Mini player: opened Now Playing',
                               );
-                              widget.onOpenNowPlaying?.call();
+                              final box = context.findRenderObject() as RenderBox?;
+                              final rect = box == null
+                                  ? null
+                                  : (box.localToGlobal(Offset.zero) & box.size);
+                              widget.onOpenNowPlaying?.call(rect);
                             },
                             child: Row(
                               children: [
@@ -171,6 +177,8 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                                   entityId: track.id,
                                   artworkUri: widget.controller
                                       .resolvedArtworkUri(track),
+                                  thumbnailUri: widget.controller
+                                      .resolvedThumbnailUri(track),
                                   size: 44,
                                   borderRadius: 12,
                                   active: widget.controller.isPlaying,
@@ -346,7 +354,7 @@ class _DesktopPlayerBar extends StatelessWidget {
   final PlayerController controller;
   final Track track;
   final SmoothedProgress smoothedProgress;
-  final VoidCallback? onOpenNowPlaying;
+  final void Function(Rect? sourceRect)? onOpenNowPlaying;
 
   @override
   Widget build(BuildContext context) {
@@ -387,7 +395,7 @@ class _DesktopPlayerBar extends StatelessWidget {
               behavior: HitTestBehavior.opaque,
               onTap: () {
                 controller.logger.info('Mini player: opened Now Playing');
-                onOpenNowPlaying?.call();
+                onOpenNowPlaying?.call(null);
               },
               child: Row(
                 children: [
@@ -396,6 +404,7 @@ class _DesktopPlayerBar extends StatelessWidget {
                     sourceId: track.sourceId,
                     entityId: track.id,
                     artworkUri: controller.resolvedArtworkUri(track),
+                    thumbnailUri: controller.resolvedThumbnailUri(track),
                     size: 52,
                     borderRadius: 12,
                     active: controller.isPlaying,
@@ -668,7 +677,7 @@ class _DesktopPlayerBar extends StatelessWidget {
                   key: const Key('desktop_expand_button'),
                   variant: FButtonVariant.outline,
                   size: FButtonSizeVariant.sm,
-                  onPress: onOpenNowPlaying,
+                  onPress: () => onOpenNowPlaying?.call(null),
                   child: const Icon(FLucideIcons.listMusic, size: 18),
                 ),
               ],

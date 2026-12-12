@@ -29,6 +29,7 @@ final class PlaybackCoordinator {
   PlaybackCoordinator({
     required AudioEngine engine,
     required QueueRepository queueRepository,
+    LibraryRepository? libraryRepository,
     LyricsRepository? lyricsRepository,
     LyricsFetcher? lyricsFetcher,
     TrackStreamRefresher? trackRefresher,
@@ -37,6 +38,7 @@ final class PlaybackCoordinator {
   }) : this._(
          engine,
          queueRepository,
+         libraryRepository,
          lyricsRepository,
          queue ?? QueueController(),
          persistInterval,
@@ -47,6 +49,7 @@ final class PlaybackCoordinator {
   PlaybackCoordinator._(
     this.engine,
     this.queueRepository,
+    this.libraryRepository,
     this.lyricsRepository,
     this.queue,
     this._persistInterval,
@@ -66,6 +69,9 @@ final class PlaybackCoordinator {
 
   /// Queue checkpoint store.
   final QueueRepository queueRepository;
+
+  /// Library store used to self-heal probed metadata (e.g. duration).
+  final LibraryRepository? libraryRepository;
 
   /// Lyrics checkpoint store, when provided.
   final LyricsRepository? lyricsRepository;
@@ -89,6 +95,7 @@ final class PlaybackCoordinator {
   bool _dirty = false;
   bool _flushing = false;
   final Set<String> _recoveryAttemptedTrackIds = <String>{};
+  final Set<String> _durationHealedTrackIds = <String>{};
   bool _flushAgain = false;
   bool _disposed = false;
   final List<DateTime> _recentErrors = <DateTime>[];
@@ -371,6 +378,8 @@ final class PlaybackCoordinator {
       }
     }
 
+    _maybeSelfHealDuration(snapshot);
+
     switch (snapshot.status) {
       case PlaybackStatus.playing:
         _recentErrors.clear();
@@ -468,6 +477,37 @@ final class PlaybackCoordinator {
       } while (_dirty || _flushAgain);
     } finally {
       _flushing = false;
+    }
+  }
+
+  void _maybeSelfHealDuration(PlaybackSnapshot snapshot) {
+    final trackId = snapshot.trackId;
+    final duration = snapshot.duration;
+    if (trackId == null || duration <= Duration.zero) {
+      return;
+    }
+    if (_durationHealedTrackIds.contains(trackId)) {
+      return;
+    }
+    final track = _trackFor(trackId);
+    if (track == null || track.duration > Duration.zero) {
+      return;
+    }
+    _durationHealedTrackIds.add(trackId);
+    final tracks = List<Track>.from(queue.snapshot.tracks);
+    final idx = tracks.indexWhere((t) => t.id == trackId);
+    if (idx >= 0) {
+      tracks[idx] = track.copyWith(duration: duration);
+      queue.restore(
+        tracks,
+        startIndex: queue.snapshot.currentIndex,
+        shuffle: queue.snapshot.shuffleEnabled,
+        repeatMode: queue.snapshot.repeatMode,
+      );
+    }
+    final repo = libraryRepository;
+    if (repo != null) {
+      unawaited(repo.updateTrackDuration(trackId, duration));
     }
   }
 

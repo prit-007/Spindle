@@ -57,8 +57,10 @@ PluginManifest? _manifestFromRecord(InstalledPluginRecord record) {
 /// Bundles whose entrypoint is a `.js` file run on the Rust QuickJS engine
 /// via FFI on a background isolate ([`MornyeExtensionRuntime`]); everything
 /// else falls back to the sandboxed external plugin wrapper.
-Future<MusicProviderPlugin> _pluginFromBundle(InstalledMplugBundle bundle,
-    {bool isFreshlyInstalled = false}) async {
+Future<MusicProviderPlugin> _pluginFromBundle(
+  InstalledMplugBundle bundle, {
+  bool isFreshlyInstalled = false,
+}) async {
   final entry = bundle.entrypointPath;
   if (entry.endsWith('.js')) {
     final script = await File(entry).readAsString();
@@ -98,6 +100,9 @@ List<Track> _mapsToTracks(List<Map<String, dynamic>> maps) => [
       artworkUri: map['artworkUri'] == null
           ? null
           : Uri.parse(map['artworkUri'] as String),
+      thumbnailUri: map['thumbnailUri'] == null
+          ? null
+          : Uri.parse(map['thumbnailUri'] as String),
       dominantColor: (map['dominantColor'] as num?)?.toInt(),
       isExplicit: map['isExplicit'] as bool? ?? false,
     ),
@@ -115,12 +120,19 @@ List<List<Track>> _batch(List<Track> tracks, int size) => [
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Rule 6: cap decoded image cache to limit GPU memory on mid-range devices.
+  PaintingBinding.instance.imageCache.maximumSize = 250;
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 64 << 20; // 64 MB
 
   await applyWorkaroundToOpenSqlite3OnOldAndroidVersions();
 
   final supportDir = await getApplicationSupportDirectory();
   final dbFile = File('${supportDir.path}/music_player.db');
-  final database = AppDatabase(NativeDatabase(dbFile));
+  // Run SQLite on a background isolate so queue/library writes and blob
+  // serialization never block the UI thread during playback/navigation.
+  final database = AppDatabase(NativeDatabase.createInBackground(dbFile));
+  final artworkCacheDir = Directory('${supportDir.path}/cache/artwork');
+  final thumbnailCache = ThumbnailCache(Directory('${artworkCacheDir.path}/thumbs'));
 
   final queueRepository = DriftQueueRepository(database);
   final libraryRepository = DriftLibraryRepository(database);
@@ -138,9 +150,9 @@ Future<void> main() async {
     embeddingRepository: embeddingRepository,
   );
 
-final engine = MpvAudioEngine(MpvKitPlayer());
-final logger = AppLogger();
-final lyricsClient = LrclibClient();
+  final engine = MpvAudioEngine(MpvKitPlayer());
+  final logger = AppLogger();
+  final lyricsClient = LrclibClient();
   final lyricsWaterfall = LyricsWaterfall(lrclibClient: lyricsClient);
   final lyricsBackfill = LyricsBackfillService(
     waterfall: lyricsWaterfall,
@@ -223,6 +235,7 @@ final lyricsClient = LrclibClient();
   final coordinator = PlaybackCoordinator(
     engine: engine,
     queueRepository: queueRepository,
+    libraryRepository: libraryRepository,
     lyricsRepository: lyricsRepository,
     lyricsFetcher: lyricsWaterfall.fetch,
     trackRefresher: resolveTrackWithFailover,
@@ -294,7 +307,9 @@ final lyricsClient = LrclibClient();
         expectedSha256: item.sha256 ?? '',
         installRoot: pluginsDir,
       );
-      pluginHost.register(await _pluginFromBundle(bundle, isFreshlyInstalled: true));
+      pluginHost.register(
+        await _pluginFromBundle(bundle, isFreshlyInstalled: true),
+      );
       logger.info(
         'Plugin installed: ${bundle.manifest.id} from ${bundle.entrypointPath.split(Platform.pathSeparator).last}',
       );
@@ -331,7 +346,9 @@ final lyricsClient = LrclibClient();
           customArtist: customArtist,
         ),
     onSaveUiPrefs: (preset, blurBackdrop) async {
-      final file = File('${supportDir.path}${Platform.pathSeparator}ui_prefs.json');
+      final file = File(
+        '${supportDir.path}${Platform.pathSeparator}ui_prefs.json',
+      );
       await file.writeAsString(
         jsonEncode({'themePreset': preset.name, 'blurBackdrop': blurBackdrop}),
         flush: true,
@@ -417,40 +434,43 @@ final lyricsClient = LrclibClient();
     },
     initialSmartReplaceEnabled: smartReplaceEnabled,
     onToggleSmartReplace: (enabled) => smartReplaceEnabled = enabled,
-    onConfigureOpenSubsonic: ({
-      required String baseUrl,
-      required String username,
-      required String token,
-      required String salt,
-    }) async {
-      final parsed = Uri.tryParse(baseUrl);
-      if (parsed == null || !parsed.hasScheme || parsed.host.isEmpty) {
-        return;
-      }
-      pluginHost.register(
-        OpenSubsonicPlugin(
-          baseUrl: parsed,
-          username: username,
-          token: token,
-          salt: salt,
-        ),
-      );
-      await credentialStore.saveOpenSubsonic(
-        OpenSubsonicCredentials(
-          baseUrl: baseUrl,
-          username: username,
-          token: token,
-          salt: salt,
-        ),
-      );
-    },
+    onConfigureOpenSubsonic:
+        ({
+          required String baseUrl,
+          required String username,
+          required String token,
+          required String salt,
+        }) async {
+          final parsed = Uri.tryParse(baseUrl);
+          if (parsed == null || !parsed.hasScheme || parsed.host.isEmpty) {
+            return;
+          }
+          pluginHost.register(
+            OpenSubsonicPlugin(
+              baseUrl: parsed,
+              username: username,
+              token: token,
+              salt: salt,
+            ),
+          );
+          await credentialStore.saveOpenSubsonic(
+            OpenSubsonicCredentials(
+              baseUrl: baseUrl,
+              username: username,
+              token: token,
+              salt: salt,
+            ),
+          );
+        },
     onSearchPlugins: (query) => pluginHost.searchAll(query),
     onScanRadioStations: ({genre, country, bitrate, limit = 25}) async {
       final radioPlugin = pluginHost.registeredPlugins
           .where((e) => e.enabled)
-          .where((e) => e.manifest.capabilities.contains(
-            PluginCapability.liveStreamProvider,
-          ))
+          .where(
+            (e) => e.manifest.capabilities.contains(
+              PluginCapability.liveStreamProvider,
+            ),
+          )
           .firstOrNull;
       if (radioPlugin == null) return const <Track>[];
       final stations = await pluginHost.searchTracks(
@@ -531,6 +551,8 @@ final lyricsClient = LrclibClient();
     onResolveTrackStream: resolveTrackWithFailover,
     onRescanLibrary: () async {
       await _scanDeviceAndSync(
+        database: database,
+        thumbnailCache: thumbnailCache,
         libraryRepository: libraryRepository,
         coordinator: coordinator,
         controller: controller,
@@ -545,9 +567,11 @@ final lyricsClient = LrclibClient();
     final track = controller.currentTrack;
     if (track == null || track.id == lastAccentTrackId) return;
     lastAccentTrackId = track.id;
-    final accent = controller.activeAccentColor(controller.themePreset == PlayerThemePreset.metrolist
-        ? const Color(0xFF38BDF8)
-        : const Color(0xFFF59E0B));
+    final accent = controller.activeAccentColor(
+      controller.themePreset == PlayerThemePreset.metrolist
+          ? const Color(0xFF38BDF8)
+          : const Color(0xFFF59E0B),
+    );
     controller.setDynamicAccentColor(accent);
   });
 
@@ -580,34 +604,37 @@ final lyricsClient = LrclibClient();
       credentialStore: credentialStore,
       embeddingIndexer: embeddingIndexer,
       aiStateRepository: aiStateRepository,
+      database: database,
+      thumbnailCache: thumbnailCache,
     ),
   );
 }
 
 Future<List<Track>> _ensureBundledSampleTracks(String supportDirPath) async {
-  const samples = <({String asset, String id, String title, String artist, String album})>[
-    (
-      asset: 'assets/audio/night_drive.wav',
-      id: 'sample-1',
-      title: 'Night Drive',
-      artist: 'Aurora',
-      album: 'Neon (Sample)',
-    ),
-    (
-      asset: 'assets/audio/paper_light.wav',
-      id: 'sample-2',
-      title: 'Paper Light',
-      artist: 'Mira Vale',
-      album: 'Slow Motion (Sample)',
-    ),
-    (
-      asset: 'assets/audio/low_tide.wav',
-      id: 'sample-3',
-      title: 'Low Tide',
-      artist: 'The Harbour',
-      album: 'Salt (Sample)',
-    ),
-  ];
+  const samples =
+      <({String asset, String id, String title, String artist, String album})>[
+        (
+          asset: 'assets/audio/night_drive.wav',
+          id: 'sample-1',
+          title: 'Night Drive',
+          artist: 'Aurora',
+          album: 'Neon (Sample)',
+        ),
+        (
+          asset: 'assets/audio/paper_light.wav',
+          id: 'sample-2',
+          title: 'Paper Light',
+          artist: 'Mira Vale',
+          album: 'Slow Motion (Sample)',
+        ),
+        (
+          asset: 'assets/audio/low_tide.wav',
+          id: 'sample-3',
+          title: 'Low Tide',
+          artist: 'The Harbour',
+          album: 'Salt (Sample)',
+        ),
+      ];
 
   final sampleDir = Directory('$supportDirPath/sample_audio');
   if (!await sampleDir.exists()) {
@@ -652,9 +679,13 @@ Future<void> _initializeBackground({
   required FileCredentialStore credentialStore,
   required BackgroundEmbeddingIndexer embeddingIndexer,
   required DriftAiStateRepository aiStateRepository,
+  required AppDatabase database,
+  required ThumbnailCache thumbnailCache,
 }) async {
   try {
-    final uiPrefsFile = File('$supportDirPath${Platform.pathSeparator}ui_prefs.json');
+    final uiPrefsFile = File(
+      '$supportDirPath${Platform.pathSeparator}ui_prefs.json',
+    );
     if (await uiPrefsFile.exists()) {
       final map = jsonDecode(await uiPrefsFile.readAsString());
       if (map is Map<String, dynamic>) {
@@ -778,6 +809,8 @@ Future<void> _initializeBackground({
   }
 
   await _scanDeviceAndSync(
+    database: database,
+    thumbnailCache: thumbnailCache,
     libraryRepository: libraryRepository,
     coordinator: coordinator,
     controller: controller,
@@ -786,6 +819,8 @@ Future<void> _initializeBackground({
   LibraryFolderWatcher(
     onChange: () async {
       await _scanDeviceAndSync(
+        database: database,
+        thumbnailCache: thumbnailCache,
         libraryRepository: libraryRepository,
         coordinator: coordinator,
         controller: controller,
@@ -797,6 +832,8 @@ Future<void> _initializeBackground({
 }
 
 Future<void> _scanDeviceAndSync({
+  required AppDatabase database,
+  required ThumbnailCache thumbnailCache,
   required DriftLibraryRepository libraryRepository,
   required PlaybackCoordinator coordinator,
   required PlayerController controller,
@@ -816,8 +853,7 @@ Future<void> _scanDeviceAndSync({
         );
         if (rawItems != null && rawItems.isNotEmpty) {
           final maps = [
-            for (final item in rawItems)
-              Map<String, dynamic>.from(item as Map),
+            for (final item in rawItems) Map<String, dynamic>.from(item as Map),
           ];
           scannedTracks.addAll(_mapsToTracks(maps));
         }
@@ -840,22 +876,35 @@ Future<void> _scanDeviceAndSync({
     for (final chunk in _batch(scannedTracks, _upsertBatchSize)) {
       await libraryRepository.upsertTracks(chunk);
     }
-    final allTracks = (await libraryRepository.allTracks())
-        .where((t) => t.uri != null && !t.uri!.path.startsWith('/demo/'))
-        .toList();
-    if (allTracks.isNotEmpty) {
-      controller.setLibraryTracks(allTracks);
-      final currentQueue = coordinator.queue.snapshot.tracks;
-      final onSamplesOrDemo = currentQueue.isEmpty ||
-          currentQueue.every(
-            (t) =>
-                t.uri == null ||
-                t.id.startsWith('sample-') ||
-                (t.uri?.path.startsWith('/demo/') ?? false),
-          );
-      if (onSamplesOrDemo) {
-        coordinator.queue.setQueue(allTracks, startIndex: 0);
-      }
+  }
+
+  // Generate missing 256x256 thumbnails in background-friendly batches.
+  try {
+    final backfill = ArtworkThumbnailBackfill(database, thumbnailCache);
+    final generated = await backfill.backfillMissing(limit: 500);
+    if (generated > 0) {
+      debugPrint('Thumbnail backfill generated: $generated');
+    }
+  } catch (error) {
+    debugPrint('Thumbnail backfill skipped: $error');
+  }
+
+  final allTracks = (await libraryRepository.allTracks())
+      .where((t) => t.uri != null && !t.uri!.path.startsWith('/demo/'))
+      .toList();
+  if (allTracks.isNotEmpty) {
+    controller.setLibraryTracks(allTracks);
+    final currentQueue = coordinator.queue.snapshot.tracks;
+    final onSamplesOrDemo =
+        currentQueue.isEmpty ||
+        currentQueue.every(
+          (t) =>
+              t.uri == null ||
+              t.id.startsWith('sample-') ||
+              (t.uri?.path.startsWith('/demo/') ?? false),
+        );
+    if (onSamplesOrDemo) {
+      coordinator.queue.setQueue(allTracks, startIndex: 0);
     }
   }
 }

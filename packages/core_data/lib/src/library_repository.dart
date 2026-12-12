@@ -59,6 +59,17 @@ final class DriftLibraryRepository implements LibraryRepository {
   Future<void> removeTrack(String trackId) async {
     await (db.delete(db.tracks)..where((t) => t.id.equals(trackId))).go();
   }
+
+  @override
+  Future<void> updateTrackDuration(String trackId, Duration duration) async {
+    final ms = duration.inMilliseconds;
+    if (ms <= 0) {
+      return;
+    }
+    await (db.update(db.tracks)..where((t) => t.id.equals(trackId))).write(
+      TracksCompanion(durationMs: Value(ms)),
+    );
+  }
 }
 
 String escapeFtsQuery(String query) {

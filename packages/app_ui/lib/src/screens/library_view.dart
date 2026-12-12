@@ -17,6 +17,7 @@ import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/track_action_sheet.dart';
 import 'package:app_ui/src/widgets/layout_editor_sheet.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
+import 'package:app_ui/src/widgets/section_morph_route.dart';
 
 enum _LibraryTab { tracks, albums, artists, playlists, folders }
 
@@ -28,7 +29,7 @@ class LibraryView extends StatefulWidget {
   });
 
   final PlayerController controller;
-  final void Function(String albumTitle, List<Track> tracks)? onOpenAlbum;
+  final void Function(String albumTitle, List<Track> tracks, [Rect? sourceRect])? onOpenAlbum;
 
   @override
   State<LibraryView> createState() => _LibraryViewState();
@@ -370,6 +371,12 @@ class _LibraryViewState extends State<LibraryView> {
                                     uri: playlist.tracks.isNotEmpty
                                         ? widget.controller
                                             .resolvedArtworkUri(
+                                              playlist.tracks.first,
+                                            )
+                                        : null,
+                                    thumbnailUri: playlist.tracks.isNotEmpty
+                                        ? widget.controller
+                                            .resolvedThumbnailUri(
                                               playlist.tracks.first,
                                             )
                                         : null,
@@ -901,6 +908,7 @@ class _LibraryViewState extends State<LibraryView> {
                         children: [
                           TrackArtwork(
                             uri: widget.controller.resolvedArtworkUri(track),
+                            thumbnailUri: widget.controller.resolvedThumbnailUri(track),
                             size: 46,
                             borderRadius: 6,
                           ),
@@ -1196,6 +1204,7 @@ class _LibraryViewState extends State<LibraryView> {
                   ),
                   prefix: TrackArtwork(
                     uri: widget.controller.resolvedArtworkUri(track),
+                    thumbnailUri: widget.controller.resolvedThumbnailUri(track),
                     size: 42,
                     borderRadius: 6,
                     icon: isCurrent ? FLucideIcons.volume2 : FLucideIcons.music,
@@ -1306,7 +1315,7 @@ class _LibraryViewState extends State<LibraryView> {
               return GestureDetector(
                 onTap: () {
                   if (widget.onOpenAlbum != null) {
-                    widget.onOpenAlbum!(albumTitle, albumTracks);
+                    widget.onOpenAlbum!(albumTitle, albumTracks, captureSourceRect(context));
                   } else {
                     widget.controller.playTracks(albumTracks);
                   }
@@ -1321,6 +1330,7 @@ class _LibraryViewState extends State<LibraryView> {
                           child: Center(
                             child: TrackArtwork(
                               uri: widget.controller.resolvedArtworkUri(lead),
+                              thumbnailUri: widget.controller.resolvedThumbnailUri(lead),
                               size: 132,
                               borderRadius: 10,
                               icon: FLucideIcons.disc3,
@@ -1445,6 +1455,7 @@ class _LibraryViewState extends State<LibraryView> {
                     : null,
                 prefix: TrackArtwork(
                   uri: widget.controller.resolvedArtworkUri(track),
+                  thumbnailUri: widget.controller.resolvedThumbnailUri(track),
                   size: 38,
                   borderRadius: 6,
                 ),
@@ -1632,6 +1643,7 @@ class _LibraryViewState extends State<LibraryView> {
               child: FTile(
                 prefix: TrackArtwork(
                   uri: widget.controller.resolvedArtworkUri(track),
+                  thumbnailUri: widget.controller.resolvedThumbnailUri(track),
                   size: 40,
                   borderRadius: 6,
                 ),

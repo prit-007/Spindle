@@ -1784,6 +1784,8 @@ final class PlayerController extends ChangeNotifier {
   Uri? resolvedArtworkUri(Track track) =>
       track.artworkUri ?? _onlineArtworkCache[track.id];
 
+  Uri? resolvedThumbnailUri(Track track) => track.thumbnailUri ?? resolvedArtworkUri(track);
+
   void setOnlineArtworkConsent(bool enabled) {
     if (_onlineArtworkConsent == enabled) {
       return;

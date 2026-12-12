@@ -117,6 +117,7 @@ class LyricsShareDialog extends StatelessWidget {
                           children: [
                             TrackArtwork(
                               uri: artworkUri,
+                              thumbnailUri: track.thumbnailUri,
                               size: 46,
                               borderRadius: 10,
                               colorSeed: track.album ?? track.artist,
