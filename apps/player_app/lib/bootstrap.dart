@@ -142,6 +142,7 @@ Future<void> main() async {
   final playlistRepository = DriftPlaylistRepository(database);
   final aiStateRepository = DriftAiStateRepository(database);
   final deviceDspRepository = DriftDeviceDspRepository(database);
+  final backupRepository = BackupRepository(database);
   final credentialStore = FileCredentialStore(
     File('${supportDir.path}/opensubsonic_credentials.json'),
   );
@@ -240,6 +241,7 @@ Future<void> main() async {
     lyricsFetcher: lyricsWaterfall.fetch,
     trackRefresher: resolveTrackWithFailover,
     persistInterval: const Duration(seconds: 5),
+    onRecoveryWarning: logger.warning,
   );
 
   final bridge = PlatformMediaBridge(
@@ -261,6 +263,20 @@ Future<void> main() async {
     onSaveDeviceDsp: deviceDspRepository.saveForDevice,
     onLoadDeviceDsp: deviceDspRepository.loadForDevice,
     onRecordAiInteraction: aiStateRepository.recordEvent,
+    onBackupExport: () async {
+      final backupsDir = Directory(
+        '${supportDir.path}${Platform.pathSeparator}backups',
+      );
+      if (!await backupsDir.exists()) {
+        await backupsDir.create(recursive: true);
+      }
+      final stamp = DateTime.now().toUtc().millisecondsSinceEpoch;
+      return backupRepository.exportToFile(
+        '${backupsDir.path}'
+        '${Platform.pathSeparator}backup_$stamp${BackupRepository.extension}',
+      );
+    },
+    onBackupImport: backupRepository.importFromFile,
     onSaveAiState: (stateJson) => aiStateRepository.saveModelState(
       stateJson,
       trainedEventCount: controller.trainedAiEvents,
@@ -583,7 +599,10 @@ Future<void> main() async {
         if (Platform.isAndroid) {
           try {
             await _mediaScannerChannel.invokeMethod<void>('moveTaskToBack');
-          } catch (_) {}
+          } catch (error) {
+            // Teardown best-effort: the app still backgrounds via the OS.
+            logger.debug('moveTaskToBack failed: $error');
+          }
         }
       },
     ),
@@ -831,6 +850,9 @@ Future<void> _initializeBackground({
   unawaited(embeddingIndexer.indexMissing());
 }
 
+/// Attempts to load the native `audio_indexer` library from known locations.
+///
+/// Returns null if the library cannot be found or loaded.
 Future<void> _scanDeviceAndSync({
   required AppDatabase database,
   required ThumbnailCache thumbnailCache,
@@ -838,6 +860,75 @@ Future<void> _scanDeviceAndSync({
   required PlaybackCoordinator coordinator,
   required PlayerController controller,
 }) async {
+  // Try to use the native Rust indexer for scanning + thumbnail generation.
+  // Falls back to the Dart scanner + thumbnail backfill if the native library
+  // is not available (e.g., in development environments without the cdylib).
+  final rustLib = RustIndexerLibrary.load();
+  if (rustLib != null) {
+    try {
+      final ffi = RustIndexerFfi(rustLib);
+      ffi.bind();
+
+      final service = RustIndexerService(
+        ffi: ffi,
+        libraryRepository: libraryRepository,
+        thumbDir: Directory(
+          '${(await _thumbnailCacheDir()).path}/thumbs',
+        ),
+      );
+
+      // Native thumbnail backfill: reuse the Rust cover hasher/resizer for
+      // tracks whose thumbnails are still missing (e.g. rows indexed by an
+      // older build). Falls back to the Dart decoder inside ThumbnailCache
+      // when the native call fails for individual covers.
+      try {
+        final nativeBackfill = ArtworkThumbnailBackfill(
+          database,
+          ThumbnailCache(
+            Directory('${(await _thumbnailCacheDir()).path}/thumbs'),
+            native: ffi,
+          ),
+        );
+        final generated = await nativeBackfill.backfillMissing(limit: 500);
+        if (generated > 0) {
+          debugPrint('Native thumbnail backfill generated: $generated');
+        }
+      } catch (error) {
+        debugPrint('Native thumbnail backfill skipped: $error');
+      }
+
+      final scanRoot = await _defaultScanRoot();
+      final root = Directory(scanRoot);
+      if (await root.exists()) {
+        final indexed = await service.scanDirectory(root);
+        debugPrint('Rust indexer scanned $indexed tracks');
+      }
+
+      final allTracks = (await libraryRepository.allTracks())
+          .where((t) => t.uri != null && !t.uri!.path.startsWith('/demo/'))
+          .toList();
+      if (allTracks.isNotEmpty) {
+        controller.setLibraryTracks(allTracks);
+        final currentQueue = coordinator.queue.snapshot.tracks;
+        final onSamplesOrDemo =
+            currentQueue.isEmpty ||
+            currentQueue.every(
+              (t) =>
+                  t.uri == null ||
+                  t.id.startsWith('sample-') ||
+                  (t.uri?.path.startsWith('/demo/') ?? false),
+            );
+        if (onSamplesOrDemo) {
+          coordinator.queue.setQueue(allTracks, startIndex: 0);
+        }
+      }
+      return;
+    } catch (error) {
+      debugPrint('Rust indexer scan failed, falling back to Dart scanner: $error');
+    }
+  }
+
+  // Fallback: Dart scanner + thumbnail backfill (existing path).
   final scannedTracks = <Track>[];
 
   if (Platform.isAndroid) {
@@ -907,4 +998,10 @@ Future<void> _scanDeviceAndSync({
       coordinator.queue.setQueue(allTracks, startIndex: 0);
     }
   }
+}
+
+/// Directory used for the thumbnail cache.
+Future<Directory> _thumbnailCacheDir() async {
+  final supportDir = await getApplicationSupportDirectory();
+  return Directory('${supportDir.path}/cache/artwork');
 }

@@ -2,11 +2,13 @@ import 'dart:convert';
 
 import 'package:core_domain/core_domain.dart';
 
+import 'no_lyrics_plugin_mixin.dart';
+
 import 'plugin_security.dart';
 
 /// Jellyfin / Emby [MusicProviderPlugin] using `X-Emby-Token` authentication
 /// over an [AllowlistedHttpClient].
-class JellyfinPlugin implements MusicProviderPlugin {
+class JellyfinPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
   JellyfinPlugin({
     required Uri baseUrl,
     required String apiKey,
@@ -115,8 +117,6 @@ class JellyfinPlugin implements MusicProviderPlugin {
     return ResolvedStream(url: url, headers: _authHeaders, quality: preferred);
   }
 
-  @override
-  Future<LyricsPayload?> fetchLyrics(Track track) async => null;
 
   @override
   Future<List<Track>> fetchChartOrFeed(String feedId) =>

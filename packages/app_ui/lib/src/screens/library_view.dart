@@ -17,6 +17,8 @@ import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/track_action_sheet.dart';
 import 'package:app_ui/src/widgets/layout_editor_sheet.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
+import 'package:app_ui/src/widgets/reachability_pull_down.dart';
+import 'package:app_ui/src/widgets/studio_skeleton.dart';
 import 'package:app_ui/src/widgets/section_morph_route.dart';
 
 enum _LibraryTab { tracks, albums, artists, playlists, folders }
@@ -115,6 +117,14 @@ class _LibraryViewState extends State<LibraryView> {
     );
   }
 
+  /// Wraps [child] in [ReachabilityPullDown] on compact viewports only, so the
+  /// header controls and filter pills can be pulled into one-handed thumb
+  /// range. Wide viewports render [child] unwrapped.
+  Widget _pullDownIfNeeded(BuildContext context, Widget child) =>
+      MediaQuery.sizeOf(context).width < 840
+          ? ReachabilityPullDown(child: child)
+          : child;
+
   Widget _buildContent(BuildContext context) {
     final tracks = widget.controller.sortedLibraryTracks;
     final colors = context.theme.colors;
@@ -137,6 +147,21 @@ class _LibraryViewState extends State<LibraryView> {
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
                     color: colors.foreground,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                // Albums-grid placeholder so the tab content keeps a stable
+                // geometry while the initial scan is in progress. Clipped to
+                // a fixed budget so the loading column never overflows on
+                // short viewports.
+                SizedBox(
+                  height: 190,
+                  child: ClipRect(
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      heightFactor: 1.0,
+                      child: const AlbumGridSkeleton(itemCount: 6),
+                    ),
                   ),
                 ),
               ],
@@ -287,7 +312,7 @@ class _LibraryViewState extends State<LibraryView> {
       );
     }
 
-    return Center(
+    final scaffold = Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1020),
         child: Stack(
@@ -430,6 +455,11 @@ class _LibraryViewState extends State<LibraryView> {
         ),
       ),
     );
+
+    // One-handed reachability on compact viewports only; wide viewports
+    // render the primary scrollable unwrapped. The section scrub rail rides
+    // along so it stays within thumb reach while pulling.
+    return _pullDownIfNeeded(context, scaffold);
   }
 
   Widget _headerControls(BuildContext context, int count) {

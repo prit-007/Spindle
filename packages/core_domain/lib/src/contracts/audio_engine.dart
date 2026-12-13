@@ -39,6 +39,9 @@ abstract interface class AudioEngine {
   /// Select an output device, or system default when null.
   Future<void> setAudioOutputDevice(String? deviceId);
 
+  /// Set the playback volume in percent (`100` is unattenuated), from 0 to 1000.
+  Future<void> setVolume(double volume);
+
   /// Release native resources.
   Future<void> dispose();
 }

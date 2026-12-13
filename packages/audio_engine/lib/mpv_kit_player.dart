@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 
 import 'package:core_domain/core_domain.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -75,8 +76,14 @@ final class MpvKitPlayer implements MpvPlayer {
     if (startAt > Duration.zero) {
       try {
         await _player.seek(startAt);
-      } on Object {
-        // Ignore seek errors if the backend is not ready yet.
+      } on Object catch (error) {
+        // Seek errors on a not-yet-ready backend are non-fatal;
+        // they are logged so the Logs page can surface them.
+        developer.log(
+          'mpv seek failed (backend not ready): $error',
+          name: 'audio_engine',
+          level: 500, // DEBUG
+        );
       }
     }
     _publish();
@@ -139,8 +146,14 @@ final class MpvKitPlayer implements MpvPlayer {
   Future<void> seek(Duration position) async {
     try {
       await _player.seek(position);
-    } on Object {
-      // Ignore seek errors on invalid/unloaded tracks
+    } on Object catch (error) {
+      // Seek errors on a not-yet-ready backend are non-fatal;
+      // they are logged so the Logs page can surface them.
+      developer.log(
+        'mpv seek failed (backend not ready): $error',
+        name: 'audio_engine',
+        level: 500, // DEBUG
+      );
     }
     _publish();
   }
@@ -169,6 +182,12 @@ final class MpvKitPlayer implements MpvPlayer {
     return _player.setAudioDevice(
       Device(name: deviceId, description: deviceId),
     );
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {
+    await _player.setVolume(volume.clamp(0, 1000));
+    _publish();
   }
 
   @override

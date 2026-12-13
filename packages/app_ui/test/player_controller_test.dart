@@ -79,6 +79,9 @@ final class _FakeEngine implements AudioEngine {
   }
 
   @override
+  Future<void> setVolume(double volume) async {}
+
+  @override
   Future<void> dispose() => _states.close();
 }
 

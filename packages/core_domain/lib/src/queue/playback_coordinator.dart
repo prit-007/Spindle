@@ -35,6 +35,7 @@ final class PlaybackCoordinator {
     TrackStreamRefresher? trackRefresher,
     QueueController? queue,
     Duration persistInterval = const Duration(seconds: 5),
+    void Function(String message)? onRecoveryWarning,
   }) : this._(
          engine,
          queueRepository,
@@ -44,6 +45,7 @@ final class PlaybackCoordinator {
          persistInterval,
          lyricsFetcher,
          trackRefresher,
+         onRecoveryWarning,
        );
 
   PlaybackCoordinator._(
@@ -55,6 +57,7 @@ final class PlaybackCoordinator {
     this._persistInterval,
     this.lyricsFetcher,
     this.trackRefresher,
+    this.onRecoveryWarning,
   ) {
     _lastSnapshot = engine.currentState;
     _lastTrackId = _lastSnapshot.trackId;
@@ -81,6 +84,11 @@ final class PlaybackCoordinator {
 
   /// Optional callback to refresh expired/403/410 remote stream URLs.
   final TrackStreamRefresher? trackRefresher;
+
+  /// Optional sink for recovery warnings (e.g. track quarantines), so the
+  /// app layer can route them into its structured logger. Pure Dart: no
+  /// framework logging types cross this boundary.
+  final void Function(String message)? onRecoveryWarning;
 
   /// Queue state machine exposed to the UI.
   final QueueController queue;
@@ -449,7 +457,11 @@ final class PlaybackCoordinator {
         startAt: resumePosition,
       );
       await engine.play();
-    } catch (_) {
+    } catch (error) {
+      onRecoveryWarning?.call(
+        'Queue recovery: quarantining track "${failedTrack.id}" '
+        '(${failedTrack.title}) after failure: $error',
+      );
       _quarantinedTrackIds.add(failedTrack.id);
     }
   }

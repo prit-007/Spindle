@@ -4,8 +4,8 @@ import 'package:flutter/widgets.dart';
 
 /// Custom-painted 24-band spectrum analyzer driven by [isPlaying] and a
 /// deterministic track [seed] envelope.
-class MiniSpectrumPainter extends CustomPainter {
-  const MiniSpectrumPainter({
+class _MiniSpectrumPainter extends CustomPainter {
+  const _MiniSpectrumPainter({
     required this.color,
     required this.phase,
     required this.seed,
@@ -44,7 +44,7 @@ class MiniSpectrumPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(MiniSpectrumPainter oldDelegate) =>
+  bool shouldRepaint(_MiniSpectrumPainter oldDelegate) =>
       color != oldDelegate.color ||
       phase != oldDelegate.phase ||
       seed != oldDelegate.seed ||
@@ -108,7 +108,7 @@ class _SpectrumVisualizerState extends State<SpectrumVisualizer>
       child: AnimatedBuilder(
         animation: _controller,
         builder: (context, _) => CustomPaint(
-          painter: MiniSpectrumPainter(
+          painter: _MiniSpectrumPainter(
             color: widget.color,
             phase: disableAnimations ? 0.0 : _controller.value,
             seed: widget.seed,

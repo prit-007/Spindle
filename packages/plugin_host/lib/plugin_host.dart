@@ -8,6 +8,7 @@ export 'src/mornye_runtime_adapter.dart';
 export 'src/mornye_ffi_engine.dart';
 export 'src/opensubsonic_plugin.dart';
 export 'src/plugin_archive_installer.dart';
+export 'src/no_lyrics_plugin_mixin.dart';
 export 'src/plugin_health_counter.dart';
 export 'src/plugin_host.dart';
 export 'src/plugin_repository_client.dart';

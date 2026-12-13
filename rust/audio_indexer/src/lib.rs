@@ -18,6 +18,7 @@ use symphonia::core::probe::Hint;
 use walkdir::WalkDir;
 
 pub mod features;
+pub mod ffi;
 pub mod yamnet;
 
 /// Metadata and pre-computed waveform peaks extracted from a single audio file.
@@ -147,7 +148,12 @@ pub fn generate_thumbnail(cover_art: &[u8], thumb_dir: &Path) -> Option<String> 
     if cover_art.is_empty() {
         return None;
     }
-    let _ = std::fs::create_dir_all(thumb_dir);
+    if let Err(cause) = std::fs::create_dir_all(thumb_dir) {
+        // Surface the failure instead of silently discarding it: without the
+        // thumb directory no thumbnail can be written, so fail fast here.
+        eprintln!("audio_indexer: create thumb dir {thumb_dir:?} failed: {cause}");
+        return None;
+    }
     let hash = compute_cover_hash(cover_art);
     let out_path = thumb_dir.join(format!("{hash}.jpg"));
     if out_path.exists() {
@@ -782,6 +788,17 @@ mod tests {
         let path1 = generate_thumbnail(&bytes, &thumb_dir).expect("thumbnail generated");
         let path2 = generate_thumbnail(&bytes, &thumb_dir).expect("thumbnail generated again");
         assert_eq!(path1, path2, "identical cover bytes share one thumbnail");
+
+        // An unwritable thumb_dir (parent is a regular file) must degrade to
+        // None instead of silently ignoring the create_dir_all failure.
+        let blocker = temp_dir("thumb_blocker");
+        let blocked_dir = blocker.join("not-a-dir");
+        fs::write(&blocked_dir, b"file in the way").unwrap();
+        assert!(
+            generate_thumbnail(&bytes, &blocked_dir).is_none(),
+            "unwritable thumb_dir must return None"
+        );
+        let _ = fs::remove_dir_all(&blocker);
 
         let data = std::fs::read(&path1).expect("read thumbnail");
         let decoded = image::load_from_memory(&data).expect("decode thumbnail");

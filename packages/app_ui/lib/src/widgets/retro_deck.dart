@@ -66,7 +66,7 @@ class _RetroDeckWidgetState extends State<RetroDeckWidget>
       child: AnimatedBuilder(
         animation: _spinController,
         builder: (context, _) => CustomPaint(
-          painter: RetroDeckPainter(
+          painter: _RetroDeckPainter(
             isCassette: widget.isCassette,
             angle: disableAnimations ? 0.0 : _spinController.value * 2 * math.pi,
             progress: widget.progress.clamp(0.0, 1.0),
@@ -98,8 +98,8 @@ class _RetroDeckWidgetState extends State<RetroDeckWidget>
   }
 }
 
-class RetroDeckPainter extends CustomPainter {
-  const RetroDeckPainter({
+class _RetroDeckPainter extends CustomPainter {
+  const _RetroDeckPainter({
     required this.isCassette,
     required this.angle,
     required this.progress,
@@ -229,7 +229,7 @@ class RetroDeckPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(RetroDeckPainter oldDelegate) =>
+  bool shouldRepaint(_RetroDeckPainter oldDelegate) =>
       angle != oldDelegate.angle ||
       progress != oldDelegate.progress ||
       isCassette != oldDelegate.isCassette ||

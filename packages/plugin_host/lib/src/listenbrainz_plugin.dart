@@ -2,11 +2,13 @@ import 'dart:convert';
 
 import 'package:core_domain/core_domain.dart';
 
+import 'no_lyrics_plugin_mixin.dart';
+
 import 'plugin_security.dart';
 
 /// ListenBrainz [MusicProviderPlugin] for scrobbling queued plays and fetching
 /// user Weekly Exploration / Loved playlists.
-class ListenBrainzPlugin implements MusicProviderPlugin {
+class ListenBrainzPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
   ListenBrainzPlugin({
     required this.userToken,
     this.username = '',
@@ -75,8 +77,6 @@ class ListenBrainzPlugin implements MusicProviderPlugin {
     );
   }
 
-  @override
-  Future<LyricsPayload?> fetchLyrics(Track track) async => null;
 
   @override
   Future<List<Track>> fetchChartOrFeed(String feedId) async => const [];

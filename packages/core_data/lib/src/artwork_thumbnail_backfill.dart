@@ -1,3 +1,4 @@
+import 'dart:developer' as developer;
 import 'dart:io';
 
 import 'package:drift/drift.dart';
@@ -31,8 +32,13 @@ final class ArtworkThumbnailBackfill {
           TracksCompanion(thumbnailUri: Value(thumb.toString())),
         );
         updated++;
-      } catch (_) {
+      } catch (error) {
         // Ignore unreadable artwork; keep scan/index flow resilient.
+        developer.log(
+          'thumbnail backfill: skipping track "${row.id}": $error',
+          name: 'core_data',
+          level: 500, // DEBUG
+        );
       }
     }
     return updated;

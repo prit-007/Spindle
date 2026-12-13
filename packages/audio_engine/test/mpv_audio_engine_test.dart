@@ -6,13 +6,16 @@ import 'package:core_domain/core_domain.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  late FakeMpvPlayer player;
+  late FakeMpvPlayer playerA;
+  late FakeMpvPlayer playerB;
   late MpvAudioEngine engine;
 
   setUp(() {
-    player = FakeMpvPlayer();
+    playerA = FakeMpvPlayer();
+    playerB = FakeMpvPlayer();
     engine = MpvAudioEngine(
-      player,
+      playerA,
+      playerB: playerB,
       throttleInterval: const Duration(milliseconds: 5),
     );
   });
@@ -31,12 +34,14 @@ void main() {
       startAt: const Duration(seconds: 42),
     );
 
-    // Multi-track queue still loads only selected item atomically.
-    expect(player.openCalls, 0);
-    expect(player.openAtomicCalls, 1);
-    expect(player.openedAtomicItem?.trackId, 'b');
-    expect(player.openedAtomicPlay, isFalse);
-    expect(player.openedStartAt, const Duration(seconds: 42));
+    // Selected item loaded atomically on active deck; nothing to preload
+    // (it is the last track).
+    expect(playerA.openAtomicCalls, 1);
+    expect(playerB.openAtomicCalls, 0);
+    expect(playerA.openCalls, 0);
+    expect(playerA.openedAtomicItem?.trackId, 'b');
+    expect(playerA.openedAtomicPlay, isFalse);
+    expect(playerA.openedStartAt, const Duration(seconds: 42));
     expect(engine.currentState.trackId, 'b');
     expect(engine.currentState.position, const Duration(seconds: 42));
     expect(engine.currentState.status, PlaybackStatus.loading);
@@ -48,14 +53,15 @@ void main() {
       startAt: const Duration(seconds: 5),
     );
 
-    expect(player.openAtomicCalls, 1);
-    expect(player.openCalls, 0);
-    expect(player.openedAtomicItem?.trackId, 'only');
-    expect(player.openedAtomicPlay, isFalse);
-    expect(player.openedStartAt, const Duration(seconds: 5));
+    expect(playerA.openAtomicCalls, 1);
+    expect(playerB.openAtomicCalls, 0);
+    expect(playerA.openCalls, 0);
+    expect(playerA.openedAtomicItem?.trackId, 'only');
+    expect(playerA.openedAtomicPlay, isFalse);
+    expect(playerA.openedStartAt, const Duration(seconds: 5));
   });
 
-  test('multi-track queue loads selected item atomically (no 463-item playlist)', () async {
+  test('multi-track queue loads selected atomically, preloads next on standby', () async {
     final items = [
       for (var i = 0; i < 463; i++)
         AudioSourceItem(trackId: 't$i', uri: Uri.file('/music/$i.flac')),
@@ -63,21 +69,25 @@ void main() {
 
     await engine.loadQueue(items, initialIndex: 67);
 
-    expect(player.openAtomicCalls, 1);
-    expect(player.openCalls, 0);
-    expect(player.openedAtomicItem?.trackId, 't67');
-    expect(player.openedAtomicPlay, isFalse);
+    // Active deck loads t67; standby preloads t68 for gapless.
+    expect(playerA.openAtomicCalls, 1);
+    expect(playerB.openAtomicCalls, 1);
+    expect(playerA.openCalls, 0);
+    expect(playerA.openedAtomicItem?.trackId, 't67');
+    expect(playerA.openedAtomicPlay, isFalse);
+    expect(playerB.openedAtomicItem?.trackId, 't68');
   });
 
-  test('loadQueue with no items clears the engine back to idle', () async {
+  test('loadQueue with no items clears both decks back to idle', () async {
     await engine.loadQueue(const []);
 
-    expect(player.cleared, isTrue);
+    expect(playerA.cleared, isTrue);
+    expect(playerB.cleared, isTrue);
     expect(engine.currentState.status, PlaybackStatus.idle);
     expect(engine.currentState.trackId, isNull);
   });
 
-  test('play, pause, and seek delegate and emit immediately', () async {
+  test('play, pause, and seek delegate to active deck', () async {
     await engine.loadQueue([
       AudioSourceItem(trackId: 'a', uri: Uri.file('/a.flac')),
     ]);
@@ -88,9 +98,11 @@ void main() {
     await engine.pause();
     await engine.seek(const Duration(seconds: 12));
 
-    expect(player.played, 1);
-    expect(player.paused, 1);
-    expect(player.sought, const Duration(seconds: 12));
+    expect(playerA.played, 1);
+    expect(playerA.paused, 1);
+    expect(playerB.played, 0);
+    expect(playerB.paused, 0);
+    expect(playerA.sought, const Duration(seconds: 12));
     expect(seen, [
       PlaybackStatus.playing,
       PlaybackStatus.paused,
@@ -104,7 +116,7 @@ void main() {
     final seen = <PlaybackSnapshot>[];
     final sub = engine.stateStream.listen(seen.add);
 
-    player.emit(
+    playerA.emit(
       const MpvPlayerSnapshot(
         trackId: 'track-1',
         phase: MpvPlaybackPhase.playing,
@@ -125,11 +137,11 @@ void main() {
   });
 
   test('maps buffering and completion phases', () async {
-    player.emit(const MpvPlayerSnapshot(phase: MpvPlaybackPhase.buffering));
+    playerA.emit(const MpvPlayerSnapshot(phase: MpvPlaybackPhase.buffering));
     await Future<void>.delayed(const Duration(milliseconds: 15));
     expect(engine.currentState.status, PlaybackStatus.loading);
 
-    player.emit(
+    playerA.emit(
       const MpvPlayerSnapshot(
         phase: MpvPlaybackPhase.completed,
         position: Duration(minutes: 3),
@@ -141,7 +153,7 @@ void main() {
   });
 
   test('guards bogus completed-at-zero-duration as probing/loading', () async {
-    player.emit(
+    playerA.emit(
       const MpvPlayerSnapshot(
         trackId: 'vbr',
         phase: MpvPlaybackPhase.completed,
@@ -156,7 +168,7 @@ void main() {
   });
 
   test('player errors surface as an error snapshot', () async {
-    player.emit(
+    playerA.emit(
       const MpvPlayerSnapshot(phase: MpvPlaybackPhase.idle, error: 'boom'),
     );
     await Future<void>.delayed(const Duration(milliseconds: 15));
@@ -165,7 +177,7 @@ void main() {
     expect(engine.currentState.error, 'boom');
   });
 
-  test('setDspChain maps the profile to the player effect chain', () async {
+  test('setDspChain maps the profile to both decks', () async {
     await engine.setDspChain(
       const DspProfile(
         eqBands: [EqBand(frequencyHz: 1000, gainDb: 3)],
@@ -174,54 +186,67 @@ void main() {
       ),
     );
 
-    expect(player.effects, hasLength(2));
-    expect(player.effects.first, isA<MpvEqEffect>());
-    expect(player.effects.last, isA<MpvLimiterEffect>());
-    expect(player.playbackSpeed, 1.1);
+    expect(playerA.effects, hasLength(2));
+    expect(playerA.effects.first, isA<MpvEqEffect>());
+    expect(playerA.effects.last, isA<MpvLimiterEffect>());
+    expect(playerA.playbackSpeed, 1.1);
+    expect(playerB.effects, hasLength(2));
+    expect(playerB.playbackSpeed, 1.1);
   });
 
-  test('setAudioOutputDevice delegates null as automatic selection', () async {
+  test('setAudioOutputDevice delegates to both decks', () async {
     await engine.setAudioOutputDevice('alsa/pipewire');
     await engine.setAudioOutputDevice(null);
 
-    expect(player.devices, ['alsa/pipewire', null]);
+    expect(playerA.devices, ['alsa/pipewire', null]);
+    expect(playerB.devices, ['alsa/pipewire', null]);
   });
 
-  test('dispose releases the player and closes the stream', () async {
+  test('dispose releases both players and closes the stream', () async {
     final done = expectLater(engine.stateStream, emitsThrough(emitsDone));
 
     await engine.dispose();
 
-    expect(player.disposed, isTrue);
+    expect(playerA.disposed, isTrue);
+    expect(playerB.disposed, isTrue);
     await done;
   });
 
-  test('loadQueue loads selected item atomically when queue is unchanged', () async {
+  test('loadQueue loads selected item atomically when queue unchanged', () async {
     final items = [
       AudioSourceItem(trackId: 'a', uri: Uri.file('/a.flac')),
       AudioSourceItem(trackId: 'b', uri: Uri.file('/b.flac')),
     ];
     await engine.loadQueue(items, initialIndex: 0);
-    expect(player.openAtomicCalls, 1);
-    expect(player.openCalls, 0);
+    // a on active deck, b preloaded on standby.
+    expect(playerA.openAtomicCalls, 1);
+    expect(playerB.openAtomicCalls, 1);
+    expect(playerA.openCalls, 0);
+    expect(playerB.openCalls, 0);
 
     await engine.loadQueue(items, initialIndex: 1);
-    expect(player.openCalls, 0);
-    expect(player.openAtomicCalls, 2);
-    expect(player.openedAtomicItem?.trackId, 'b');
+    // b on active deck (was standby, now active after loadQueue resets).
+    expect(playerA.openCalls, 0);
+    expect(playerA.openAtomicCalls, 2);
+    expect(playerA.openedAtomicItem?.trackId, 'b');
     expect(engine.currentState.trackId, 'b');
   });
 
-  test('gapless track change updates queueIndex for skipToNext', () async {
+  test('gapless track change crossfades decks and loads next on standby', () async {
     final items = [
       AudioSourceItem(trackId: 'a', uri: Uri.file('/a.flac')),
       AudioSourceItem(trackId: 'b', uri: Uri.file('/b.flac')),
       AudioSourceItem(trackId: 'c', uri: Uri.file('/c.flac')),
     ];
     await engine.loadQueue(items, initialIndex: 0);
+    // a on active (playerA), b preloaded on standby (playerB).
+    expect(playerA.openAtomicCalls, 1);
+    expect(playerB.openAtomicCalls, 1);
+    expect(playerA.openedAtomicItem?.trackId, 'a');
+    expect(playerB.openedAtomicItem?.trackId, 'b');
 
-    // Simulate mpv reporting natural progression to b.
-    player.emit(
+    // Simulate mpv reporting natural progression to b on the active deck.
+    playerA.emit(
       const MpvPlayerSnapshot(
         trackId: 'b',
         phase: MpvPlaybackPhase.playing,
@@ -230,9 +255,12 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 15));
 
     await engine.skipToNext();
-    expect(player.openAtomicCalls, greaterThanOrEqualTo(2));
-    expect(player.openedAtomicItem?.trackId, 'c');
-    expect(engine.currentState.trackId, 'c');
+    // Crossfade swaps roles: playerB becomes active (playing b).
+    // c is preloaded on the new standby (playerA).
+    expect(playerA.openAtomicCalls, 2); // a + c
+    expect(playerB.openAtomicCalls, 1); // b
+    expect(playerA.openedAtomicItem?.trackId, 'c');
+    expect(engine.currentState.trackId, 'b');
   });
 }
 
@@ -329,6 +357,9 @@ final class FakeMpvPlayer implements MpvPlayer {
   Future<void> setAudioDevice(String? deviceId) async {
     devices.add(deviceId);
   }
+
+  @override
+  Future<void> setVolume(double volume) async {}
 
   @override
   Future<void> dispose() async {

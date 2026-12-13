@@ -2,11 +2,13 @@ import 'dart:convert';
 
 import 'package:core_domain/core_domain.dart';
 
+import 'no_lyrics_plugin_mixin.dart';
+
 import 'plugin_security.dart';
 
 /// Keyless public streaming [MusicProviderPlugin] backed by the Audius REST API
 /// through an [AllowlistedHttpClient].
-class AudiusPlugin implements MusicProviderPlugin {
+class AudiusPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
   AudiusPlugin({
     AllowlistedHttpClient? httpClient,
     this.appName = 'musicplayer',
@@ -55,8 +57,6 @@ class AudiusPlugin implements MusicProviderPlugin {
     return ResolvedStream(url: uri, quality: preferred);
   }
 
-  @override
-  Future<LyricsPayload?> fetchLyrics(Track track) async => null;
 
   @override
   Future<List<Track>> fetchChartOrFeed(String feedId) async {

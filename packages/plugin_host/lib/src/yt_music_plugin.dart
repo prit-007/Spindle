@@ -2,12 +2,14 @@ import 'dart:convert';
 
 import 'package:core_domain/core_domain.dart';
 
+import 'no_lyrics_plugin_mixin.dart';
+
 import 'plugin_security.dart';
 
 /// YouTube Music streaming & search [MusicProviderPlugin] backed by a
 /// configurable Piped/Invidious REST API instance (no bundled Deno/cipher
 /// solver required).
-class YtMusicPlugin implements MusicProviderPlugin {
+class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
   YtMusicPlugin({
     String instanceBaseUrl = defaultInstanceUrl,
     AllowlistedHttpClient? httpClient,
@@ -154,8 +156,6 @@ class YtMusicPlugin implements MusicProviderPlugin {
     );
   }
 
-  @override
-  Future<LyricsPayload?> fetchLyrics(Track track) async => null;
 
   @override
   Future<List<Track>> fetchChartOrFeed(String feedId) async {

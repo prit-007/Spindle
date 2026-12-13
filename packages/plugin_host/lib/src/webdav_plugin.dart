@@ -2,11 +2,13 @@ import 'dart:convert';
 
 import 'package:core_domain/core_domain.dart';
 
+import 'no_lyrics_plugin_mixin.dart';
+
 import 'plugin_security.dart';
 
 /// WebDAV / Nextcloud Music [MusicProviderPlugin] using HTTP Basic auth and
 /// `Range`-seekable stream URLs.
-class WebDavPlugin implements MusicProviderPlugin {
+class WebDavPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
   WebDavPlugin({
     required Uri baseUrl,
     required String username,
@@ -116,8 +118,6 @@ class WebDavPlugin implements MusicProviderPlugin {
     );
   }
 
-  @override
-  Future<LyricsPayload?> fetchLyrics(Track track) async => null;
 
   @override
   Future<List<Track>> fetchChartOrFeed(String feedId) =>

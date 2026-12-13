@@ -2,11 +2,13 @@ import 'dart:convert';
 
 import 'package:core_domain/core_domain.dart';
 
+import 'no_lyrics_plugin_mixin.dart';
+
 import 'plugin_security.dart';
 
 /// OpenSubsonic / Navidrome [MusicProviderPlugin] communicating strictly
 /// through an [AllowlistedHttpClient].
-class OpenSubsonicPlugin implements MusicProviderPlugin {
+class OpenSubsonicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
   OpenSubsonicPlugin({
     required Uri baseUrl,
     required String username,
@@ -118,8 +120,6 @@ class OpenSubsonicPlugin implements MusicProviderPlugin {
     return ResolvedStream(url: uri, quality: preferred);
   }
 
-  @override
-  Future<LyricsPayload?> fetchLyrics(Track track) async => null;
 
   @override
   Future<List<Track>> fetchChartOrFeed(String feedId) async {

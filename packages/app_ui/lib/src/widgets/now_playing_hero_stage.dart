@@ -8,7 +8,7 @@ import 'package:forui/forui.dart';
 import 'package:app_ui/src/widgets/shared_artwork_hero.dart';
 
 /// The visual stage mode for the now-playing centerpiece.
-enum HeroStageMode { cover, spectrum, deck }
+enum _HeroStageMode { cover, spectrum, deck }
 
 /// Upgrades the `NowPlayingView` centerpiece so it receives the
 /// `SharedArtworkHero` flight cleanly, adds Audible/YouTube-style left/right
@@ -53,7 +53,7 @@ class NowPlayingHeroStage extends StatefulWidget {
 }
 
 class _NowPlayingHeroStageState extends State<NowPlayingHeroStage> {
-  HeroStageMode _mode = HeroStageMode.cover;
+  _HeroStageMode _mode = _HeroStageMode.cover;
   String? _jumpFeedbackLabel;
   Timer? _feedbackTimer;
 
@@ -76,7 +76,7 @@ class _NowPlayingHeroStageState extends State<NowPlayingHeroStage> {
   void _cycleMode() {
     HapticFeedback.selectionClick();
     setState(() {
-      _mode = HeroStageMode.values[(_mode.index + 1) % HeroStageMode.values.length];
+      _mode = _HeroStageMode.values[(_mode.index + 1) % _HeroStageMode.values.length];
     });
   }
 
@@ -110,9 +110,9 @@ class _NowPlayingHeroStageState extends State<NowPlayingHeroStage> {
     final scale = (widget.isPlaying || disableAnimations) ? 1.0 : 0.94;
 
     final (modeIcon, modeLabel) = switch (_mode) {
-      HeroStageMode.cover => (FLucideIcons.audioWaveform, 'Spectrum'),
-      HeroStageMode.spectrum => (FLucideIcons.disc3, 'Deck'),
-      HeroStageMode.deck => (FLucideIcons.image, 'Cover'),
+      _HeroStageMode.cover => (FLucideIcons.audioWaveform, 'Spectrum'),
+      _HeroStageMode.spectrum => (FLucideIcons.disc3, 'Deck'),
+      _HeroStageMode.deck => (FLucideIcons.image, 'Cover'),
     };
 
     return AnimatedScale(
@@ -148,7 +148,7 @@ class _NowPlayingHeroStageState extends State<NowPlayingHeroStage> {
               ),
 
               // 1. Primary Hero Stage Content with 3D sleeve tilt
-              if (_mode == HeroStageMode.cover)
+              if (_mode == _HeroStageMode.cover)
                 ValueListenableBuilder<Offset>(
                   valueListenable: _tilt,
                   builder: (context, tilt, _) {
@@ -191,7 +191,7 @@ class _NowPlayingHeroStageState extends State<NowPlayingHeroStage> {
                         border: Border.all(color: colors.border),
                       ),
                       padding: const EdgeInsets.all(18),
-                      child: _mode == HeroStageMode.spectrum
+                      child: _mode == _HeroStageMode.spectrum
                           ? widget.spectrumBuilder(context)
                           : widget.deckBuilder(context),
                     ),

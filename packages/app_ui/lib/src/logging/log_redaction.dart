@@ -12,7 +12,7 @@
  */
 
 // Placeholder substituted for every redacted value.
-const String redactionPlaceholder = '[REDACTED]';
+const String _redactionPlaceholder = '[REDACTED]';
 /// `Authorization: <scheme> <credential>` headers.
 final RegExp _authorizationPattern = RegExp(
   r'(\bauthorization\b\s*[:=]\s*)(bearer\s+)?([^\s,;]+)',
@@ -60,29 +60,29 @@ String redactSecrets(String value) {
   var result = value.replaceAllMapped(
     _authorizationPattern,
     (match) =>
-        '${match.group(1)}${match.group(2) ?? ''}$redactionPlaceholder',
+        '${match.group(1)}${match.group(2) ?? ''}$_redactionPlaceholder',
   );
 
   result = result.replaceAllMapped(
     _queryParameterPattern,
-    (match) => '${match.group(1)}=$redactionPlaceholder',
+    (match) => '${match.group(1)}=$_redactionPlaceholder',
   );
 
   result = result.replaceAllMapped(
     _keyValuePattern,
     (match) =>
         '${match.group(1)}${match.group(2)}${match.group(3)}'
-        '$redactionPlaceholder',
+        '$_redactionPlaceholder',
   );
 
   result = result.replaceAllMapped(
     _bearerPattern,
-    (match) => '${match.group(1)}${match.group(2)}$redactionPlaceholder',
+    (match) => '${match.group(1)}${match.group(2)}$_redactionPlaceholder',
   );
 
   result = result.replaceAllMapped(
     _decryptionKeyFlagPattern,
-    (match) => '${match.group(1)}$redactionPlaceholder',
+    (match) => '${match.group(1)}$_redactionPlaceholder',
   );
 
   return result;
