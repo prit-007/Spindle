@@ -41,7 +41,7 @@ class SignalPathGraph extends StatelessWidget {
           SizedBox(
             height: 36,
             child: CustomPaint(
-              painter: SignalPathPainter(
+              painter: _SignalPathPainter(
                 nodes: nodes,
                 accentColor: accentColor,
                 mutedColor: colors.border,
@@ -91,8 +91,8 @@ class SignalPathGraph extends StatelessWidget {
   }
 }
 
-class SignalPathPainter extends CustomPainter {
-  const SignalPathPainter({
+class _SignalPathPainter extends CustomPainter {
+  const _SignalPathPainter({
     required this.nodes,
     required this.accentColor,
     required this.mutedColor,
@@ -147,7 +147,7 @@ class SignalPathPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(SignalPathPainter oldDelegate) =>
+  bool shouldRepaint(_SignalPathPainter oldDelegate) =>
       nodes != oldDelegate.nodes ||
       accentColor != oldDelegate.accentColor ||
       mutedColor != oldDelegate.mutedColor;

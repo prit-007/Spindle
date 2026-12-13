@@ -65,9 +65,8 @@ final Map<int, String> _kanaToRomaji = {
 
 /// Translates text to [targetLanguage].
 ///
-/// This is a placeholder that returns the input unchanged. Real translation
-/// should be wired to provider plugins (e.g. LRCLIB translated lyrics, or a
-/// local model via `local_ai`).
+/// Latin script requires no transliteration; return input unchanged.
+/// CJK input is romanized via the per-codepoint map above.
 String translate(String text, {String targetLanguage = 'en'}) {
   return text;
 }

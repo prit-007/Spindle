@@ -1,3 +1,5 @@
+import 'dart:developer' as developer;
+
 import 'package:core_domain/core_domain.dart';
 
 import 'lrclib_client.dart';
@@ -41,8 +43,14 @@ final class LyricsBackfillService {
             await repository.writeMiss(track, at: DateTime.now().toUtc());
           }
         }
-      } on Object {
-        // Skip failing tracks so one network/IO error doesn't abort the batch.
+      } on Object catch (error) {
+        // Skip failing tracks so one network/IO error doesn't abort the
+        // batch; log so systematic failures are discoverable.
+        developer.log(
+          'lyrics backfill: track failed: $error',
+          name: 'audio_engine',
+          level: 900, // WARNING
+        );
       }
       done++;
       onProgress?.call(done, total, found);

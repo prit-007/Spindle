@@ -5,8 +5,8 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 /// Projected 2D acoustic point for a [Track].
-final class SonicPoint {
-  const SonicPoint({
+final class _SonicPoint {
+  const _SonicPoint({
     required this.track,
     required this.x,
     required this.y,
@@ -18,7 +18,7 @@ final class SonicPoint {
   final double y; // 0.0 (High Energy) .. 1.0 (Calm/Ambient)
   final Color color;
 
-  factory SonicPoint.fromEmbedding(
+  factory _SonicPoint.fromEmbedding(
     Track track,
     List<double>? embedding, {
     required Color fallbackAccent,
@@ -39,13 +39,13 @@ final class SonicPoint {
     final tint = embedding != null
         ? HSLColor.fromAHSL(1, hue, 0.65, 0.58).toColor()
         : fallbackAccent;
-    return SonicPoint(track: track, x: brightness, y: calmness, color: tint);
+    return _SonicPoint(track: track, x: brightness, y: calmness, color: tint);
   }
 }
 
 /// Starfield 2D projection painter of the library's 16D acoustic embeddings.
-class SonicMapPainter extends CustomPainter {
-  const SonicMapPainter({
+class _SonicMapPainter extends CustomPainter {
+  const _SonicMapPainter({
     required this.points,
     required this.selectedIds,
     required this.lassoPoints,
@@ -53,7 +53,7 @@ class SonicMapPainter extends CustomPainter {
     required this.gridColor,
   });
 
-  final List<SonicPoint> points;
+  final List<_SonicPoint> points;
   final Set<String> selectedIds;
   final List<Offset> lassoPoints;
   final Color accentColor;
@@ -117,7 +117,7 @@ class SonicMapPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(SonicMapPainter oldDelegate) =>
+  bool shouldRepaint(_SonicMapPainter oldDelegate) =>
       points != oldDelegate.points ||
       selectedIds.length != oldDelegate.selectedIds.length ||
       lassoPoints.length != oldDelegate.lassoPoints.length;
@@ -143,7 +143,7 @@ class SonicMapSheet extends StatefulWidget {
 }
 
 class _SonicMapSheetState extends State<SonicMapSheet> {
-  late final List<SonicPoint> _points;
+  late final List<_SonicPoint> _points;
   final List<Offset> _lasso = [];
   final Set<String> _selectedIds = {};
 
@@ -152,7 +152,7 @@ class _SonicMapSheetState extends State<SonicMapSheet> {
     super.initState();
     _points = [
       for (final t in widget.tracks)
-        SonicPoint.fromEmbedding(
+        _SonicPoint.fromEmbedding(
           t,
           widget.embeddings[t.id],
           fallbackAccent: widget.accentColor,
@@ -227,7 +227,7 @@ class _SonicMapSheetState extends State<SonicMapSheet> {
                     fit: StackFit.expand,
                     children: [
                       CustomPaint(
-                        painter: SonicMapPainter(
+                        painter: _SonicMapPainter(
                           points: _points,
                           selectedIds: _selectedIds,
                           lassoPoints: List.of(_lasso),

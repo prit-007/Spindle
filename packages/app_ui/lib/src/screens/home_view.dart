@@ -4,12 +4,15 @@ import 'package:core_domain/core_domain.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:local_ai/local_ai.dart';
+import 'package:material_ui/material_ui.dart' show MaterialPageRoute;
 
 import 'package:app_ui/src/player_controller.dart';
+import 'package:app_ui/src/screens/listening_rewind_view.dart';
 import 'package:app_ui/src/widgets/generative_mix_cover.dart';
 import 'package:app_ui/src/widgets/editorial_hero_carousel.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/listening_sparkline.dart';
+import 'package:app_ui/src/widgets/reachability_pull_down.dart';
 import 'package:app_ui/src/widgets/solid_play_icon.dart';
 import 'package:app_ui/src/widgets/sonic_map.dart';
 import 'package:app_ui/src/widgets/studio_skeleton.dart';
@@ -93,7 +96,7 @@ class _HomeViewState extends State<HomeView> {
         }
         final albumEntries = albums.entries.toList();
 
-        return Center(
+        final primaryContent = Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1080),
             child: ListView(
@@ -119,7 +122,7 @@ class _HomeViewState extends State<HomeView> {
                     ),
                   ),
                 ],
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
                 if (!wide && widget.controller.pinnedItems.isNotEmpty) ...[
                   _sectionLabel(context, 'PINNED'),
                   const SizedBox(height: 10),
@@ -206,6 +209,8 @@ class _HomeViewState extends State<HomeView> {
                   ],
                   const SizedBox(height: 22),
                 ],
+                _rewindEntryCard(context),
+                const SizedBox(height: 8),
                 if (tracks.isNotEmpty) ...[
                   _sectionLabel(context, 'SONIC MIXES'),
                   const SizedBox(height: 10),
@@ -227,6 +232,12 @@ class _HomeViewState extends State<HomeView> {
             ),
           ),
         );
+
+        // One-handed reachability on compact viewports only; wide viewports
+        // render the primary scrollable unwrapped.
+        return wide
+            ? primaryContent
+            : ReachabilityPullDown(child: primaryContent);
       },
     );
   }
@@ -366,6 +377,77 @@ class _HomeViewState extends State<HomeView> {
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  /// Editorial entry card that pushes [ListeningRewindView].
+  Widget _rewindEntryCard(BuildContext context) {
+    final colors = context.theme.colors;
+    final accent = widget.controller.activeAccentColor(colors.primary);
+    return GestureDetector(
+      key: const Key('home_listening_rewind_entry'),
+      onTap: () {
+        widget.controller.logger.info('Home: opened Listening Rewind');
+        Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => ListeningRewindView(controller: widget.controller),
+          ),
+        );
+      },
+      child: GlassSurface(
+        // blurSigma 0: no new BackdropFilter inside a scrollable.
+        blurSigma: 0.0,
+        borderRadius: BorderRadius.circular(18),
+        accentBorderColor: accent,
+        opacity: 0.8,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(FLucideIcons.history, color: accent, size: 20),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'LISTENING REWIND',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.2,
+                      color: accent,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    'Your month in plays, hours & top artists',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              FLucideIcons.chevronRight,
+              size: 16,
+              color: colors.mutedForeground,
+            ),
+          ],
+        ),
       ),
     );
   }

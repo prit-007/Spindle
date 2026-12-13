@@ -7,7 +7,7 @@
 //!
 //! [`SandboxHttpBridge`]: ../../plugin_host/sandbox_http_bridge/struct.SandboxHttpBridge.html
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
@@ -16,11 +16,81 @@ use serde_json::{Value, json};
 
 use crate::host::{HostTransport, error};
 
+/// Minimal host-side cookie jar: host -> (name -> value).
+///
+/// Session cookies captured from `Set-Cookie` responses are replayed as a
+/// `Cookie` header on subsequent requests to the same host. `clear()` resets
+/// all session state so plugin logout (via the `clear_cookies` host op)
+/// starts a fresh session.
+#[derive(Default)]
+pub(crate) struct CookieJar {
+    entries: HashMap<String, BTreeMap<String, String>>,
+}
+
+impl CookieJar {
+    /// Capture `name=value` pairs from a JSON response-header map.
+    ///
+    /// Each `Set-Cookie` value is parsed up to the first `;` attribute
+    /// separator; malformed pairs are ignored.
+    pub(crate) fn store_from_headers(&mut self, host: &str, headers: &Value) {
+        let Some(map) = headers.as_object() else {
+            return;
+        };
+        for (name, value) in map {
+            if !name.eq_ignore_ascii_case("set-cookie") {
+                continue;
+            }
+            let Some(raw) = value.as_str() else {
+                continue;
+            };
+            let Some(pair) = raw.split(';').next() else {
+                continue;
+            };
+            let pair = pair.trim();
+            let Some((cookie_name, cookie_value)) = pair.split_once('=') else {
+                continue;
+            };
+            let cookie_name = cookie_name.trim();
+            if cookie_name.is_empty() {
+                continue;
+            }
+            self.entries
+                .entry(host.to_ascii_lowercase())
+                .or_default()
+                .insert(cookie_name.to_owned(), cookie_value.trim().to_owned());
+        }
+    }
+
+    /// Render the `Cookie` header value for [host], if any cookies are held.
+    pub(crate) fn cookie_header(&self, host: &str) -> Option<String> {
+        let cookies = self.entries.get(&host.to_ascii_lowercase())?;
+        if cookies.is_empty() {
+            return None;
+        }
+        let rendered = cookies
+            .iter()
+            .map(|(name, value)| format!("{name}={value}"))
+            .collect::<Vec<_>>()
+            .join("; ");
+        if rendered.is_empty() {
+            None
+        } else {
+            Some(rendered)
+        }
+    }
+
+    /// Drop every stored cookie (plugin logout).
+    pub(crate) fn clear(&mut self) {
+        self.entries.clear();
+    }
+}
+
 /// Blocking HTTP transport with a per-manifest domain allowlist.
 pub struct HttpTransport {
     agent: ureq::Agent,
     allowed: HashSet<String>,
     user_agent: String,
+    jar: CookieJar,
 }
 
 impl HttpTransport {
@@ -41,6 +111,7 @@ impl HttpTransport {
                 .filter(|domain| !domain.is_empty())
                 .collect(),
             user_agent: user_agent.into(),
+            jar: CookieJar::default(),
         }
     }
 
@@ -59,7 +130,7 @@ impl HttpTransport {
     }
 
     fn request(
-        &self,
+        &mut self,
         request: &Value,
     ) -> Result<(u16, String, Value, String), Value> {
         let url = request
@@ -67,6 +138,7 @@ impl HttpTransport {
             .and_then(Value::as_str)
             .ok_or_else(|| error("missing url"))?;
         self.ensure_allowed(url)?;
+        let host = host_of(url).unwrap_or_default().to_ascii_lowercase();
 
         let method = request
             .get("method")
@@ -77,18 +149,23 @@ impl HttpTransport {
         let body = request.get("body").and_then(Value::as_str).unwrap_or("");
 
         let response = match method.as_str() {
-            "POST" => self
-                .with_headers(self.agent.post(url), &headers)
-                .send(body),
-            "PUT" => self
-                .with_headers(self.agent.put(url), &headers)
-                .send(body),
-            "PATCH" => self
-                .with_headers(self.agent.patch(url), &headers)
-                .send(body),
-            "DELETE" => self.with_headers(self.agent.delete(url), &headers).call(),
-            "HEAD" => self.with_headers(self.agent.head(url), &headers).call(),
-            _ => self.with_headers(self.agent.get(url), &headers).call(),
+            "POST" => {
+                with_session_cookies(self, &headers, &host, self.agent.post(url)).send(body)
+            }
+            "PUT" => {
+                with_session_cookies(self, &headers, &host, self.agent.put(url)).send(body)
+            }
+            "PATCH" => {
+                with_session_cookies(self, &headers, &host, self.agent.patch(url))
+                    .send(body)
+            }
+            "DELETE" => {
+                with_session_cookies(self, &headers, &host, self.agent.delete(url)).call()
+            }
+            "HEAD" => {
+                with_session_cookies(self, &headers, &host, self.agent.head(url)).call()
+            }
+            _ => with_session_cookies(self, &headers, &host, self.agent.get(url)).call(),
         };
 
         let response = match response {
@@ -102,6 +179,8 @@ impl HttpTransport {
             .canonical_reason()
             .unwrap_or_default()
             .to_owned();
+        self.jar
+            .store_from_headers(&host, &header_json(response.headers()));
         let headers = header_json(response.headers());
         let body = match response.into_body().read_to_string() {
             Ok(body) => body,
@@ -125,6 +204,27 @@ impl HttpTransport {
         }
         builder
     }
+}
+
+/// Applies plugin headers plus the transport's stored session cookies.
+///
+/// Generic over the ureq builder state (`WithBody` vs `WithoutBody`) so every
+/// HTTP method shares one cookie-replay path. Plugin-supplied `Cookie`
+/// headers always win over the jar.
+fn with_session_cookies<T>(
+    transport: &HttpTransport,
+    headers: &Value,
+    host: &str,
+    builder: ureq::RequestBuilder<T>,
+) -> ureq::RequestBuilder<T> {
+    let builder = transport.with_headers(builder, headers);
+    if headers.get("cookie").is_none()
+        && headers.get("Cookie").is_none()
+        && let Some(cookie) = transport.jar.cookie_header(host)
+    {
+        return builder.header("Cookie", cookie);
+    }
+    builder
 }
 
 impl HostTransport for HttpTransport {
@@ -168,11 +268,21 @@ impl HostTransport for HttpTransport {
             return error;
         }
         let headers = request.get("headers").cloned().unwrap_or(Value::Null);
-        let response = match self.with_headers(self.agent.get(url), &headers).call() {
+        let host = host_of(url).unwrap_or_default().to_ascii_lowercase();
+        let mut builder = self.with_headers(self.agent.get(url), &headers);
+        if headers.get("cookie").is_none()
+            && headers.get("Cookie").is_none()
+            && let Some(cookie) = self.jar.cookie_header(&host)
+        {
+            builder = builder.header("Cookie", cookie);
+        }
+        let response = match builder.call() {
             Ok(response) => response,
             Err(cause) => return error(&format!("download failed: {cause}")),
         };
         let status = response.status().as_u16();
+        self.jar
+            .store_from_headers(&host, &header_json(response.headers()));
         if status >= 400 {
             return error(&format!("HTTP {status} while downloading"));
         }
@@ -192,6 +302,12 @@ impl HostTransport for HttpTransport {
             "totalBytes": bytes.len(),
             "path": path.to_string_lossy(),
         })
+    }
+
+    fn clear_cookies(&mut self) {
+        // Plugin logout: drop every stored session cookie so subsequent
+        // requests start a fresh session.
+        self.jar.clear();
     }
 }
 
@@ -235,7 +351,8 @@ fn safe_download_path(raw: &str) -> Result<PathBuf, Value> {
 
 #[cfg(test)]
 mod tests {
-    use super::{host_of, safe_download_path};
+    use super::{CookieJar, host_of, safe_download_path};
+    use serde_json::json;
 
     #[test]
     fn extracts_hosts() {
@@ -250,5 +367,32 @@ mod tests {
         assert!(safe_download_path("relative.mp3").is_err());
         assert!(safe_download_path("/tmp/../etc/passwd").is_err());
         assert!(safe_download_path("/tmp/song.mp3").is_ok());
+    }
+
+    #[test]
+    fn cookie_jar_stores_host_scoped_cookies_from_set_cookie_headers() {
+        let mut jar = CookieJar::default();
+        jar.store_from_headers(
+            "example.com",
+            &json!({"Set-Cookie": "sid=abc; Path=/; HttpOnly"}),
+        );
+        assert_eq!(jar.cookie_header("example.com").as_deref(), Some("sid=abc"));
+        assert_eq!(jar.cookie_header("other.com"), None);
+    }
+
+    #[test]
+    fn cookie_jar_merges_cookies_per_host() {
+        let mut jar = CookieJar::default();
+        jar.store_from_headers("example.com", &json!({"Set-Cookie": "a=1"}));
+        jar.store_from_headers("example.com", &json!({"Set-Cookie": "b=2"}));
+        assert_eq!(jar.cookie_header("example.com").as_deref(), Some("a=1; b=2"));
+    }
+
+    #[test]
+    fn cookie_jar_clear_resets_session_state() {
+        let mut jar = CookieJar::default();
+        jar.store_from_headers("example.com", &json!({"Set-Cookie": "sid=abc"}));
+        jar.clear();
+        assert_eq!(jar.cookie_header("example.com"), None);
     }
 }

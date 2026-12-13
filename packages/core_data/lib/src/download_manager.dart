@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 import 'dart:io';
 
 import 'package:core_domain/core_domain.dart';
@@ -140,8 +141,14 @@ class DownloadManager {
       if (partFile != null && await partFile.exists()) {
         try {
           await partFile.delete();
-        } on Object {
-          // Best-effort cleanup.
+        } on Object catch (cleanupError) {
+          // Best-effort cleanup; surface it so stuck .part files are visible.
+          developer.log(
+            'download cleanup: failed to remove part file '
+            '"${partFile.path}": $cleanupError',
+            name: 'core_data',
+            level: 900, // WARNING
+          );
         }
       }
       final failed = DownloadTaskState(

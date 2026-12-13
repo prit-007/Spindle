@@ -7,6 +7,7 @@ import 'package:forui/forui.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus, XFile;
 
 import 'package:app_ui/src/logging/app_logger.dart';
+import 'package:app_ui/src/widgets/stat_chip.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 
 /// Share dialog for [ListeningStats] — renders the stats card and exports it
@@ -106,7 +107,7 @@ class ListeningStatsShareDialog extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: _StatChip(
+                  child: StatChip(dense: true,
                     label: 'Plays',
                     value: '${stats.totalPlays}',
                     icon: FLucideIcons.playCircle,
@@ -114,7 +115,7 @@ class ListeningStatsShareDialog extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: _StatChip(
+                  child: StatChip(dense: true,
                     label: 'Time',
                     value: '${stats.totalHours.toStringAsFixed(1)} h',
                     icon: FLucideIcons.clock,
@@ -122,7 +123,7 @@ class ListeningStatsShareDialog extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: _StatChip(
+                  child: StatChip(dense: true,
                     label: 'Tracks',
                     value: '${stats.uniqueTracks}',
                     icon: FLucideIcons.music,
@@ -202,50 +203,3 @@ class ListeningStatsShareDialog extends StatelessWidget {
   }
 }
 
-class _StatChip extends StatelessWidget {
-  const _StatChip({
-    required this.label,
-    required this.value,
-    required this.icon,
-  });
-
-  final String label;
-  final String value;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.theme.colors;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: colors.background.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: colors.border.withValues(alpha: 0.3),
-        ),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: colors.primary, size: 20),
-          const SizedBox(height: 6),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: colors.foreground,
-            ),
-          ),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 10,
-              color: colors.mutedForeground,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}

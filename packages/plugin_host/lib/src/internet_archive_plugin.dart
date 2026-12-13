@@ -2,11 +2,13 @@ import 'dart:convert';
 
 import 'package:core_domain/core_domain.dart';
 
+import 'no_lyrics_plugin_mixin.dart';
+
 import 'plugin_security.dart';
 
 /// Keyless public-domain & Creative Commons audio [MusicProviderPlugin]
 /// backed by Internet Archive (`archive.org`).
-class InternetArchivePlugin implements MusicProviderPlugin {
+class InternetArchivePlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
   InternetArchivePlugin({AllowlistedHttpClient? httpClient})
       : _http = httpClient ??
             AllowlistedHttpClient(allowedDomains: const {'archive.org'});
@@ -57,8 +59,6 @@ class InternetArchivePlugin implements MusicProviderPlugin {
     return ResolvedStream(url: uri, quality: preferred);
   }
 
-  @override
-  Future<LyricsPayload?> fetchLyrics(Track track) async => null;
 
   @override
   Future<List<Track>> fetchChartOrFeed(String feedId) async {

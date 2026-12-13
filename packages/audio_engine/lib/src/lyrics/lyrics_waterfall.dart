@@ -1,3 +1,4 @@
+import 'dart:developer' as developer;
 import 'dart:io';
 
 import 'package:core_domain/core_domain.dart';
@@ -34,8 +35,15 @@ final class LyricsWaterfall {
         if (embedded != null && embedded.trim().isNotEmpty) {
           return parseContent(embedded, source: 'embedded');
         }
-      } on Object {
-        // Fall through to sidecar/network on tag read error.
+      } on Object catch (error) {
+        // Embedded tag read failure is non-fatal: fall through to
+        // sidecar/network, but keep the failure visible.
+        developer.log(
+          'lyrics waterfall: embedded tag read failed for '
+          '"${track.id}": $error',
+          name: 'audio_engine',
+          level: 500, // DEBUG
+        );
       }
     }
 

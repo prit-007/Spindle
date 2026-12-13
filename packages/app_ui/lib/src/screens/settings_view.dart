@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import 'package:app_ui/src/player_controller.dart';
+import 'package:app_ui/src/screens/backup_restore_view.dart';
 import 'package:app_ui/src/screens/cache_management_view.dart';
 import 'package:app_ui/src/theme/studio_dark_theme.dart';
 import 'package:app_ui/src/widgets/eq_panel.dart';
@@ -588,6 +589,31 @@ class _SettingsViewState extends State<SettingsView> {
                             Navigator.of(context).push(
                               MaterialPageRoute(
                                 builder: (_) => CacheManagementView(
+                                  controller: widget.controller,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      if (_matchesTile('backup restore export import archive'))
+                        FTile(
+                          key: const Key('settings_backup_restore_tile'),
+                          prefix: const Icon(
+                            FLucideIcons.archiveRestore,
+                            size: 17,
+                          ),
+                          title: const Text('Backup & Restore'),
+                          subtitle: const Text(
+                            'Export or restore your entire library, settings, and history as a portable backup file',
+                          ),
+                          suffix: const Icon(FLucideIcons.chevronRight, size: 16),
+                          onPress: () {
+                            widget.controller.logger.info(
+                              'Navigation: opened Backup & Restore',
+                            );
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => BackupRestoreView(
                                   controller: widget.controller,
                                 ),
                               ),

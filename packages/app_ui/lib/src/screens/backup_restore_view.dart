@@ -4,6 +4,7 @@ import 'package:forui/forui.dart';
 
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
+import 'package:app_ui/src/widgets/stat_chip.dart';
 
 /// Backup & Restore screen — exports and imports the entire app database
 /// as a portable JSON archive (`.mplaybackup`).
@@ -25,6 +26,7 @@ class BackupRestoreView extends StatefulWidget {
 class _BackupRestoreViewState extends State<BackupRestoreView> {
   ListeningStats? _stats;
   bool _loading = false;
+  String? _statsError;
   String? _statusMessage;
   bool _isSuccess = false;
   final TextEditingController _pathController = TextEditingController();
@@ -46,9 +48,22 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
     setState(() => _loading = true);
     try {
       final stats = await widget.controller.getListeningStats();
-      if (mounted) setState(() => _stats = stats);
-    } catch (_) {
-      if (mounted) setState(() => _stats = null);
+      if (mounted) {
+        setState(() {
+          _stats = stats;
+          _statsError = null;
+        });
+      }
+    } catch (error) {
+      widget.controller.logger.warning(
+        'Backup: failed to load listening stats: $error',
+      );
+      if (mounted) {
+        setState(() {
+          _stats = null;
+          _statsError = 'Could not load listening stats: $error';
+        });
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -173,7 +188,7 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
                 Row(
                   children: [
                     Expanded(
-                      child: _StatChip(
+                      child: StatChip(
                         label: 'Tracks',
                         value: _stats?.uniqueTracks.toString() ?? '-',
                         icon: FLucideIcons.music,
@@ -181,7 +196,7 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: _StatChip(
+                      child: StatChip(
                         label: 'Total Plays',
                         value: _stats?.totalPlays.toString() ?? '-',
                         icon: FLucideIcons.playCircle,
@@ -189,7 +204,7 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: _StatChip(
+                      child: StatChip(
                         label: 'Artists',
                         value: _stats?.uniqueArtists.toString() ?? '-',
                         icon: FLucideIcons.users,
@@ -201,7 +216,7 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
                 Row(
                   children: [
                     Expanded(
-                      child: _StatChip(
+                      child: StatChip(
                         label: 'First Play',
                         value: _stats?.firstPlayAt != null
                             ? _formatDate(_stats!.firstPlayAt!)
@@ -211,7 +226,7 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: _StatChip(
+                      child: StatChip(
                         label: 'Last Play',
                         value: _stats?.lastPlayAt != null
                             ? _formatDate(_stats!.lastPlayAt!)
@@ -224,6 +239,17 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
               ],
             ),
           ),
+          if (_statsError != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _statsError!,
+              key: const Key('backup_stats_error'),
+              style: TextStyle(
+                fontSize: 12,
+                color: colors.destructive,
+              ),
+            ),
+          ],
           const SizedBox(height: 24),
         ],
 
@@ -323,51 +349,4 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
   }
 }
 
-/// Small stat chip for the backup view.
-class _StatChip extends StatelessWidget {
-  const _StatChip({
-    required this.label,
-    required this.value,
-    required this.icon,
-  });
 
-  final String label;
-  final String value;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.theme.colors;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colors.background.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: colors.border.withValues(alpha: 0.3),
-        ),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: colors.primary, size: 20),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: colors.foreground,
-            ),
-          ),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              color: colors.mutedForeground,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}

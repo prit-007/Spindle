@@ -1,7 +1,15 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 
 import 'package:core_domain/core_domain.dart';
 import 'package:plugin_host/src/plugin_health_counter.dart';
+
+/// Plugin_host is a pure-Dart package (no Flutter/app_ui dependency), so
+/// warnings are emitted via `dart:developer` and surface in the attached
+/// observatory; user-visible health is tracked by [PluginHealthCounter].
+void _logWarning(String message) {
+  developer.log(message, name: 'plugin_host', level: 900); // WARNING
+}
 
 final class _PluginEntry {
   _PluginEntry(this.plugin, {this.enabled = true});
@@ -145,8 +153,16 @@ class PluginHost {
           () => entry.plugin.searchTracks(query, limit: limitPerPlugin),
         );
         results.addAll(tracks);
-      } catch (_) {
-        // One failing plugin must not abort searches across healthy plugins.
+      } catch (error) {
+        // One failing plugin must not abort searches across healthy plugins,
+        // but the failure is recorded and logged for the Logs page.
+        healthCounter.recordFailure(
+          entry.plugin.manifest.id,
+          category: PlaybackRecoveryPolicy.categorize(error),
+        );
+        _logWarning(
+          'searchAll: plugin "${entry.plugin.manifest.id}" failed: $error',
+        );
       }
     }
     return results;

@@ -1,7 +1,9 @@
 import 'package:core_domain/core_domain.dart';
 
+import 'no_lyrics_plugin_mixin.dart';
+
 /// Built-in [MusicProviderPlugin] backed by the local [LibraryRepository].
-class LocalLibraryPlugin implements MusicProviderPlugin {
+class LocalLibraryPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
   LocalLibraryPlugin({required LibraryRepository libraryRepository})
       : _library = libraryRepository;
 
@@ -50,8 +52,6 @@ class LocalLibraryPlugin implements MusicProviderPlugin {
     );
   }
 
-  @override
-  Future<LyricsPayload?> fetchLyrics(Track track) async => null;
 
   @override
   Future<List<Track>> fetchChartOrFeed(String feedId) async {

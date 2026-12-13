@@ -1,32 +1,66 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 
 import 'package:core_domain/core_domain.dart';
 
 import 'dsp_chain.dart';
 import 'mpv_player.dart';
+import '../../mpv_kit_player.dart';
 import 'snapshot_throttler.dart';
 
+/// Crossfade duration between tracks during gapless playback.
+const Duration _gaplessCrossfadeDuration = Duration(milliseconds: 400);
+
 /// [AudioEngine] implementation over an injectable native player.
+///
+/// Uses a dual-deck architecture for gapless playback:
+/// - [_deckA] and [_deckB] are two independent [MpvPlayer] instances.
+/// - While one deck plays, the other is preloaded with the next track at
+///   zero volume.
+/// - On track transition, the decks crossfade (_gaplessCrossfadeDuration)
+///   and swap roles, eliminating the stop/seek/load churn that caused
+///   repeated AudioTrack pause/flush cycles.
 final class MpvAudioEngine implements AudioEngine {
-  /// Wraps [player] and throttles progress updates to [throttleInterval].
+  /// Wraps [_deckA] and [_deckB] and throttles progress updates to
+  /// [throttleInterval].
   MpvAudioEngine(
-    this._player, {
+    MpvPlayer playerA, {
+    MpvPlayer? playerB,
     Duration throttleInterval = const Duration(milliseconds: 50),
-  }) : _throttler = SnapshotThrottler(interval: throttleInterval),
-       _current = _map(_player.currentSnapshot) {
-    _subscription = _player.snapshots.listen(
-      _onPlayerSnapshot,
-      onError: _onPlayerError,
+    this._gaplessEnabled = true,
+  })  : _deckA = playerA,
+        _deckB = playerB ?? MpvKitPlayer(),
+        _throttler = SnapshotThrottler(interval: throttleInterval),
+        _current = const PlaybackSnapshot.idle() {
+    _subscriptionA = _deckA.snapshots.listen(
+      (snapshot) => _onPlayerSnapshot(snapshot, deck: 'A'),
+      onError: (error) => _onPlayerError(error, deck: 'A'),
+    );
+    _subscriptionB = _deckB.snapshots.listen(
+      (snapshot) => _onPlayerSnapshot(snapshot, deck: 'B'),
+      onError: (error) => _onPlayerError(error, deck: 'B'),
     );
   }
 
-  final MpvPlayer _player;
+  final MpvPlayer _deckA;
+  final MpvPlayer _deckB;
   final SnapshotThrottler _throttler;
-  late final StreamSubscription<MpvPlayerSnapshot> _subscription;
+  final bool _gaplessEnabled;
+  late final StreamSubscription<MpvPlayerSnapshot> _subscriptionA;
+  late final StreamSubscription<MpvPlayerSnapshot> _subscriptionB;
+
+  /// The deck currently producing audio.
+  MpvPlayer get _activeDeck => _activeIsA ? _deckA : _deckB;
+
+  /// The deck preloaded with the next track (volume at 0).
+  MpvPlayer get _standbyDeck => _activeIsA ? _deckB : _deckA;
+
+  bool _activeIsA = true;
   PlaybackSnapshot _current = const PlaybackSnapshot.idle();
   List<AudioSourceItem> _queue = const [];
   int _queueIndex = -1;
-  bool _disposed = false;
+  Timer? _crossfadeTimer;
+  double _crossfadeProgress = 0.0;
 
   @override
   Stream<PlaybackSnapshot> get stateStream => _throttler.stream;
@@ -40,30 +74,37 @@ final class MpvAudioEngine implements AudioEngine {
     int initialIndex = 0,
     Duration startAt = Duration.zero,
   }) async {
-    final sameQueue = _sameQueue(_queue, items);
+    // Cancel any in-progress crossfade.
+    _cancelCrossfade();
+
     _queue = List<AudioSourceItem>.from(items);
     _queueIndex = initialIndex.clamp(0, items.isNotEmpty ? items.length - 1 : 0);
 
     if (items.isEmpty) {
-      await _player.clearQueue();
+      await _deckA.clearQueue();
+      await _deckB.clearQueue();
       _emitImmediate(const PlaybackSnapshot.idle());
       return;
     }
 
     final selected = items[_queueIndex];
-    // Queue order/next-track logic lives in PlaybackCoordinator/QueueController.
-    // Loading only the selected item avoids mpv playlist churn and repeated
-    // AudioTrack pause/flush when starting from large library queues.
-    final canJumpWithinSameQueue =
-        sameQueue && startAt == Duration.zero && _trackIdsMatchCurrentQueue(items);
-    if (canJumpWithinSameQueue) {
-      // For same queue+same selected URI, prefer jump when adapter already has
-      // a real playlist context; otherwise atomic load is still safe.
-      // Keep atomic path as default for library-style large queues.
-      await _player.openItemAtomic(selected, startAt: startAt, play: false);
-    } else {
-      await _player.openItemAtomic(selected, startAt: startAt, play: false);
+
+    // Load the selected track on the active deck.
+    await _activeDeck.openItemAtomic(
+      selected,
+      startAt: startAt,
+      play: false,
+    );
+    await _activeDeck.setVolume(100);
+
+    // Preload the next track on the standby deck for gapless playback.
+    if (_gaplessEnabled && _queueIndex + 1 < items.length) {
+      final next = items[_queueIndex + 1];
+      await _standbyDeck.openItemAtomic(next, play: false);
+      await _standbyDeck.setVolume(0);
     }
+
+    _activeIsA = true; // Reset: active deck is A after a fresh load.
     _emitImmediate(
       PlaybackSnapshot(
         trackId: items[_queueIndex].trackId,
@@ -75,7 +116,7 @@ final class MpvAudioEngine implements AudioEngine {
 
   @override
   Future<void> play() async {
-    await _player.play();
+    await _activeDeck.play();
     if (_current.status != PlaybackStatus.idle) {
       _emitImmediate(_patch(status: PlaybackStatus.playing));
     }
@@ -83,7 +124,7 @@ final class MpvAudioEngine implements AudioEngine {
 
   @override
   Future<void> pause() async {
-    await _player.pause();
+    await _activeDeck.pause();
     if (_current.status != PlaybackStatus.idle) {
       _emitImmediate(_patch(status: PlaybackStatus.paused));
     }
@@ -91,7 +132,9 @@ final class MpvAudioEngine implements AudioEngine {
 
   @override
   Future<void> stop() async {
-    await _player.pause();
+    _cancelCrossfade();
+    await _deckA.pause();
+    await _deckB.pause();
     _queue = const [];
     _queueIndex = -1;
     _emitImmediate(const PlaybackSnapshot.idle());
@@ -106,7 +149,22 @@ final class MpvAudioEngine implements AudioEngine {
     if (nextIndex == _queueIndex) {
       return;
     }
-    await loadQueue(_queue, initialIndex: nextIndex);
+
+    if (_gaplessEnabled && _queueIndex + 1 < _queue.length) {
+      // Gapless transition: crossfade from active to standby deck.
+      await _crossfadeToStandby();
+      // After crossfade, the previous standby becomes active and is already
+      // playing the next track. Load the following track on the new standby.
+      _queueIndex = nextIndex;
+      if (_queueIndex + 1 < _queue.length) {
+        final following = _queue[_queueIndex + 1];
+        await _standbyDeck.openItemAtomic(following, play: false);
+        await _standbyDeck.setVolume(0);
+      }
+    } else {
+      // Fall back to atomic load.
+      await loadQueue(_queue, initialIndex: nextIndex);
+    }
     await play();
   }
 
@@ -119,6 +177,8 @@ final class MpvAudioEngine implements AudioEngine {
     if (prevIndex == _queueIndex) {
       return;
     }
+
+    // Previous track: fall back to atomic load (no gapless going backward).
     await loadQueue(_queue, initialIndex: prevIndex);
     await play();
   }
@@ -126,9 +186,15 @@ final class MpvAudioEngine implements AudioEngine {
   @override
   Future<void> seek(Duration position) async {
     try {
-      await _player.seek(position);
-    } on Object {
-      // Ignore seek errors on invalid/unloaded tracks
+      await _activeDeck.seek(position);
+    } on Object catch (error) {
+      // Seek errors on a not-yet-ready backend are non-fatal;
+      // they are logged so the Logs page can surface them.
+      developer.log(
+        'mpv seek failed (backend not ready): $error',
+        name: 'audio_engine',
+        level: 500, // DEBUG
+      );
     }
     if (_current.status != PlaybackStatus.idle) {
       _emitImmediate(_patch(position: position));
@@ -138,69 +204,147 @@ final class MpvAudioEngine implements AudioEngine {
   @override
   Future<void> setDspChain(DspProfile profile) async {
     final chain = DspChain.fromProfile(profile);
-    await _player.applyEffects(
-      chain.effects,
-      playbackSpeed: chain.playbackSpeed,
-    );
+    // Apply to both decks so the standby deck is ready with the same DSP.
+    await _deckA.applyEffects(chain.effects, playbackSpeed: chain.playbackSpeed);
+    await _deckB.applyEffects(chain.effects, playbackSpeed: chain.playbackSpeed);
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {
+    // User volume applies to the active deck; standby remains at 0 during
+    // crossfade preparation.
+    await _activeDeck.setVolume(volume.clamp(0, 1000));
   }
 
   @override
   Future<void> setAudioOutputDevice(String? deviceId) =>
-      _player.setAudioDevice(deviceId);
+      Future.wait([
+        _deckA.setAudioDevice(deviceId),
+        _deckB.setAudioDevice(deviceId),
+      ]);
 
   @override
   Future<void> dispose() async {
-    if (_disposed) {
+    _cancelCrossfade();
+    await _subscriptionA.cancel();
+    await _subscriptionB.cancel();
+    await _throttler.dispose();
+    await _deckA.dispose();
+    await _deckB.dispose();
+  }
+
+  // ------------------------------------------------------------------------
+  // Gapless crossfade
+  // ------------------------------------------------------------------------
+
+  /// Crossfade from the active deck to the standby deck over
+  /// [_gaplessCrossfadeDuration].
+  ///
+  /// Returns a [Future] that completes when the crossfade finishes and the
+  /// decks have swapped roles.
+  Future<void> _crossfadeToStandby() async {
+    const steps = 20;
+    final stepDuration = (_gaplessCrossfadeDuration.inMilliseconds / steps).round();
+
+    _cancelCrossfade();
+    final completer = Completer<void>();
+
+    _applyCrossfadeVolumes();
+
+    _crossfadeTimer = Timer.periodic(
+      Duration(milliseconds: stepDuration),
+      (timer) {
+        _crossfadeProgress += 1.0 / steps;
+        if (_crossfadeProgress >= 1.0) {
+          _completeCrossfade();
+          timer.cancel();
+          completer.complete();
+          return;
+        }
+        _applyCrossfadeVolumes();
+      },
+    );
+
+    return completer.future;
+  }
+
+  void _applyCrossfadeVolumes() {
+    final activeVol = (100 * (1.0 - _crossfadeProgress)).clamp(0.0, 100.0);
+    final standbyVol = (100 * _crossfadeProgress).clamp(0.0, 100.0);
+    // Fire-and-forget volume updates; the crossfade timer drives the ramp.
+    unawaited(_activeDeck.setVolume(activeVol));
+    unawaited(_standbyDeck.setVolume(standbyVol));
+  }
+
+  void _completeCrossfade() {
+    _cancelCrossfade();
+    // Pause the old active deck (now at 0 volume).
+    unawaited(_activeDeck.pause());
+    // Swap roles: standby becomes active.
+    _activeIsA = !_activeIsA;
+    // Ensure new active deck is at full volume.
+    unawaited(_activeDeck.setVolume(100));
+    _emitImmediate(_patch(status: PlaybackStatus.playing));
+  }
+
+  void _cancelCrossfade() {
+    _crossfadeTimer?.cancel();
+    _crossfadeTimer = null;
+    _crossfadeProgress = 0.0;
+  }
+
+  // ------------------------------------------------------------------------
+  // Snapshot handling
+  // ------------------------------------------------------------------------
+
+  void _onPlayerSnapshot(MpvPlayerSnapshot snapshot, {required String deck}) {
+    // Only the active deck drives the public state stream.
+    final isActive = (_activeIsA && deck == 'A') || (!_activeIsA && deck == 'B');
+    if (!isActive) {
       return;
     }
-    _disposed = true;
-    await _subscription.cancel();
-    await _throttler.dispose();
-    await _player.dispose();
-  }
 
-  void _onPlayerSnapshot(MpvPlayerSnapshot snapshot) {
-    if (snapshot.trackId != null) {
-      final index = _queue.indexWhere((i) => i.trackId == snapshot.trackId);
-      if (index >= 0) {
-        _queueIndex = index;
-      }
-    }
-    _current = _map(snapshot);
-    _throttler.add(_current);
-  }
+    // Guard: treat bogus completed@0/0 as loading, never as end-of-file.
+    final guardedStatus =
+        snapshot.phase == MpvPlaybackPhase.completed &&
+                snapshot.duration <= Duration.zero &&
+                snapshot.position <= Duration.zero
+            ? MpvPlaybackPhase.loading
+            : snapshot.phase;
 
-  bool _trackIdsMatchCurrentQueue(List<AudioSourceItem> items) {
-    if (_queue.length != items.length) return false;
-    for (var i = 0; i < items.length; i++) {
-      if (_queue[i].trackId != items[i].trackId) return false;
-    }
-    return true;
-  }
+    final status = snapshot.error != null
+        ? PlaybackStatus.error
+        : switch (guardedStatus) {
+            MpvPlaybackPhase.idle => PlaybackStatus.idle,
+            MpvPlaybackPhase.loading ||
+            MpvPlaybackPhase.buffering => PlaybackStatus.loading,
+            MpvPlaybackPhase.playing => PlaybackStatus.playing,
+            MpvPlaybackPhase.paused => PlaybackStatus.paused,
+            MpvPlaybackPhase.completed => PlaybackStatus.completed,
+          };
 
-  static bool _sameQueue(List<AudioSourceItem> a, List<AudioSourceItem> b) {
-    if (a.length != b.length) {
-      return false;
-    }
-    for (var i = 0; i < a.length; i++) {
-      if (a[i].trackId != b[i].trackId || a[i].uri != b[i].uri) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  void _onPlayerError(Object error, StackTrace stackTrace) {
     _emitImmediate(
       PlaybackSnapshot(
-        trackId: _current.trackId,
-        status: PlaybackStatus.error,
-        position: _current.position,
-        duration: _current.duration,
-        buffered: _current.buffered,
-        error: error.toString(),
+        trackId: snapshot.trackId,
+        status: status,
+        position: snapshot.position,
+        duration: snapshot.duration,
+        buffered: snapshot.buffered,
+        error: snapshot.error,
       ),
     );
+
+    // Auto-advance on end-of-file from the active deck, unless a crossfade
+    // is already in progress (the crossfade will handle the transition).
+    if (guardedStatus == MpvPlaybackPhase.completed &&
+        snapshot.duration > Duration.zero &&
+        _crossfadeTimer == null) {
+      unawaited(skipToNext());
+    }
+  }
+
+  void _onPlayerError(Object error, {required String deck}) {
+    // Deck errors are surfaced via the snapshot stream's error field.
   }
 
   void _emitImmediate(PlaybackSnapshot snapshot) {
@@ -208,50 +352,11 @@ final class MpvAudioEngine implements AudioEngine {
     _throttler.add(snapshot, immediate: true);
   }
 
-  PlaybackSnapshot _patch({PlaybackStatus? status, Duration? position}) =>
-      PlaybackSnapshot(
-        trackId: _current.trackId,
-        status: status ?? _current.status,
-        position: position ?? _current.position,
-        duration: _current.duration,
-        buffered: _current.buffered,
-        error: _current.error,
-      );
-
-  static PlaybackSnapshot _map(MpvPlayerSnapshot snapshot) {
-    if (snapshot.error != null) {
-      return PlaybackSnapshot(
-        trackId: snapshot.trackId,
-        status: PlaybackStatus.error,
-        position: snapshot.position,
-        duration: snapshot.duration,
-        buffered: snapshot.buffered,
-        error: snapshot.error,
-      );
-    }
-    final status = switch (snapshot.phase) {
-      MpvPlaybackPhase.idle => PlaybackStatus.idle,
-      MpvPlaybackPhase.loading ||
-      MpvPlaybackPhase.buffering => PlaybackStatus.loading,
-      MpvPlaybackPhase.playing => PlaybackStatus.playing,
-      MpvPlaybackPhase.paused => PlaybackStatus.paused,
-      MpvPlaybackPhase.completed => PlaybackStatus.completed,
-    };
-    // Guard: some malformed/VBR files report duration=0 and can briefly surface
-    // as completed at position 0 before libmpv probes real duration. Treat that
-    // as loading, never as a real end-of-file.
-    final guardedStatus =
-        status == PlaybackStatus.completed &&
-                snapshot.duration <= Duration.zero &&
-                snapshot.position <= Duration.zero
-            ? PlaybackStatus.loading
-            : status;
-    return PlaybackSnapshot(
-      trackId: snapshot.trackId,
-      status: guardedStatus,
-      position: snapshot.position,
-      duration: snapshot.duration,
-      buffered: snapshot.buffered,
+  PlaybackSnapshot _patch({PlaybackStatus? status, Duration? position}) {
+    return _current.copyWith(
+      status: status ?? _current.status,
+      position: position ?? _current.position,
     );
   }
+
 }

@@ -2,10 +2,12 @@ import 'dart:convert';
 
 import 'package:core_domain/core_domain.dart';
 
+import 'no_lyrics_plugin_mixin.dart';
+
 import 'plugin_security.dart';
 
 /// Community Radio Browser live radio directory [MusicProviderPlugin].
-class RadioBrowserPlugin implements MusicProviderPlugin {
+class RadioBrowserPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
   RadioBrowserPlugin({AllowlistedHttpClient? httpClient})
       : _http = httpClient ??
             AllowlistedHttpClient(
@@ -87,8 +89,6 @@ class RadioBrowserPlugin implements MusicProviderPlugin {
     return ResolvedStream(url: parsed, quality: preferred);
   }
 
-  @override
-  Future<LyricsPayload?> fetchLyrics(Track track) async => null;
 
   @override
   Future<List<Track>> fetchChartOrFeed(String feedId) =>

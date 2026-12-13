@@ -861,8 +861,10 @@ final class PlayerController extends ChangeNotifier {
       _aiTrainer = LocalAiTrainer.fromJson(stateJson);
       unawaited(refreshAiRecommendations());
       _notify();
-    } on Object {
-      // Ignore corrupt persisted state and keep fresh trainer.
+    } on Object catch (error) {
+      logger.warning(
+        'AI: persisted trainer state is corrupt, starting fresh: $error',
+      );
     }
   }
 
@@ -1013,8 +1015,8 @@ final class PlayerController extends ChangeNotifier {
       }
       logger.info('AI Auto-Queue: appended ${picks.length} tracks');
       _notify();
-    } on Object {
-      // Best-effort auto-queue.
+    } on Object catch (error) {
+      logger.warning('AI Auto-Queue: append failed: $error');
     } finally {
       _autoFillInFlight = false;
     }
@@ -1041,8 +1043,8 @@ final class PlayerController extends ChangeNotifier {
         ..clear()
         ..addAll(picks);
       _notify();
-    } on Object {
-      // Best-effort AI recommendations.
+    } on Object catch (error) {
+      logger.warning('AI: recommendation refresh failed: $error');
     }
   }
 
@@ -1056,8 +1058,8 @@ final class PlayerController extends ChangeNotifier {
         ..clear()
         ..addAll(fetched);
       _notify();
-    } on Object {
-      // Online suggestions are best-effort.
+    } on Object catch (error) {
+      logger.warning('Suggestions: online fetch failed: $error');
     }
   }
 
@@ -1615,8 +1617,8 @@ final class PlayerController extends ChangeNotifier {
         }
       }
       _notify();
-    } on Object {
-      // History hydration is best-effort.
+    } on Object catch (error) {
+      logger.warning('History: hydration failed: $error');
     }
   }
 
@@ -1693,8 +1695,10 @@ final class PlayerController extends ChangeNotifier {
         _extractedColorCache[trackId] = bestColor;
         _notify();
       }
-    } on Object {
-      // Ignore corrupt artwork files
+    } on Object catch (error) {
+      logger.warning(
+        'Artwork: color extraction failed for "$trackId": $error',
+      );
     } finally {
       _extractingColors.remove(trackId);
     }

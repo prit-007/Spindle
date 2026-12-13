@@ -4,6 +4,7 @@ import 'package:forui/forui.dart';
 
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
+import 'package:app_ui/src/widgets/listening_stats_share_dialog.dart';
 
 /// Listening Rewind screen — shows aggregate listening statistics and top
 /// tracks/artists from persisted play history.
@@ -48,6 +49,18 @@ class _ListeningRewindViewState extends State<ListeningRewindView> {
     }
   }
 
+  /// Opens the share card dialog for the loaded stats.
+  void _shareStats() {
+    final stats = _stats;
+    if (stats == null || !stats.hasHistory) return;
+    ListeningStatsShareDialog.show(
+      context,
+      stats: stats,
+      accentColor: context.theme.colors.primary,
+      logger: widget.controller.logger,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
@@ -56,13 +69,27 @@ class _ListeningRewindViewState extends State<ListeningRewindView> {
       padding: const EdgeInsets.all(16),
       children: [
         // Header
-        Text(
-          'Listening Rewind',
-          style: TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.w800,
-            color: colors.foreground,
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Listening Rewind',
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: colors.foreground,
+                ),
+              ),
+            ),
+            if (_stats != null && _stats!.hasHistory)
+              FButton.icon(
+                key: const Key('listening_rewind_share_button'),
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                onPress: _shareStats,
+                child: const Icon(FLucideIcons.share2, size: 16),
+              ),
+          ],
         ),
         const SizedBox(height: 8),
         Text(
@@ -149,7 +176,7 @@ class _ListeningRewindViewState extends State<ListeningRewindView> {
 
           // Top tracks
           if (_stats!.topTracks.isNotEmpty) ...[
-            SectionHeader(title: 'Top Tracks'),
+            _SectionHeader(title: 'Top Tracks'),
             const SizedBox(height: 8),
             ..._stats!.topTracks.asMap().entries.map((entry) {
               final index = entry.key;
@@ -166,7 +193,7 @@ class _ListeningRewindViewState extends State<ListeningRewindView> {
 
           // Top artists
           if (_stats!.topArtists.isNotEmpty) ...[
-            SectionHeader(title: 'Top Artists'),
+            _SectionHeader(title: 'Top Artists'),
             const SizedBox(height: 8),
             ..._stats!.topArtists.asMap().entries.map((entry) {
               final index = entry.key;
@@ -182,7 +209,7 @@ class _ListeningRewindViewState extends State<ListeningRewindView> {
           ],
 
           // Recent activity
-          SectionHeader(title: 'Activity by Day'),
+          _SectionHeader(title: 'Activity by Day'),
           const SizedBox(height: 8),
           _PlaysPerDayChart(stats: _stats!),
         ],
@@ -334,9 +361,8 @@ class _StatTile extends StatelessWidget {
 }
 
 /// Section header for stats sections.
-class SectionHeader extends StatelessWidget {
-  const SectionHeader({
-    super.key,
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({
     required this.title,
   });
 

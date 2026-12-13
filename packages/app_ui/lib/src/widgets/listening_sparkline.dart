@@ -4,12 +4,11 @@ import 'package:flutter/widgets.dart';
 
 /// CustomPainter drawing a smooth cubic Bezier activity sparkline with
 /// a vertical gradient fill and glowing endpoint dot for 7-day listening activity.
-class ListeningSparklinePainter extends CustomPainter {
-  const ListeningSparklinePainter({
+class _ListeningSparklinePainter extends CustomPainter {
+  const _ListeningSparklinePainter({
     required this.values,
     required this.accentColor,
-    this.strokeWidth = 2.4,
-  });
+  }) : strokeWidth = 2.4;
 
   /// Activity values (e.g. minutes per day over the last 7 days).
   final List<double> values;
@@ -112,7 +111,7 @@ class ListeningSparklinePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant ListeningSparklinePainter oldDelegate) {
+  bool shouldRepaint(covariant _ListeningSparklinePainter oldDelegate) {
     if (oldDelegate.accentColor != accentColor ||
         oldDelegate.strokeWidth != strokeWidth ||
         oldDelegate.values.length != values.length) {
@@ -125,7 +124,7 @@ class ListeningSparklinePainter extends CustomPainter {
   }
 }
 
-/// Widget wrapper for [ListeningSparklinePainter] with a [RepaintBoundary].
+/// Widget wrapper for [_ListeningSparklinePainter] with a [RepaintBoundary].
 class ListeningSparkline extends StatelessWidget {
   const ListeningSparkline({
     super.key,
@@ -145,7 +144,7 @@ class ListeningSparkline extends StatelessWidget {
         height: height,
         width: double.infinity,
         child: CustomPaint(
-          painter: ListeningSparklinePainter(
+          painter: _ListeningSparklinePainter(
             values: values,
             accentColor: accentColor,
           ),

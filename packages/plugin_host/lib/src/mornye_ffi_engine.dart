@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:developer' as developer;
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
@@ -418,7 +419,15 @@ final class MornyeFfiEngine implements MornyeJsEngine {
           const Duration(seconds: 5),
           onTimeout: () => null,
         );
-      } catch (_) {}
+      } catch (error) {
+        // Teardown is best-effort: the isolate is killed below regardless,
+        // but the failure is still visible in the attached observatory.
+        developer.log(
+          'engine dispose handshake failed: $error',
+          name: 'mornye_ffi_engine',
+          level: 500, // DEBUG
+        );
+      }
     }
     _isolate?.kill(priority: Isolate.immediate);
     _isolate = null;

@@ -36,6 +36,7 @@ class _RadioScreenState extends State<RadioScreen> {
   String? _scanGenre;
   String? _scanCountry;
   int? _scanBitrate;
+  String? _scanError;
   bool _showScanResults = false;
 
   @override
@@ -104,7 +105,21 @@ class _RadioScreenState extends State<RadioScreen> {
               onClearFilters: _clearScanFilters,
               onToggleResults: () =>
                   setState(() => _showScanResults = !_showScanResults),
+              onGenreChanged: _updateScanGenre,
+              onCountryChanged: _updateScanCountry,
+              onBitrateChanged: _updateScanBitrate,
             ),
+            if (_scanError != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _scanError!,
+                key: const Key('radio_scan_error'),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: colors.destructive,
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
 
             if (_showScanResults && scanned.isNotEmpty) ...[
@@ -211,10 +226,40 @@ class _RadioScreenState extends State<RadioScreen> {
         country: _scanCountry,
         bitrate: _scanBitrate,
       );
-      setState(() => _showScanResults = true);
-    } catch (e) {
-      // Error already surfaced via controller notifications; ignore here.
+      setState(() {
+        _scanError = null;
+        _showScanResults = true;
+      });
+    } catch (error) {
+      widget.controller.logger.warning(
+        'Radio: station scan failed (genre=$_scanGenre, '
+        'country=$_scanCountry, bitrate=$_scanBitrate): $error',
+      );
+      setState(() => _scanError = 'Scan failed: $error');
     }
+  }
+
+  void _updateScanGenre(String text) {
+    final trimmed = text.trim();
+    setState(() {
+      _scanGenre = trimmed.isEmpty ? null : trimmed;
+      _scanError = null;
+    });
+  }
+
+  void _updateScanCountry(String text) {
+    final trimmed = text.trim();
+    setState(() {
+      _scanCountry = trimmed.isEmpty ? null : trimmed;
+      _scanError = null;
+    });
+  }
+
+  void _updateScanBitrate(String text) {
+    setState(() {
+      _scanBitrate = int.tryParse(text.trim());
+      _scanError = null;
+    });
   }
 
   void _clearScanFilters() {
@@ -225,6 +270,7 @@ class _RadioScreenState extends State<RadioScreen> {
       _scanGenre = null;
       _scanCountry = null;
       _scanBitrate = null;
+      _scanError = null;
     });
   }
 }
@@ -243,6 +289,9 @@ class _ScanControls extends StatelessWidget {
     required this.onScan,
     required this.onClearFilters,
     required this.onToggleResults,
+    required this.onGenreChanged,
+    required this.onCountryChanged,
+    required this.onBitrateChanged,
   });
 
   final PlayerController controller;
@@ -256,6 +305,9 @@ class _ScanControls extends StatelessWidget {
   final VoidCallback onScan;
   final VoidCallback onClearFilters;
   final VoidCallback onToggleResults;
+  final ValueChanged<String> onGenreChanged;
+  final ValueChanged<String> onCountryChanged;
+  final ValueChanged<String> onBitrateChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -301,7 +353,7 @@ class _ScanControls extends StatelessWidget {
                 child: FTextField(
                   control: FTextFieldControl.managed(
                     controller: genreController,
-                    onChange: (v) {},
+                    onChange: (v) => onGenreChanged(v.text),
                   ),
                   hint: 'Genre (e.g. jazz, rock)',
                 ),
@@ -311,7 +363,7 @@ class _ScanControls extends StatelessWidget {
                 child: FTextField(
                   control: FTextFieldControl.managed(
                     controller: countryController,
-                    onChange: (v) {},
+                    onChange: (v) => onCountryChanged(v.text),
                   ),
                   hint: 'Country (e.g. us, uk)',
                 ),
@@ -325,7 +377,7 @@ class _ScanControls extends StatelessWidget {
                 child: FTextField(
                   control: FTextFieldControl.managed(
                     controller: bitrateController,
-                    onChange: (v) {},
+                    onChange: (v) => onBitrateChanged(v.text),
                   ),
                   hint: 'Min bitrate (kbps)',
                 ),
