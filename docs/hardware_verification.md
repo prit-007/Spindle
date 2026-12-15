@@ -7,12 +7,12 @@ Once an Android phone is attached over USB or wireless ADB:
 ```bash
 # 1. Install and launch the app
 flutter install
-adb shell am start -n dev.musicplayer.player_app/.MainActivity
+adb shell am start -n com.devparadise.spindle/.MainActivity
 
 # 2. Start playback from the app UI, then turn the screen off
 
 # 3. Verify the media session shows PLAYING (state=3)
-adb shell dumpsys media_session | grep -A 15 "dev.musicplayer.player_app"
+adb shell dumpsys media_session | grep -A 15 "com.devparadise.spindle"
 
 # 4. Verify the AudioService foreground service is active
 adb shell dumpsys activity services | grep -i "AudioService"

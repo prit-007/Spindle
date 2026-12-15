@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "dev.musicplayer" "\0"
-            VALUE "FileDescription", "player_app" "\0"
+            VALUE "CompanyName", "devparadise" "\0"
+            VALUE "FileDescription", "Spindle" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "player_app" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 dev.musicplayer. All rights reserved." "\0"
-            VALUE "OriginalFilename", "player_app.exe" "\0"
-            VALUE "ProductName", "player_app" "\0"
+            VALUE "InternalName", "spindle" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 devparadise. All rights reserved." "\0"
+            VALUE "OriginalFilename", "spindle.exe" "\0"
+            VALUE "ProductName", "Spindle" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

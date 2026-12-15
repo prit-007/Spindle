@@ -49,7 +49,7 @@ if [ -f rust/Cargo.toml ]; then
   cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
   cargo test --manifest-path rust/Cargo.toml
   # Build cdylibs needed by Dart FFI tests
-  cargo build -p mornye_js -p audio_indexer
+  cargo build --manifest-path rust/Cargo.toml -p mornye_js -p audio_indexer
 else
   echo "SKIP: rust/Cargo.toml not created yet."
 fi

@@ -1,4 +1,4 @@
-package dev.musicplayer.player_app
+package com.devparadise.spindle
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -17,7 +17,7 @@ import java.io.File
 import java.util.concurrent.Executors
 
 class MainActivity : AudioServiceFragmentActivity() {
-    private val channelName = "dev.musicplayer.player_app/media_scanner"
+    private val channelName = "com.devparadise.spindle/media_scanner"
     private val permissionRequestCode = 4102
     private var pendingPermissionResult: MethodChannel.Result? = null
     private val ioExecutor = Executors.newSingleThreadExecutor()

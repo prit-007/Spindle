@@ -109,7 +109,7 @@ List<Track> _mapsToTracks(List<Map<String, dynamic>> maps) => [
 ];
 
 const MethodChannel _mediaScannerChannel = MethodChannel(
-  'dev.musicplayer.player_app/media_scanner',
+  'com.devparadise.spindle/media_scanner',
 );
 
 /// Splits [tracks] into chunks of [size].
