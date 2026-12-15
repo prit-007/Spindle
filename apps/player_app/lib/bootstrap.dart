@@ -151,6 +151,7 @@ Future<void> main() async {
   final aiStateRepository = DriftAiStateRepository(database);
   final deviceDspRepository = DriftDeviceDspRepository(database);
   final backupRepository = BackupRepository(database);
+  final smartPlaylistRepository = DriftSmartPlaylistRepository(database);
   final credentialStore = FileCredentialStore(
     File('${supportDir.path}/opensubsonic_credentials.json'),
   );
@@ -270,6 +271,12 @@ Future<void> main() async {
     embeddingRepository: embeddingRepository,
     onSaveDeviceDsp: deviceDspRepository.saveForDevice,
     onLoadDeviceDsp: deviceDspRepository.loadForDevice,
+    onSaveSmartPlaylist: (playlist) async {
+      await smartPlaylistRepository.save(playlist);
+    },
+    onDeleteSmartPlaylist: (id) async {
+      await smartPlaylistRepository.delete(id);
+    },
     onRecordAiInteraction: aiStateRepository.recordEvent,
     onBackupExport: () async {
       final backupsDir = Directory(

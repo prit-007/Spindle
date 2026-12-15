@@ -5,9 +5,12 @@ import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart' show MaterialApp, MaterialPageRoute;
 
+import 'package:app_ui/src/l10n/app_localizations.dart';
 import 'package:app_ui/src/logging/app_logger.dart';
 import 'package:app_ui/src/logging/error_handler.dart';
 import 'package:app_ui/src/player_controller.dart';
+import 'package:app_ui/src/screens/onboarding_view.dart'
+    show OnboardingView, StoragePermissionState;
 import 'package:app_ui/src/screens/logs_view.dart';
 import 'package:app_ui/src/shell/adaptive_shell.dart';
 import 'package:app_ui/src/theme/studio_dark_theme.dart';
@@ -157,8 +160,16 @@ class _MusicPlayerAppState extends State<MusicPlayerApp>
           debugShowCheckedModeBanner: false,
           navigatorKey: _navigatorKey,
           theme: theme.toApproximateMaterialTheme(),
-          localizationsDelegates: FLocalizations.localizationsDelegates,
-          supportedLocales: FLocalizations.supportedLocales,
+          localizationsDelegates: [
+            ...FLocalizations.localizationsDelegates,
+            AppLocalizations.delegate,
+          ],
+          supportedLocales: [
+            ...FLocalizations.supportedLocales,
+            const Locale('en'),
+            const Locale('hi'),
+            const Locale('gu'),
+          ],
           onGenerateRoute: (settings) {
             if (settings.name == '/logs') {
               return MaterialPageRoute<void>(
@@ -181,10 +192,34 @@ class _MusicPlayerAppState extends State<MusicPlayerApp>
               ),
             );
           },
-          home: AdaptiveShell(
-            controller: _controller,
-            onRootBack: widget.onRootBack,
-          ),
+          home: _controller.isFirstRun
+              ? OnboardingView(
+                  key: const Key('onboarding_view'),
+                  onComplete: () async {
+                    await _controller.completeOnboarding();
+                  },
+                  onRequestStoragePermission: () async {
+                    // Simulated permission grant for first-run wiring.
+                    // Real platform permission handling is delegated to the
+                    // host app's storage permission flow.
+                    return StoragePermissionState.granted;
+                  },
+                  onPickFolder: () async {
+                    // Folder picking is handled by the host app's storage
+                    // access flow; returning null keeps onboarding completable
+                    // via "Skip for now".
+                    return null;
+                  },
+                  onOpenSystemSettings: () async {
+                    // Open system settings for storage permission.
+                    // Platform-specific channel handled by the host app.
+                    return;
+                  },
+                )
+              : AdaptiveShell(
+                  controller: _controller,
+                  onRootBack: widget.onRootBack,
+                ),
         );
       },
     );

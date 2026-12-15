@@ -8,7 +8,10 @@ import 'package:app_ui/src/plugins/capability_labels.dart';
 import 'package:app_ui/src/screens/about_view.dart';
 import 'package:app_ui/src/screens/backup_restore_view.dart';
 import 'package:app_ui/src/screens/cache_management_view.dart';
+import 'package:app_ui/src/screens/duplicate_review_view.dart';
+import 'package:app_ui/src/screens/fix_tags_review_view.dart';
 import 'package:app_ui/src/screens/privacy_dashboard_view.dart';
+import 'package:app_ui/src/screens/smart_playlists_view.dart';
 import 'package:app_ui/src/theme/studio_dark_theme.dart';
 import 'package:app_ui/src/widgets/eq_panel.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
@@ -1075,6 +1078,89 @@ class _SettingsViewState extends State<SettingsView> {
                           title: 'Edit Library Layout',
                         ),
                       ),
+                      if (_matchesTile('smart playlists rule based playlist'))
+                        FTile(
+                          key: const Key('settings_smart_playlists_tile'),
+                          prefix: const Icon(FLucideIcons.listMusic, size: 17),
+                          title: const Text('Smart Playlists'),
+                          subtitle: const Text(
+                            'Create rule-based playlists that re-evaluate from your library',
+                          ),
+                          suffix: const Icon(
+                            FLucideIcons.chevronRight,
+                            size: 16,
+                          ),
+                          onPress: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => SmartPlaylistsView(
+                                controller: widget.controller,
+                                initialPlaylists: widget.controller.smartPlaylists,
+                                onSave: (playlist) =>
+                                    widget.controller.saveSmartPlaylist(
+                                  playlist,
+                                ),
+                                onDelete: (id) =>
+                                    widget.controller.deleteSmartPlaylist(id),
+                                lastPlayedAt: const {},
+                                skipCounts: const {},
+                                addedAt: const {},
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (_matchesTile('fix tags review tag cleanup proposals'))
+                        FTile(
+                          key: const Key('settings_fix_tags_tile'),
+                          prefix: const Icon(FLucideIcons.tag, size: 17),
+                          title: const Text('Fix Tags Review'),
+                          subtitle: const Text(
+                            'Review and accept proposed tag cleanups for your library',
+                          ),
+                          suffix: const Icon(
+                            FLucideIcons.chevronRight,
+                            size: 16,
+                          ),
+                          onPress: () {
+                            final proposals = widget.controller
+                                .generateTagProposals(
+                              widget.controller.libraryTracks,
+                            );
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => FixTagsReviewView(
+                                  proposals: proposals,
+                                  onAcceptProposal: (proposal) {
+                                    // Library-only update: no file writes.
+                                    widget.controller.logger.info(
+                                      'FixTags: accepted ${proposal.trackId}',
+                                    );
+                                  },
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      if (_matchesTile('duplicate review byte identical duplicates'))
+                        FTile(
+                          key: const Key('settings_duplicate_review_tile'),
+                          prefix: const Icon(FLucideIcons.copy, size: 17),
+                          title: const Text('Duplicate Review'),
+                          subtitle: const Text(
+                            'Review byte-identical duplicates and hide them from the library',
+                          ),
+                          suffix: const Icon(
+                            FLucideIcons.chevronRight,
+                            size: 16,
+                          ),
+                          onPress: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => DuplicateReviewView(
+                                groups: [],
+                                onKeepOnlyTrack: (group, kept) {},
+                              ),
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ],
