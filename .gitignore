@@ -26,7 +26,6 @@ windows/*.exe
 
 # Rust
 rust/target/
-rust/Cargo.lock
 
 # FFI / generated
 **/*.g.dart
