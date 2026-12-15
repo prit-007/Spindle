@@ -51,6 +51,11 @@ final class DriftScrobbleRepository {
         .get();
   }
 
+  Future<int> pendingCount() async {
+    final rows = await _db.select(_db.scrobbleOutbox).get();
+    return rows.length;
+  }
+
   Future<void> markSubmitted(List<int> ids) async {
     if (ids.isEmpty) return;
     await (_db.delete(_db.scrobbleOutbox)..where((r) => r.id.isIn(ids))).go();

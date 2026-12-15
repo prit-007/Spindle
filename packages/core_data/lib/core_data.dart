@@ -21,6 +21,7 @@ export 'src/secure_credential_store.dart';
 export 'src/storage_analyzer.dart';
 export 'src/thumbnail_cache.dart';
 export 'src/artwork_thumbnail_backfill.dart';
+export 'src/artwork_backfill_scheduler.dart';
 export 'src/rust_indexer_ffi.dart';
 export 'src/rust_indexer_service.dart';
 export "src/backup_repository.dart";

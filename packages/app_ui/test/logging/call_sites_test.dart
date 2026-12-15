@@ -162,7 +162,18 @@ void main() {
 
     testWidgets('home view logs opening an album', (tester) async {
       final logger = AppLogger();
-      final controller = PlayerController(logger: logger);
+      final tracks = [
+        ...PlayerController.demoLibrary,
+        for (var i = 0; i < 15; i++)
+          Track(
+            id: 'extra_$i',
+            title: 'Extra $i',
+            artist: 'Artist $i',
+            album: 'Extra Album ${i % 3}',
+            duration: const Duration(minutes: 3),
+          ),
+      ];
+      final controller = PlayerController(logger: logger, libraryTracks: tracks);
       addTearDown(controller.dispose);
 
       await tester.pumpWidget(

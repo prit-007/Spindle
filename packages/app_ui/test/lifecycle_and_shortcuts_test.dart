@@ -34,6 +34,39 @@ void main() {
     expect(disposeCount, 1);
   });
 
+  testWidgets('resumed lifecycle defers non-urgent work past a quiet window', (
+    tester,
+  ) async {
+    var resumedCalls = 0;
+    final controller = PlayerController();
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      MusicPlayerApp(
+        controller: controller,
+        onResumed: () async => resumedCalls++,
+      ),
+    );
+    await tester.pump();
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    expect(resumedCalls, 0);
+    await tester.pump();
+    expect(
+      resumedCalls,
+      0,
+      reason: 'resume work must not run on the first frame',
+    );
+
+    await tester.pump(resumedWorkDelay - const Duration(milliseconds: 10));
+    expect(resumedCalls, 0);
+
+    await tester.pump(const Duration(milliseconds: 20));
+    // Let the deferred callback's awaits finish.
+    await tester.pump();
+    expect(resumedCalls, 1);
+  });
+
   testWidgets('AdaptiveShell handles Space play/pause and M mute shortcuts', (
     tester,
   ) async {

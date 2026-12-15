@@ -133,6 +133,14 @@ Future<void> main() async {
   final database = AppDatabase(NativeDatabase.createInBackground(dbFile));
   final artworkCacheDir = Directory('${supportDir.path}/cache/artwork');
   final thumbnailCache = ThumbnailCache(Directory('${artworkCacheDir.path}/thumbs'));
+  // Thumbnail backfill decodes every missing cover, so it never runs inline
+  // during cold start. It fires shortly after the first frame and after scans.
+  final artworkBackfill = ArtworkBackfillScheduler(
+    runBackfill: () => ArtworkThumbnailBackfill(
+      database,
+      thumbnailCache,
+    ).backfillMissing(limit: 500),
+  );
 
   final queueRepository = DriftQueueRepository(database);
   final libraryRepository = DriftLibraryRepository(database);
@@ -554,6 +562,8 @@ Future<void> main() async {
         await artworkDir.delete(recursive: true);
         await artworkDir.create(recursive: true);
       }
+      // Rebuild thumbnails for the whole library off the UI thread.
+      artworkBackfill.schedule(after: const Duration(milliseconds: 250));
     },
     onClearLyricsCache: () async {
       final supportDir = await getApplicationSupportDirectory();
@@ -567,12 +577,11 @@ Future<void> main() async {
     onResolveTrackStream: resolveTrackWithFailover,
     onRescanLibrary: () async {
       await _scanDeviceAndSync(
-        database: database,
-        thumbnailCache: thumbnailCache,
         libraryRepository: libraryRepository,
         coordinator: coordinator,
         controller: controller,
       );
+      artworkBackfill.schedule();
       unawaited(embeddingIndexer.indexMissing());
     },
   );
@@ -625,6 +634,7 @@ Future<void> main() async {
       aiStateRepository: aiStateRepository,
       database: database,
       thumbnailCache: thumbnailCache,
+      artworkBackfill: artworkBackfill,
     ),
   );
 }
@@ -700,6 +710,7 @@ Future<void> _initializeBackground({
   required DriftAiStateRepository aiStateRepository,
   required AppDatabase database,
   required ThumbnailCache thumbnailCache,
+  required ArtworkBackfillScheduler artworkBackfill,
 }) async {
   try {
     final uiPrefsFile = File(
@@ -828,22 +839,21 @@ Future<void> _initializeBackground({
   }
 
   await _scanDeviceAndSync(
-    database: database,
-    thumbnailCache: thumbnailCache,
     libraryRepository: libraryRepository,
     coordinator: coordinator,
     controller: controller,
   );
+  // Decode missing thumbnails shortly after the first frame, never inline.
+  artworkBackfill.schedule();
   final watchRoot = await _defaultScanRoot();
   LibraryFolderWatcher(
     onChange: () async {
       await _scanDeviceAndSync(
-        database: database,
-        thumbnailCache: thumbnailCache,
         libraryRepository: libraryRepository,
         coordinator: coordinator,
         controller: controller,
       );
+      artworkBackfill.schedule();
       unawaited(embeddingIndexer.indexMissing());
     },
   ).start(watchRoot);
@@ -854,15 +864,14 @@ Future<void> _initializeBackground({
 ///
 /// Returns null if the library cannot be found or loaded.
 Future<void> _scanDeviceAndSync({
-  required AppDatabase database,
-  required ThumbnailCache thumbnailCache,
   required DriftLibraryRepository libraryRepository,
   required PlaybackCoordinator coordinator,
   required PlayerController controller,
 }) async {
   // Try to use the native Rust indexer for scanning + thumbnail generation.
-  // Falls back to the Dart scanner + thumbnail backfill if the native library
-  // is not available (e.g., in development environments without the cdylib).
+  // Falls back to the Dart scanner when the native library is not available
+  // (e.g. development environments without the cdylib). Missing thumbnails
+  // are filled in later by the scheduled [ArtworkBackfillScheduler] run.
   final rustLib = RustIndexerLibrary.load();
   if (rustLib != null) {
     try {
@@ -876,26 +885,6 @@ Future<void> _scanDeviceAndSync({
           '${(await _thumbnailCacheDir()).path}/thumbs',
         ),
       );
-
-      // Native thumbnail backfill: reuse the Rust cover hasher/resizer for
-      // tracks whose thumbnails are still missing (e.g. rows indexed by an
-      // older build). Falls back to the Dart decoder inside ThumbnailCache
-      // when the native call fails for individual covers.
-      try {
-        final nativeBackfill = ArtworkThumbnailBackfill(
-          database,
-          ThumbnailCache(
-            Directory('${(await _thumbnailCacheDir()).path}/thumbs'),
-            native: ffi,
-          ),
-        );
-        final generated = await nativeBackfill.backfillMissing(limit: 500);
-        if (generated > 0) {
-          debugPrint('Native thumbnail backfill generated: $generated');
-        }
-      } catch (error) {
-        debugPrint('Native thumbnail backfill skipped: $error');
-      }
 
       final scanRoot = await _defaultScanRoot();
       final root = Directory(scanRoot);
@@ -967,17 +956,6 @@ Future<void> _scanDeviceAndSync({
     for (final chunk in _batch(scannedTracks, _upsertBatchSize)) {
       await libraryRepository.upsertTracks(chunk);
     }
-  }
-
-  // Generate missing 256x256 thumbnails in background-friendly batches.
-  try {
-    final backfill = ArtworkThumbnailBackfill(database, thumbnailCache);
-    final generated = await backfill.backfillMissing(limit: 500);
-    if (generated > 0) {
-      debugPrint('Thumbnail backfill generated: $generated');
-    }
-  } catch (error) {
-    debugPrint('Thumbnail backfill skipped: $error');
   }
 
   final allTracks = (await libraryRepository.allTracks())

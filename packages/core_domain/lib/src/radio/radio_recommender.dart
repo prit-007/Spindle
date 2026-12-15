@@ -23,6 +23,7 @@ final class RadioRecommender {
     required List<Track> candidates,
     required Set<String> queuedTrackIds,
     required List<PlayHistoryEntry> recentHistory,
+    Set<String> excludedTrackIds = const {},
     Map<String, List<double>> embeddings = const {},
     int limit = 20,
   }) async {
@@ -31,7 +32,11 @@ final class RadioRecommender {
     }
 
     final cutoff = _now().toUtc().subtract(cooldown);
-    final cooledDownIds = <String>{seed.id, ...queuedTrackIds};
+    final cooledDownIds = <String>{
+      seed.id,
+      ...queuedTrackIds,
+      ...excludedTrackIds,
+    };
     final playCounts = <String, int>{};
 
     for (final entry in recentHistory) {

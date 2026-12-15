@@ -1,3 +1,4 @@
+import 'package:core_domain/core_domain.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
@@ -38,7 +39,18 @@ void main() {
     (tester) async {
       _phoneSurface(tester, width: 420, height: 844);
 
-      final controller = PlayerController();
+      final tracks = [
+        ...PlayerController.demoLibrary,
+        for (var i = 0; i < 15; i++)
+          Track(
+            id: 'extra_$i',
+            title: 'Extra $i',
+            artist: 'Artist $i',
+            album: 'Extra Album ${i % 3}',
+            duration: const Duration(minutes: 3),
+          ),
+      ];
+      final controller = PlayerController(libraryTracks: tracks);
       addTearDown(controller.dispose);
 
       await tester.pumpWidget(
@@ -75,7 +87,18 @@ void main() {
     (tester) async {
       _phoneSurface(tester, width: 600, height: 900);
 
-      final controller = PlayerController();
+      final tracks = [
+        ...PlayerController.demoLibrary,
+        for (var i = 0; i < 15; i++)
+          Track(
+            id: 'extra_$i',
+            title: 'Extra $i',
+            artist: 'Artist $i',
+            album: 'Extra Album ${i % 3}',
+            duration: const Duration(minutes: 3),
+          ),
+      ];
+      final controller = PlayerController(libraryTracks: tracks);
       addTearDown(controller.dispose);
 
       final home = HomeView(
@@ -101,7 +124,18 @@ void main() {
     (tester) async {
       _phoneSurface(tester, width: 600, height: 900);
 
-      final controller = PlayerController();
+      final tracks = [
+        ...PlayerController.demoLibrary,
+        for (var i = 0; i < 15; i++)
+          Track(
+            id: 'extra_$i',
+            title: 'Extra $i',
+            artist: 'Artist $i',
+            album: 'Extra Album ${i % 3}',
+            duration: const Duration(minutes: 3),
+          ),
+      ];
+      final controller = PlayerController(libraryTracks: tracks);
       addTearDown(controller.dispose);
 
       final library = LibraryView(
@@ -148,7 +182,18 @@ void main() {
     (tester) async {
       _phoneSurface(tester, width: 600, height: 900);
 
-      final controller = PlayerController();
+      final tracks = [
+        ...PlayerController.demoLibrary,
+        for (var i = 0; i < 15; i++)
+          Track(
+            id: 'extra_$i',
+            title: 'Extra $i',
+            artist: 'Artist $i',
+            album: 'Extra Album ${i % 3}',
+            duration: const Duration(minutes: 3),
+          ),
+      ];
+      final controller = PlayerController(libraryTracks: tracks);
       addTearDown(controller.dispose);
 
       // Seed play history so the stats + share action are available.

@@ -15,7 +15,7 @@ import 'package:app_ui/src/widgets/lyrics_provider_picker.dart';
 import 'package:app_ui/src/widgets/marquee_text.dart';
 import 'package:app_ui/src/widgets/retro_deck.dart';
 import 'package:app_ui/src/widgets/now_playing_hero_stage.dart';
-import 'package:app_ui/src/widgets/signal_path_graph.dart';
+import 'package:app_ui/src/widgets/signal_path_panel.dart';
 import 'package:app_ui/src/widgets/solid_play_icon.dart';
 import 'package:app_ui/src/widgets/spectrum_analyzer.dart';
 import 'package:app_ui/src/widgets/track_action_sheet.dart';
@@ -85,6 +85,7 @@ class NowPlayingView extends StatefulWidget {
     this.onClose,
     this.onOpenAlbum,
     this.liteMode = false,
+    this.openQueueOnInit = false,
     super.key,
   });
 
@@ -92,6 +93,7 @@ class NowPlayingView extends StatefulWidget {
   final VoidCallback? onClose;
   final void Function(String albumTitle, List<Track> tracks)? onOpenAlbum;
   final bool liteMode;
+  final bool openQueueOnInit;
 
   @override
   State<NowPlayingView> createState() => _NowPlayingViewState();
@@ -154,6 +156,18 @@ double _lyricsTextSize = 1.0;
     controller.playbackListenable.addListener(_syncProgress);
     _syncBreathing();
     _syncProgress();
+    if (widget.openQueueOnInit) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        unawaited(
+          showUpNextQueueSheet(
+            context: context,
+            controller: controller,
+            onOpenAlbum: widget.onOpenAlbum,
+          ),
+        );
+      });
+    }
   }
 
   /// Coalesces high-frequency playhead updates into ~12 fps lyric rebuilds.
@@ -1012,6 +1026,21 @@ double _lyricsTextSize = 1.0;
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _utilityPills(context),
+                  const SizedBox(height: 12),
+                  Builder(
+                    builder: (sheetCtx) => FButton(
+                      key: const Key('now_playing_dont_recommend'),
+                      variant: FButtonVariant.outline,
+                      prefix: const Icon(FLucideIcons.thumbsDown, size: 15),
+                      onPress: () {
+                        Navigator.of(sheetCtx).pop();
+                        controller.dontRecommendTrack(
+                          controller.currentTrack ?? track,
+                        );
+                      },
+                      child: const Text("Don't recommend"),
+                    ),
+                  ),
                   const SizedBox(height: 14),
                   _metadata(context, controller.currentTrack ?? track),
                 ],
@@ -1024,41 +1053,6 @@ double _lyricsTextSize = 1.0;
   }
 
   Future<void> _openXRaySheet(BuildContext context, Track track) {
-    final dsp = controller.dspProfile;
-    final hasEq = !dsp.bitPerfect && dsp.eqBands.any((b) => b.gainDb.abs() > 0.05);
-    final accent = context.theme.colors.primary;
-    final nodes = [
-      SignalPathNode(
-        label: 'SOURCE',
-        detail: (track.format ?? track.sourceId).toUpperCase(),
-        active: true,
-      ),
-      SignalPathNode(
-        label: 'GAIN',
-        detail: dsp.bitPerfect
-            ? 'Bypassed'
-            : (dsp.loudnessNormalization ? 'R128' : 'Off'),
-        active: !dsp.bitPerfect && dsp.loudnessNormalization,
-      ),
-      SignalPathNode(
-        label: 'EQ',
-        detail: dsp.bitPerfect
-            ? 'Bit-Perfect'
-            : (hasEq ? '${dsp.eqBands.length}-Band' : 'Flat'),
-        active: hasEq,
-      ),
-      SignalPathNode(
-        label: 'LIMITER',
-        detail: dsp.bitPerfect ? 'Off' : (dsp.limiter ? 'Active' : 'Off'),
-        active: !dsp.bitPerfect && dsp.limiter,
-      ),
-      SignalPathNode(
-        label: 'OUTPUT',
-        detail: controller.audioOutputDevice ?? 'Default',
-        active: true,
-      ),
-    ];
-
     return _openBottomSheet(
       context,
       title: 'X-Ray • Signal Path',
@@ -1067,7 +1061,7 @@ double _lyricsTextSize = 1.0;
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SignalPathGraph(nodes: nodes, accentColor: accent),
+            SignalPathPanel(controller: controller, track: track),
             const SizedBox(height: 12),
             _metadata(context, track),
             const SizedBox(height: 12),

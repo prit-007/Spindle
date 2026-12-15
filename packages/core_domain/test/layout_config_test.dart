@@ -3,22 +3,19 @@ import 'package:test/test.dart';
 
 void main() {
   group('LayoutConfig.defaults', () {
-    test('creates all home sections visible and ordered', () {
+    test('creates the 4 default home sections visible and ordered', () {
       final config = LayoutConfig.defaults();
       final visible = config.visibleHomeSections;
-      expect(visible.length, 8);
+      expect(visible.length, 4);
       expect(visible.map((s) => s.id), [
-        'pinned',
         'jump_back_in',
         'quick_picks',
         'on_rotation',
-        'listening_pulse',
         'sonic_mixes',
-        'ai_picks',
-        'auto_suggested_online',
       ]);
-      expect(visible.map((s) => s.order), [0, 1, 2, 3, 4, 5, 6, 7]);
+      expect(visible.map((s) => s.order), [0, 1, 2, 3]);
       expect(visible.every((s) => s.visible), isTrue);
+      expect(config.homeSections.length, 8);
     });
 
     test('creates all library sections visible and ordered', () {
@@ -63,7 +60,7 @@ void main() {
 
       // Missing sections should use defaults
       expect(config.homeSections['jump_back_in']?.visible, isTrue);
-      expect(config.homeSections['pinned']?.visible, isTrue);
+      expect(config.homeSections['pinned']?.visible, isFalse);
 
       // Overridden section should reflect JSON
       expect(config.homeSections['quick_picks']?.visible, isFalse);
@@ -93,7 +90,7 @@ void main() {
       );
       final visible = config.visibleHomeSections;
       expect(visible.any((s) => s.id == 'sonic_mixes'), isFalse);
-      expect(visible.length, 7);
+      expect(visible.length, 3);
     });
 
     test('sorts visible sections by order', () {
@@ -104,7 +101,7 @@ void main() {
             id: 'ai_picks',
             label: 'AI Picks for You',
             visible: true,
-            order: 0,
+            order: -1,
           ),
           'pinned': const LayoutSectionConfig(
             id: 'pinned',

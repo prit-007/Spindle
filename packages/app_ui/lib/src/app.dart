@@ -12,17 +12,27 @@ import 'package:app_ui/src/screens/logs_view.dart';
 import 'package:app_ui/src/shell/adaptive_shell.dart';
 import 'package:app_ui/src/theme/studio_dark_theme.dart';
 
+/// Quiet window after a resume before non-urgent work (display-mode reapply,
+/// accent refresh) runs. The first frame after a resume is competing with the
+/// OS window animation and keyboard warm-up, so doing background work there
+/// shows up directly as dropped frames.
+const Duration resumedWorkDelay = Duration(milliseconds: 250);
+
 class MusicPlayerApp extends StatefulWidget {
   const MusicPlayerApp({
     super.key,
     this.controller,
     this.onDispose,
     this.onRootBack,
+    this.onResumed,
   });
 
   final PlayerController? controller;
   final Future<void> Function()? onDispose;
   final Future<void> Function()? onRootBack;
+
+  /// Extra non-urgent work to run once the post-resume quiet window elapses.
+  final Future<void> Function()? onResumed;
 
   @override
   State<MusicPlayerApp> createState() => _MusicPlayerAppState();
@@ -36,6 +46,7 @@ class _MusicPlayerAppState extends State<MusicPlayerApp>
   late final AppLogger _logger;
   late final AppErrorHandler _errorHandler;
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  Timer? _resumedWorkTimer;
 
   void _disposeBridgeOnce() {
     if (_bridgeDisposed) return;
@@ -82,12 +93,46 @@ class _MusicPlayerAppState extends State<MusicPlayerApp>
     // never on inactive/paused (screen lock or app switch while playing).
     if (state == AppLifecycleState.detached) {
       _disposeBridgeOnce();
+    } else if (state == AppLifecycleState.resumed) {
+      _scheduleResumedWork();
     }
+  }
+
+  /// Defers non-urgent resume work until after the next frame plus
+  /// [resumedWorkDelay], so it never competes with the resume transition.
+  void _scheduleResumedWork() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _resumedWorkTimer?.cancel();
+      _resumedWorkTimer = Timer(resumedWorkDelay, () {
+        if (!mounted) return;
+        unawaited(_reapplyResumedState());
+      });
+    });
+    // A resume does not always schedule a frame (e.g. when the app was simply
+    // covered), so make sure the post-frame hook actually runs.
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  Future<void> _reapplyResumedState() async {
+    // Display mode can reset after a background/foreground cycle on some OEMs.
+    unawaited(_requestHighRefreshRate());
+    // Artwork may have finished decoding while the app was backgrounded.
+    final track = _controller.currentTrack;
+    if (track != null) {
+      final fallback = _controller.themePreset == PlayerThemePreset.metrolist
+          ? const Color(0xFF38BDF8)
+          : const Color(0xFFF59E0B);
+      _controller.setDynamicAccentColor(
+        _controller.activeAccentColor(fallback),
+      );
+    }
+    await widget.onResumed?.call();
   }
 
   @override
   void dispose() {
     _logger.info('Lifecycle: app disposed');
+    _resumedWorkTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _errorHandler.dispose();
     if (_ownsController) {

@@ -28,14 +28,57 @@ Future<void> showUpNextQueueSheet({
   );
 }
 
-class _UpNextQueueSheet extends StatefulWidget {
-  const _UpNextQueueSheet({
+/// Shared full queue body reused between Mobile Now Playing's Queue sheet and
+/// DesktopInspector's Up Next tab.
+class UpNextQueueBody extends StatelessWidget {
+  const UpNextQueueBody({
     required this.controller,
     this.onOpenAlbum,
+    super.key,
   });
 
   final PlayerController controller;
   final void Function(String albumTitle, List<Track> tracks)? onOpenAlbum;
+
+  @override
+  Widget build(BuildContext context) {
+    return _UpNextQueueSheet(
+      controller: controller,
+      onOpenAlbum: onOpenAlbum,
+      embedded: true,
+    );
+  }
+}
+
+/// Opens the lightweight MiniPlayer Up Next sheet (Mobile < 840dp): shows at
+/// most the next 10 upcoming tracks, reorder handles, and an "Open full queue"
+/// action without duplicating full queue controls.
+Future<void> showQuickUpNextSheet({
+  required BuildContext context,
+  required PlayerController controller,
+  VoidCallback? onOpenFullQueue,
+}) {
+  return showFSheet<void>(
+    context: context,
+    side: FLayout.btt,
+    mainAxisMaxRatio: 0.72,
+    builder: (ctx) => _QuickUpNextSheet(
+      controller: controller,
+      onOpenFullQueue: onOpenFullQueue,
+    ),
+  );
+}
+
+class _UpNextQueueSheet extends StatefulWidget {
+  const _UpNextQueueSheet({
+    required this.controller,
+    this.onOpenAlbum,
+    this.embedded = false,
+  });
+
+  final PlayerController controller;
+  final void Function(String albumTitle, List<Track> tracks)? onOpenAlbum;
+  final bool embedded;
 
   @override
   State<_UpNextQueueSheet> createState() => _UpNextQueueSheetState();
@@ -145,17 +188,13 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
             .skip((currentIndex + 1).clamp(0, tracks.length))
             .fold<Duration>(Duration.zero, (acc, t) => acc + t.duration);
 
-        return Container(
-          decoration: BoxDecoration(
-            color: colors.background,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border(top: BorderSide(color: colors.border)),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+        final body = SafeArea(
+          top: false,
+          bottom: !widget.embedded,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!widget.embedded)
                 // Drag Handle
                 Padding(
                   padding: const EdgeInsets.only(top: 10, bottom: 6),
@@ -910,6 +949,169 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                                     ),
                                   ),
                                 ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          );
+        if (widget.embedded) return body;
+        return Container(
+          decoration: BoxDecoration(
+            color: colors.background,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            border: Border(top: BorderSide(color: colors.border)),
+          ),
+          child: body,
+        );
+      },
+    );
+  }
+}
+
+class _QuickUpNextSheet extends StatelessWidget {
+  const _QuickUpNextSheet({
+    required this.controller,
+    this.onOpenFullQueue,
+  });
+
+  final PlayerController controller;
+  final VoidCallback? onOpenFullQueue;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final tracks = controller.queue.tracks;
+        final currentIndex = controller.queue.currentIndex;
+        final int upcomingStart = currentIndex >= 0 ? currentIndex + 1 : 0;
+        final upcoming = tracks
+            .skip(upcomingStart)
+            .take(10)
+            .toList(growable: false);
+
+        return Container(
+          key: const Key('quick_up_next_sheet'),
+          decoration: BoxDecoration(
+            color: colors.background,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            border: Border(top: BorderSide(color: colors.border)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 10, bottom: 6),
+                  child: Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: colors.mutedForeground.withValues(alpha: 0.35),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 12, 8),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Up Next',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      FButton(
+                        key: const Key('quick_up_next_open_full'),
+                        size: FButtonSizeVariant.xs,
+                        variant: FButtonVariant.secondary,
+                        onPress: () {
+                          Navigator.of(context).pop();
+                          onOpenFullQueue?.call();
+                        },
+                        child: const Text('Open full queue'),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: upcoming.isEmpty
+                      ? Center(
+                          child: Text(
+                            'No upcoming tracks',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: colors.mutedForeground,
+                            ),
+                          ),
+                        )
+                      : ReorderableList(
+                          padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+                          itemCount: upcoming.length,
+                          onReorderItem: (oldIdx, newIdx) {
+                            controller.moveQueueItem(
+                              upcomingStart + oldIdx,
+                              upcomingStart + newIdx,
+                            );
+                          },
+                          itemBuilder: (context, index) {
+                            final track = upcoming[index];
+                            final int queueIndex = upcomingStart + index;
+                            return Padding(
+                              key: ValueKey('quick_up_next_${track.id}_$queueIndex'),
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: FTile(
+                                key: Key('quick_up_next_row_$index'),
+                                prefix: TrackArtwork(
+                                  uri: controller.resolvedArtworkUri(track),
+                                  thumbnailUri: controller.resolvedThumbnailUri(
+                                    track,
+                                  ),
+                                  size: 40,
+                                  borderRadius: 8,
+                                  colorSeed: track.album ?? track.artist,
+                                ),
+                                title: Text(
+                                  MetadataCleaner.clean(track.title),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                subtitle: Text(
+                                  MultiArtistParser.normalizeDisplay(
+                                    MetadataCleaner.clean(track.artist),
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                suffix: ReorderableDragStartListener(
+                                  index: index,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 8,
+                                    ),
+                                    child: Icon(
+                                      FLucideIcons.gripVertical,
+                                      size: 18,
+                                      color: colors.mutedForeground,
+                                    ),
+                                  ),
+                                ),
+                                onPress: () {
+                                  Navigator.of(context).pop();
+                                  controller.playAt(queueIndex);
+                                },
                               ),
                             );
                           },

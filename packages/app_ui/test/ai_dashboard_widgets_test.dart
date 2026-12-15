@@ -1,4 +1,5 @@
 import 'package:app_ui/app_ui.dart';
+import 'package:core_domain/core_domain.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,12 +33,35 @@ void main() {
   testWidgets('HomeView mood pills and Listening Pulse card work', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.physicalSize = const Size(1280, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final controller = PlayerController();
+    final tracks = [
+      ...PlayerController.demoLibrary,
+      for (var i = 0; i < 15; i++)
+        Track(
+          id: 'extra_$i',
+          title: 'Extra $i',
+          artist: 'Artist $i',
+          album: 'Extra Album ${i % 3}',
+          duration: const Duration(minutes: 3),
+        ),
+    ];
+    final controller = PlayerController(
+      libraryTracks: tracks,
+      onLoadLayoutConfig: (screenId) async {
+        final defaults = LayoutConfig.defaults();
+        return defaults.copyWith(
+          homeSections: {
+            ...defaults.homeSections,
+            'listening_pulse': defaults.homeSections['listening_pulse']!
+                .copyWith(visible: true),
+          },
+        );
+      },
+    );
     addTearDown(controller.dispose);
 
     await tester.pumpWidget(MusicPlayerApp(controller: controller));
@@ -62,7 +86,30 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final controller = PlayerController();
+    final tracks = [
+      ...PlayerController.demoLibrary,
+      for (var i = 0; i < 15; i++)
+        Track(
+          id: 'extra_$i',
+          title: 'Extra $i',
+          artist: 'Artist $i',
+          album: 'Extra Album ${i % 3}',
+          duration: const Duration(minutes: 3),
+        ),
+    ];
+    final controller = PlayerController(
+      libraryTracks: tracks,
+      onLoadLayoutConfig: (screenId) async {
+        final defaults = LayoutConfig.defaults();
+        return defaults.copyWith(
+          homeSections: {
+            ...defaults.homeSections,
+            'listening_pulse': defaults.homeSections['listening_pulse']!
+                .copyWith(visible: true),
+          },
+        );
+      },
+    );
     addTearDown(controller.dispose);
 
     await tester.pumpWidget(MusicPlayerApp(controller: controller));
@@ -92,7 +139,30 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final controller = PlayerController();
+    final tracks = [
+      ...PlayerController.demoLibrary,
+      for (var i = 0; i < 15; i++)
+        Track(
+          id: 'extra_$i',
+          title: 'Extra $i',
+          artist: 'Artist $i',
+          album: 'Extra Album ${i % 3}',
+          duration: const Duration(minutes: 3),
+        ),
+    ];
+    final controller = PlayerController(
+      libraryTracks: tracks,
+      onLoadLayoutConfig: (screenId) async {
+        final defaults = LayoutConfig.defaults();
+        return defaults.copyWith(
+          homeSections: {
+            ...defaults.homeSections,
+            'listening_pulse': defaults.homeSections['listening_pulse']!
+                .copyWith(visible: true),
+          },
+        );
+      },
+    );
     addTearDown(controller.dispose);
 
     await tester.pumpWidget(
@@ -145,7 +215,30 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final controller = PlayerController();
+    final tracks = [
+      ...PlayerController.demoLibrary,
+      for (var i = 0; i < 15; i++)
+        Track(
+          id: 'extra_$i',
+          title: 'Extra $i',
+          artist: 'Artist $i',
+          album: 'Extra Album ${i % 3}',
+          duration: const Duration(minutes: 3),
+        ),
+    ];
+    final controller = PlayerController(
+      libraryTracks: tracks,
+      onLoadLayoutConfig: (screenId) async {
+        final defaults = LayoutConfig.defaults();
+        return defaults.copyWith(
+          homeSections: {
+            ...defaults.homeSections,
+            'listening_pulse': defaults.homeSections['listening_pulse']!
+                .copyWith(visible: true),
+          },
+        );
+      },
+    );
     addTearDown(controller.dispose);
 
     await tester.pumpWidget(

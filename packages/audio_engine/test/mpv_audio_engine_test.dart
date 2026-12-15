@@ -5,6 +5,23 @@ import 'package:audio_engine/src/engine/mpv_player.dart';
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// Crossfade profile used by tests that exercise the secondary deck.
+const _crossfadeProfile = DspProfile(crossfade: Duration(seconds: 2));
+
+/// Lets queued microtasks/timers started by a snapshot handler settle.
+Future<void> _settle() => Future<void>.delayed(const Duration(milliseconds: 20));
+
+MpvPlayerSnapshot _playing({
+  required String trackId,
+  required Duration position,
+  required Duration duration,
+}) => MpvPlayerSnapshot(
+  trackId: trackId,
+  phase: MpvPlaybackPhase.playing,
+  position: position,
+  duration: duration,
+);
+
 void main() {
   late FakeMpvPlayer playerA;
   late FakeMpvPlayer playerB;
@@ -61,22 +78,41 @@ void main() {
     expect(playerA.openedStartAt, const Duration(seconds: 5));
   });
 
-  test('multi-track queue loads selected atomically, preloads next on standby', () async {
-    final items = [
-      for (var i = 0; i < 463; i++)
-        AudioSourceItem(trackId: 't$i', uri: Uri.file('/music/$i.flac')),
-    ];
+  test(
+    'loads the selected track atomically and only preloads the next deck '
+    'once the track enters the crossfade window',
+    () async {
+      final items = [
+        for (var i = 0; i < 463; i++)
+          AudioSourceItem(trackId: 't$i', uri: Uri.file('/music/$i.flac')),
+      ];
 
-    await engine.loadQueue(items, initialIndex: 67);
+      await engine.setDspChain(_crossfadeProfile);
+      await engine.loadQueue(items, initialIndex: 67);
+      await _settle();
 
-    // Active deck loads t67; standby preloads t68 for gapless.
-    expect(playerA.openAtomicCalls, 1);
-    expect(playerB.openAtomicCalls, 1);
-    expect(playerA.openCalls, 0);
-    expect(playerA.openedAtomicItem?.trackId, 't67');
-    expect(playerA.openedAtomicPlay, isFalse);
-    expect(playerB.openedAtomicItem?.trackId, 't68');
-  });
+      // Active deck loads t67; the secondary deck is not spun up while the
+      // track is far from its end (dual AudioTrack churn).
+      expect(playerA.openAtomicCalls, 1);
+      expect(playerA.openCalls, 0);
+      expect(playerA.openedAtomicItem?.trackId, 't67');
+      expect(playerA.openedAtomicPlay, isFalse);
+      expect(playerB.openAtomicCalls, 0);
+
+      // A progress snapshot inside `crossfade + warm-up` preloads t68.
+      playerA.emit(
+        _playing(
+          trackId: 't67',
+          position: const Duration(minutes: 4),
+          duration: const Duration(minutes: 4, seconds: 4),
+        ),
+      );
+      await _settle();
+
+      expect(playerB.openAtomicCalls, 1);
+      expect(playerB.openedAtomicItem?.trackId, 't68');
+    },
+  );
 
   test('loadQueue with no items clears both decks back to idle', () async {
     await engine.loadQueue(const []);
@@ -194,6 +230,44 @@ void main() {
     expect(playerB.playbackSpeed, 1.1);
   });
 
+  test('re-applying an identical DSP profile is a no-op', () async {
+    const profile = DspProfile(
+      eqBands: [EqBand(frequencyHz: 1000, gainDb: 3)],
+      limiter: true,
+      playbackSpeed: 1.1,
+    );
+
+    await engine.setDspChain(profile);
+    expect(playerA.applyEffectsCalls, 1);
+    expect(playerB.applyEffectsCalls, 1);
+
+    // Same profile object again.
+    await engine.setDspChain(profile);
+    // A structurally equal profile with fresh list/band instances.
+    await engine.setDspChain(
+      const DspProfile(
+        eqBands: [EqBand(frequencyHz: 1000, gainDb: 3)],
+        limiter: true,
+        playbackSpeed: 1.1,
+      ),
+    );
+
+    expect(playerA.applyEffectsCalls, 1);
+    expect(playerB.applyEffectsCalls, 1);
+  });
+
+  test('changing speed re-applies the DSP chain', () async {
+    const profile = DspProfile(playbackSpeed: 1.1);
+    await engine.setDspChain(profile);
+    expect(playerA.applyEffectsCalls, 1);
+
+    await engine.setDspChain(profile.copyWith(playbackSpeed: 1.25));
+
+    expect(playerA.applyEffectsCalls, 2);
+    expect(playerA.playbackSpeed, 1.25);
+    expect(playerB.playbackSpeed, 1.25);
+  });
+
   test('setAudioOutputDevice delegates to both decks', () async {
     await engine.setAudioOutputDevice('alsa/pipewire');
     await engine.setAudioOutputDevice(null);
@@ -218,50 +292,202 @@ void main() {
       AudioSourceItem(trackId: 'b', uri: Uri.file('/b.flac')),
     ];
     await engine.loadQueue(items, initialIndex: 0);
-    // a on active deck, b preloaded on standby.
+    // Single-deck atomic load: no playlist churn, no eager second deck.
     expect(playerA.openAtomicCalls, 1);
-    expect(playerB.openAtomicCalls, 1);
+    expect(playerB.openAtomicCalls, 0);
     expect(playerA.openCalls, 0);
     expect(playerB.openCalls, 0);
 
     await engine.loadQueue(items, initialIndex: 1);
-    // b on active deck (was standby, now active after loadQueue resets).
+    // b is loaded atomically on the active deck.
     expect(playerA.openCalls, 0);
     expect(playerA.openAtomicCalls, 2);
     expect(playerA.openedAtomicItem?.trackId, 'b');
     expect(engine.currentState.trackId, 'b');
   });
 
-  test('gapless track change crossfades decks and loads next on standby', () async {
+  test(
+    'gapless skip crossfades the prepared deck and preloads the following '
+    'track on the new standby',
+    () async {
+      final items = [
+        AudioSourceItem(trackId: 'a', uri: Uri.file('/a.flac')),
+        AudioSourceItem(trackId: 'b', uri: Uri.file('/b.flac')),
+        AudioSourceItem(trackId: 'c', uri: Uri.file('/c.flac')),
+      ];
+      await engine.setDspChain(_crossfadeProfile);
+      await engine.loadQueue(items, initialIndex: 0);
+      // a on active deck; standby not created far from the end.
+      expect(playerA.openAtomicCalls, 1);
+      expect(playerB.openAtomicCalls, 0);
+      expect(playerA.openedAtomicItem?.trackId, 'a');
+
+      // Enter the crossfade window -> b is preloaded on the standby.
+      playerA.emit(
+        _playing(
+          trackId: 'a',
+          position: const Duration(seconds: 194),
+          duration: const Duration(seconds: 200),
+        ),
+      );
+      await _settle();
+      expect(playerB.openAtomicCalls, 1);
+      expect(playerB.openedAtomicItem?.trackId, 'b');
+
+      await engine.skipToNext();
+      // Crossfade swaps roles: playerB becomes active and starts playing b.
+      expect(playerB.played, 1);
+      playerB.emit(
+        _playing(
+          trackId: 'b',
+          position: Duration.zero,
+          duration: const Duration(seconds: 105),
+        ),
+      );
+      await _settle();
+      expect(engine.currentState.trackId, 'b');
+
+      // b nears its end -> c is preloaded on the new standby (playerA).
+      playerB.emit(
+        _playing(
+          trackId: 'b',
+          position: const Duration(seconds: 100),
+          duration: const Duration(seconds: 105),
+        ),
+      );
+      await _settle();
+
+      expect(playerA.openAtomicCalls, 2); // a + c
+      expect(playerA.openedAtomicItem?.trackId, 'c');
+    },
+  );
+
+  test('keeps a single deck when crossfade is disabled', () async {
+    var created = 0;
+    final singleDeckEngine = MpvAudioEngine(
+      FakeMpvPlayer(),
+      playerBFactory: () {
+        created++;
+        return FakeMpvPlayer();
+      },
+      throttleInterval: const Duration(milliseconds: 5),
+    );
+    addTearDown(singleDeckEngine.dispose);
+
     final items = [
       AudioSourceItem(trackId: 'a', uri: Uri.file('/a.flac')),
       AudioSourceItem(trackId: 'b', uri: Uri.file('/b.flac')),
       AudioSourceItem(trackId: 'c', uri: Uri.file('/c.flac')),
     ];
-    await engine.loadQueue(items, initialIndex: 0);
-    // a on active (playerA), b preloaded on standby (playerB).
-    expect(playerA.openAtomicCalls, 1);
-    expect(playerB.openAtomicCalls, 1);
-    expect(playerA.openedAtomicItem?.trackId, 'a');
-    expect(playerB.openedAtomicItem?.trackId, 'b');
+    await singleDeckEngine.loadQueue(items, initialIndex: 0);
+    await singleDeckEngine.skipToNext();
+    await singleDeckEngine.skipToNext();
 
-    // Simulate mpv reporting natural progression to b on the active deck.
-    playerA.emit(
-      const MpvPlayerSnapshot(
-        trackId: 'b',
-        phase: MpvPlaybackPhase.playing,
-      ),
-    );
-    await Future<void>.delayed(const Duration(milliseconds: 15));
-
-    await engine.skipToNext();
-    // Crossfade swaps roles: playerB becomes active (playing b).
-    // c is preloaded on the new standby (playerA).
-    expect(playerA.openAtomicCalls, 2); // a + c
-    expect(playerB.openAtomicCalls, 1); // b
-    expect(playerA.openedAtomicItem?.trackId, 'c');
-    expect(engine.currentState.trackId, 'b');
+    expect(created, 0, reason: 'crossfade off must never create a second deck');
   });
+
+  test(
+    'lazily creates the secondary deck only inside the crossfade window',
+    () async {
+      final a = FakeMpvPlayer();
+      final b = FakeMpvPlayer();
+      var created = 0;
+      final lazyEngine = MpvAudioEngine(
+        a,
+        playerBFactory: () {
+          created++;
+          return b;
+        },
+        throttleInterval: const Duration(milliseconds: 5),
+      );
+      addTearDown(lazyEngine.dispose);
+
+      await lazyEngine.setDspChain(_crossfadeProfile);
+      await lazyEngine.loadQueue([
+        AudioSourceItem(trackId: 'a', uri: Uri.file('/a.flac')),
+        AudioSourceItem(trackId: 'b', uri: Uri.file('/b.flac')),
+      ]);
+      await _settle();
+      expect(created, 0);
+
+      // Far from the end: still one deck.
+      a.emit(
+        _playing(
+          trackId: 'a',
+          position: const Duration(seconds: 10),
+          duration: const Duration(seconds: 200),
+        ),
+      );
+      await _settle();
+      expect(created, 0);
+
+      // Inside the window: the secondary deck is created and preloaded.
+      a.emit(
+        _playing(
+          trackId: 'a',
+          position: const Duration(seconds: 194),
+          duration: const Duration(seconds: 200),
+        ),
+      );
+      await _settle();
+
+      expect(created, 1);
+      expect(b.openAtomicCalls, 1);
+      expect(b.openedAtomicItem?.trackId, 'b');
+      expect(lazyEngine.currentState.trackId, 'a');
+    },
+  );
+
+  test(
+    'C1: gapless mode (crossfade=zero) produces zero volume-ramp calls on skipToNext',
+    () async {
+      await engine.setDspChain(const DspProfile(crossfade: Duration.zero));
+      await engine.loadQueue([
+        AudioSourceItem(trackId: 'a', uri: Uri.file('/a.flac')),
+        AudioSourceItem(trackId: 'b', uri: Uri.file('/b.flac')),
+      ], initialIndex: 0);
+      playerA.volumeRamps.clear();
+      playerB.volumeRamps.clear();
+
+      await engine.skipToNext();
+
+      expect(playerA.volumeRamps.where((v) => v < 100.0), isEmpty);
+      expect(playerB.volumeRamps, isEmpty);
+      expect(playerA.openedAtomicItem?.trackId, 'b');
+    },
+  );
+
+  test(
+    'C1: crossfade mode ramps volume over configured crossfade duration',
+    () async {
+      await engine.setDspChain(
+        const DspProfile(crossfade: Duration(milliseconds: 200)),
+      );
+      await engine.loadQueue([
+        AudioSourceItem(trackId: 'a', uri: Uri.file('/a.flac')),
+        AudioSourceItem(trackId: 'b', uri: Uri.file('/b.flac')),
+      ], initialIndex: 0);
+      // Warm up standby deck inside crossfade window.
+      playerA.emit(
+        _playing(
+          trackId: 'a',
+          position: const Duration(seconds: 199),
+          duration: const Duration(seconds: 200),
+        ),
+      );
+      await _settle();
+      playerA.volumeRamps.clear();
+      playerB.volumeRamps.clear();
+
+      final sw = Stopwatch()..start();
+      await engine.skipToNext();
+      sw.stop();
+
+      expect(playerA.volumeRamps.length, greaterThanOrEqualTo(10));
+      expect(playerB.volumeRamps.length, greaterThanOrEqualTo(10));
+      expect(sw.elapsedMilliseconds, greaterThanOrEqualTo(150));
+    },
+  );
 }
 
 final class FakeMpvPlayer implements MpvPlayer {
@@ -280,8 +506,10 @@ final class FakeMpvPlayer implements MpvPlayer {
   int paused = 0;
   Duration? sought;
   List<MpvEffect> effects = const [];
+  int applyEffectsCalls = 0;
   double playbackSpeed = 1;
   final List<String?> devices = [];
+  final List<double> volumeRamps = [];
   bool disposed = false;
 
   @override
@@ -349,6 +577,7 @@ final class FakeMpvPlayer implements MpvPlayer {
     List<MpvEffect> effects, {
     double playbackSpeed = 1,
   }) async {
+    applyEffectsCalls++;
     this.effects = effects;
     this.playbackSpeed = playbackSpeed;
   }
@@ -359,7 +588,9 @@ final class FakeMpvPlayer implements MpvPlayer {
   }
 
   @override
-  Future<void> setVolume(double volume) async {}
+  Future<void> setVolume(double volume) async {
+    volumeRamps.add(volume);
+  }
 
   @override
   Future<void> dispose() async {

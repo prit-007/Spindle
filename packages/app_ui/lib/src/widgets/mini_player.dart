@@ -27,11 +27,13 @@ class MiniPlayer extends StatefulWidget {
   const MiniPlayer({
     required this.controller,
     this.onOpenNowPlaying,
+    this.onOpenUpNext,
     super.key,
   });
 
   final PlayerController controller;
   final void Function(Rect? sourceRect)? onOpenNowPlaying;
+  final VoidCallback? onOpenUpNext;
 
   @override
   State<MiniPlayer> createState() => _MiniPlayerState();
@@ -93,6 +95,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
         track: track,
         smoothedProgress: _smoothedProgress,
         onOpenNowPlaying: widget.onOpenNowPlaying,
+        onOpenUpNext: widget.onOpenUpNext,
       );
     }
 
@@ -243,8 +246,8 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                         ),
                         const SizedBox(width: 4),
                         SizedBox(
-                          width: 36,
-                          height: 36,
+                          width: 34,
+                          height: 34,
                           child: FButton.icon(
                             key: const Key('mini_player_next'),
                             variant: FButtonVariant.ghost,
@@ -258,6 +261,21 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                                 const Icon(FLucideIcons.skipForward, size: 17),
                           ),
                         ),
+                        if (widget.onOpenUpNext != null)
+                          SizedBox(
+                            width: 32,
+                            height: 32,
+                            child: FButton.icon(
+                              key: const Key('mini_player_up_next_btn'),
+                              variant: FButtonVariant.ghost,
+                              size: FButtonSizeVariant.xs,
+                              onPress: widget.onOpenUpNext,
+                              child: const Icon(
+                                FLucideIcons.listMusic,
+                                size: 16,
+                              ),
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -349,12 +367,14 @@ class _DesktopPlayerBar extends StatelessWidget {
     required this.track,
     required this.smoothedProgress,
     this.onOpenNowPlaying,
+    this.onOpenUpNext,
   });
 
   final PlayerController controller;
   final Track track;
   final SmoothedProgress smoothedProgress;
   final void Function(Rect? sourceRect)? onOpenNowPlaying;
+  final VoidCallback? onOpenUpNext;
 
   @override
   Widget build(BuildContext context) {
@@ -673,12 +693,22 @@ class _DesktopPlayerBar extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
+                if (onOpenUpNext != null) ...[
+                  FButton.icon(
+                    key: const Key('mini_player_up_next_btn'),
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.sm,
+                    onPress: onOpenUpNext,
+                    child: const Icon(FLucideIcons.listMusic, size: 18),
+                  ),
+                  const SizedBox(width: 4),
+                ],
                 FButton.icon(
                   key: const Key('desktop_expand_button'),
                   variant: FButtonVariant.outline,
                   size: FButtonSizeVariant.sm,
                   onPress: () => onOpenNowPlaying?.call(null),
-                  child: const Icon(FLucideIcons.listMusic, size: 18),
+                  child: const Icon(FLucideIcons.maximize2, size: 16),
                 ),
               ],
             ),

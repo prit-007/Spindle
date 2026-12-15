@@ -1,13 +1,13 @@
 import 'dart:async';
-import 'dart:io';
-import 'dart:ui' as ui;
 
+import 'package:app_ui/src/artwork_palette.dart';
 import 'package:app_ui/src/logging/app_logger.dart';
 import 'package:app_ui/src/theme/studio_dark_theme.dart';
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:local_ai/local_ai.dart';
+
 enum LibrarySortMode {
   title('Title'),
   artist('Artist'),
@@ -20,14 +20,16 @@ enum LibrarySortMode {
   final String label;
 }
 
-/// Reads artwork file bytes on a background isolate so the UI isolate is not
-/// blocked by dart:io file reads.
-Future<Uint8List?> _readImageBytes(String path) async {
-  final file = File(path);
-  if (!await file.exists()) {
-    return null;
-  }
-  return Uint8List.fromList(await file.readAsBytes());
+/// Non-mood content filter pills for Home's "Show" strip.
+enum HomeShowFilter {
+  all('All'),
+  lossless('Lossless'),
+  recent('Recently added'),
+  gems('Forgotten gems');
+
+  const HomeShowFilter(this.label);
+
+  final String label;
 }
 
 final class PlayerController extends ChangeNotifier {
@@ -82,13 +84,21 @@ final class PlayerController extends ChangeNotifier {
     List<PluginCatalogItem>? initialCatalogPlugins,
     LocalAiTrainer? aiTrainer,
     bool initialOnlineArtworkConsent = false,
+    bool initialBitPerfectSupported = true,
+    int initialPendingScrobbleCount = 0,
+    DateTime? initialLastScrobbleSuccessAt,
+    ArtworkPalette? artworkPalette,
     AppLogger? logger,
   }) : logger = logger ?? AppLogger(),
+       _artworkPalette = artworkPalette ?? ArtworkPalette(),
        _coordinator = coordinator,
        _radioRecommender = radioRecommender ?? RadioRecommender(),
        _aiTrainer = aiTrainer ?? LocalAiTrainer(),
        _smartReplaceEnabled = initialSmartReplaceEnabled,
        _onlineArtworkConsent = initialOnlineArtworkConsent,
+       _bitPerfectSupported = initialBitPerfectSupported,
+       _pendingScrobbleCount = initialPendingScrobbleCount,
+       _lastScrobbleSuccessAt = initialLastScrobbleSuccessAt,
        _queue =
            coordinator?.queue ??
            QueueController(initialTracks: tracks ?? demoLibrary),
@@ -305,6 +315,12 @@ final class PlayerController extends ChangeNotifier {
   final List<Track> _suggestedTracks = <Track>[];
   final List<Track> _aiRecommendations = <Track>[];
   MoodFilter _homeMoodFilter = MoodFilter.all;
+  HomeShowFilter _homeShowFilter = HomeShowFilter.all;
+  final Set<String> _dislikedTrackIds = <String>{};
+  bool _forYouMigrationDismissed = false;
+  final ValueNotifier<({int id, Track track})?> dontRecommendUndoListenable =
+      ValueNotifier<({int id, Track track})?>(null);
+  int _dontRecommendUndoSeq = 0;
   LayoutConfig? _homeLayoutConfig;
   LayoutConfig? _libraryLayoutConfig;
   bool _layoutEditMode = false;
@@ -323,8 +339,7 @@ final class PlayerController extends ChangeNotifier {
   double? _preFadeVolume;
   double _previousVolume = 0.0;
   final Map<String, Uri?> _onlineArtworkCache = <String, Uri?>{};
-  final Map<String, Color> _extractedColorCache = <String, Color>{};
-  final Set<String> _extractingColors = <String>{};
+  final ArtworkPalette _artworkPalette;
   final QueueController _queue;
   final bool _ownsQueue;
   final List<Track> _libraryTracks;
@@ -561,10 +576,71 @@ final class PlayerController extends ChangeNotifier {
   }
 
   Future<void> setBitPerfect(bool enabled) async {
+    if (enabled && !_bitPerfectSupported) {
+      logger.warning('Audio: bit-perfect unsupported on current output');
+      return;
+    }
     logger.info('Audio: bit-perfect ${enabled ? 'on' : 'off'}');
     _dspProfile = _dspProfile.copyWith(bitPerfect: enabled);
     _notify();
     await _coordinator?.setDspProfile(_dspProfile);
+  }
+
+  bool _bitPerfectSupported;
+  bool get isBitPerfectSupported => _bitPerfectSupported;
+
+  void setBitPerfectSupported(bool supported) {
+    if (_bitPerfectSupported == supported) return;
+    _bitPerfectSupported = supported;
+    if (!supported && _dspProfile.bitPerfect) {
+      _dspProfile = _dspProfile.copyWith(bitPerfect: false);
+      unawaited(_coordinator?.setDspProfile(_dspProfile));
+    }
+    _notify();
+  }
+
+  int _pendingScrobbleCount;
+  DateTime? _lastScrobbleSuccessAt;
+
+  int get pendingScrobbleCount => _pendingScrobbleCount;
+  DateTime? get lastScrobbleSuccessAt => _lastScrobbleSuccessAt;
+
+  void updateScrobbleStatus({
+    required int pendingCount,
+    DateTime? lastSuccessAt,
+  }) {
+    _pendingScrobbleCount = pendingCount;
+    if (lastSuccessAt != null) {
+      _lastScrobbleSuccessAt = lastSuccessAt;
+    }
+    _notify();
+  }
+
+  final ValueNotifier<({int id, String message})?> recoveryToastListenable =
+      ValueNotifier<({int id, String message})?>(null);
+  int _recoveryToastSeq = 0;
+  String? _lastRecoveryKey;
+
+  void reportRecovery(
+    RecoveryAction action, {
+    required String activeSource,
+    String? detail,
+  }) {
+    if (action != RecoveryAction.switchSource &&
+        action != RecoveryAction.refreshUrl) {
+      return;
+    }
+    final key = '${action.name}:$activeSource:${detail ?? ''}';
+    if (_lastRecoveryKey == key) return;
+    _lastRecoveryKey = key;
+    final suffix = detail != null && detail.isNotEmpty ? ' $detail.' : '';
+    final msg = 'Playing from $activeSource.$suffix';
+    logger.info('Recovery: $msg');
+    recoveryToastListenable.value = (id: ++_recoveryToastSeq, message: msg);
+  }
+
+  Future<void> flushQueueCheckpoint() async {
+    await _coordinator?.flush();
   }
 
   Future<void> setSilenceTrimmer(bool enabled) async {
@@ -596,10 +672,54 @@ final class PlayerController extends ChangeNotifier {
     _notify();
   }
 
-  List<Track> get aiRecommendations =>
-      List<Track>.unmodifiable(_aiRecommendations);
+  List<Track> get aiRecommendations => List<Track>.unmodifiable(
+    _aiRecommendations.where((t) => !_dislikedTrackIds.contains(t.id)),
+  );
 
   MoodFilter get homeMoodFilter => _homeMoodFilter;
+  HomeShowFilter get homeShowFilter => _homeShowFilter;
+  Set<String> get dislikedTrackIds => Set<String>.unmodifiable(_dislikedTrackIds);
+
+  bool get showForYouMigrationNotice =>
+      !_forYouMigrationDismissed &&
+      _homeLayoutConfig != null &&
+      (_homeLayoutConfig!.homeSections['ai_picks']?.visible == true);
+
+  void dismissForYouMigrationNotice() {
+    _forYouMigrationDismissed = true;
+    _notify();
+  }
+
+  String forYouReason({DateTime? now}) => HomeShelfReasons.forYou(
+    history: _recentHistoryEntries,
+    libraryTracks: _libraryTracks,
+    now: now,
+  );
+
+  void setHomeShowFilter(HomeShowFilter filter) {
+    if (_homeShowFilter == filter) return;
+    logger.info('Home: show filter set to ${filter.name}');
+    _homeShowFilter = filter;
+    _notify();
+  }
+
+  void dontRecommendTrack(Track track) {
+    _dislikedTrackIds.add(track.id);
+    _aiRecommendations.removeWhere((t) => t.id == track.id);
+    unawaited(_recordAiInteraction(track, InteractionType.dislike));
+    dontRecommendUndoListenable.value = (
+      id: ++_dontRecommendUndoSeq,
+      track: track,
+    );
+    _notify();
+  }
+
+  void undoDontRecommend(Track track) {
+    if (_dislikedTrackIds.remove(track.id)) {
+      _notify();
+      unawaited(refreshAiRecommendations());
+    }
+  }
 
   Duration? get sleepTimerRemaining =>
       _coordinator?.sleepTimerRemaining ??
@@ -954,6 +1074,7 @@ final class PlayerController extends ChangeNotifier {
       candidates: pool,
       queuedTrackIds: excludeTrackIds,
       recentHistory: history,
+      excludedTrackIds: _dislikedTrackIds,
       embeddings: effectiveEmbeddings,
       limit: limit,
     );
@@ -1630,78 +1751,31 @@ final class PlayerController extends ChangeNotifier {
     if (track.dominantColor != null) {
       return Color(track.dominantColor!);
     }
-    final cached = _extractedColorCache[track.id];
+
+    // Cache by canonical artwork URI so every track of an album shares one
+    // decode, and sample the (much cheaper) cached thumbnail when available.
+    final art = resolvedArtworkUri(track);
+    if (art == null) {
+      return fallback;
+    }
+    final cached = _artworkPalette.cached(art);
     if (cached != null) {
       return cached;
     }
-    final art = resolvedArtworkUri(track);
-    if (art != null && art.scheme == 'file') {
-      unawaited(_extractDominantColorFromFile(track.id, art));
-    }
-    return fallback;
-  }
-
-  Future<void> _extractDominantColorFromFile(String trackId, Uri uri) async {
-    if (_extractedColorCache.containsKey(trackId) ||
-        !_extractingColors.add(trackId)) {
-      return;
-    }
-    try {
-      final bytes = await compute(_readImageBytes, uri.toFilePath());
-      if (bytes == null) {
-        return;
-      }
-      final codec = await ui.instantiateImageCodec(
-        bytes,
-        targetWidth: 16,
-        targetHeight: 16,
-      );
-      final frame = await codec.getNextFrame();
-      final byteData = await frame.image.toByteData(
-        format: ui.ImageByteFormat.rawRgba,
-      );
-      frame.image.dispose();
-      codec.dispose();
-      if (byteData == null) {
-        return;
-      }
-      final pixels = byteData.buffer.asUint8List();
-      var bestScore = -1.0;
-      var bestColor = const Color(0xFFF59E0B);
-      for (var i = 0; i + 3 < pixels.length; i += 4) {
-        final r = pixels[i] / 255.0;
-        final g = pixels[i + 1] / 255.0;
-        final b = pixels[i + 2] / 255.0;
-        final maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
-        final minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
-        final lum = (maxC + minC) * 0.5;
-        final delta = maxC - minC;
-        final sat = delta < 0.001
-            ? 0.0
-            : delta / (1.0 - (2.0 * lum - 1.0).abs()).clamp(0.05, 1.0);
-        final lumWeight = (1.0 - (lum - 0.5).abs() * 1.4).clamp(0.1, 1.0);
-        final score = sat * lumWeight;
-        if (score > bestScore) {
-          bestScore = score;
-          bestColor = Color.fromARGB(
-            255,
-            pixels[i],
-            pixels[i + 1],
-            pixels[i + 2],
-          );
+    final thumbnail = resolvedThumbnailUri(track);
+    _artworkPalette.resolve(
+      art,
+      samplePath: thumbnail?.scheme == 'file' ? thumbnail!.toFilePath() : null,
+      onResolved: (color) {
+        if (color != null && !_disposed) {
+          _notify();
         }
-      }
-      if (bestScore > 0.15 && !_disposed) {
-        _extractedColorCache[trackId] = bestColor;
-        _notify();
-      }
-    } on Object catch (error) {
-      logger.warning(
-        'Artwork: color extraction failed for "$trackId": $error',
-      );
-    } finally {
-      _extractingColors.remove(trackId);
-    }
+      },
+      onError: (error) => logger.warning(
+        'Artwork: color extraction failed for "${art.path}": $error',
+      ),
+    );
+    return fallback;
   }
 
   void setBlurAmbientBackdrop(bool enabled) {
@@ -2554,6 +2628,8 @@ final class PlayerController extends ChangeNotifier {
     _playbackNotifier.dispose();
     _nowPlayingVisibleNotifier.dispose();
     _dynamicAccentColor.dispose();
+    recoveryToastListenable.dispose();
+    dontRecommendUndoListenable.dispose();
     unawaited(_subscription.cancel());
     unawaited(_engineSubscription.cancel());
     if (_ownsQueue) {

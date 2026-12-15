@@ -71,52 +71,52 @@ final class LayoutConfig {
   /// Creates a config with default section ordering and visibility.
   factory LayoutConfig.defaults() {
     final home = <String, LayoutSectionConfig>{
-      'pinned': const LayoutSectionConfig(
-        id: 'pinned',
-        label: 'Pinned',
-        visible: true,
-        order: 0,
-      ),
       'jump_back_in': const LayoutSectionConfig(
         id: 'jump_back_in',
         label: 'Jump Back In',
         visible: true,
-        order: 1,
+        order: 0,
       ),
       'quick_picks': const LayoutSectionConfig(
         id: 'quick_picks',
         label: 'Quick Picks',
         visible: true,
-        order: 2,
+        order: 1,
       ),
       'on_rotation': const LayoutSectionConfig(
         id: 'on_rotation',
-        label: 'On Rotation',
+        label: 'Your Albums',
         visible: true,
-        order: 3,
-      ),
-      'listening_pulse': const LayoutSectionConfig(
-        id: 'listening_pulse',
-        label: 'Listening Pulse',
-        visible: true,
-        order: 4,
+        order: 2,
       ),
       'sonic_mixes': const LayoutSectionConfig(
         id: 'sonic_mixes',
         label: 'Sonic Mixes',
         visible: true,
+        order: 3,
+      ),
+      'pinned': const LayoutSectionConfig(
+        id: 'pinned',
+        label: 'Pinned',
+        visible: false,
+        order: 4,
+      ),
+      'listening_pulse': const LayoutSectionConfig(
+        id: 'listening_pulse',
+        label: 'Listening Pulse',
+        visible: false,
         order: 5,
       ),
       'ai_picks': const LayoutSectionConfig(
         id: 'ai_picks',
         label: 'AI Picks for You',
-        visible: true,
+        visible: false,
         order: 6,
       ),
       'auto_suggested_online': const LayoutSectionConfig(
         id: 'auto_suggested_online',
         label: 'Auto-Suggested Online',
-        visible: true,
+        visible: false,
         order: 7,
       ),
     };

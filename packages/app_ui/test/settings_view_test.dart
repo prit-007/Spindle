@@ -171,7 +171,7 @@ void main() {
     expect(localEnabled, isFalse);
   });
 
-  testWidgets('SettingsView exposes the Activity Logs entry under Diagnostics', (
+  testWidgets('SettingsView exposes the About entry for Licenses & Diagnostics', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(800, 2400);
@@ -186,14 +186,13 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
-      find.text('Activity Logs'),
+      find.byKey(const Key('settings_about_tile')),
       200,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Diagnostics'), findsOneWidget);
-    expect(find.text('Activity Logs'), findsOneWidget);
+    expect(find.byKey(const Key('settings_about_tile')), findsOneWidget);
   });
 
   testWidgets('SettingsView does not overflow at 400px width', (tester) async {
@@ -231,28 +230,40 @@ void main() {
 
     // All sections visible by default (scroll to find them).
     await tester.scrollUntilVisible(
-      find.text('Diagnostics'),
+      find.byKey(const Key('settings_about_tile')),
       200,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
 
     expect(find.text('Playback & DSP'), findsOneWidget);
-    expect(find.text('Diagnostics'), findsOneWidget);
+    expect(find.byKey(const Key('settings_about_tile')), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('settings_search_field')),
+      -300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
 
     // Type 'loudness' — should filter to sections matching.
     await tester.enterText(find.byKey(const Key('settings_search_field')), 'loudness');
     await tester.pumpAndSettle();
 
     expect(find.text('Playback & DSP'), findsOneWidget);
-    expect(find.text('Diagnostics'), findsNothing);
+    expect(find.byKey(const Key('settings_about_tile')), findsNothing);
 
     // Clear the search.
     await tester.enterText(find.byKey(const Key('settings_search_field')), '');
     await tester.pumpAndSettle();
 
     expect(find.text('Playback & DSP'), findsOneWidget);
-    expect(find.text('Diagnostics'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('settings_about_tile')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.byKey(const Key('settings_about_tile')), findsOneWidget);
   });
 
   testWidgets('SettingsView search filters individual tiles within sections', (
@@ -331,13 +342,13 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
-      find.text('Diagnostics'),
+      find.byKey(const Key('settings_about_tile')),
       200,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
 
     expect(find.text('Playback & DSP'), findsOneWidget);
-    expect(find.text('Diagnostics'), findsOneWidget);
+    expect(find.byKey(const Key('settings_about_tile')), findsOneWidget);
   });
 }
