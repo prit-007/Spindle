@@ -407,13 +407,17 @@ final class PlaybackCoordinator {
       case PlaybackStatus.loading:
         _dirty = true;
       case PlaybackStatus.paused:
+        _dirty = true;
+        unawaited(_flush());
       case PlaybackStatus.completed:
         _dirty = true;
         unawaited(_flush());
         if (_sleepTimerPlan?.isEndOfTrack == true) {
           cancelSleepTimer();
           unawaited(engine.pause());
+          break;
         }
+        unawaited(_handleCompletedAutoAdvance());
       case PlaybackStatus.error:
         final failedTrack = _trackFor(snapshot.trackId);
         if (failedTrack != null &&
@@ -561,6 +565,28 @@ final class PlaybackCoordinator {
     }
     final index = queue.snapshot.tracks.indexWhere((t) => t.id == id);
     return index >= 0 ? queue.snapshot.tracks[index] : null;
+  }
+
+  Future<void> _handleCompletedAutoAdvance() async {
+    if (_disposed) {
+      return;
+    }
+    final advanced = queue.advance(automatic: true);
+    if (advanced == null) {
+      return;
+    }
+    final snapshot = queue.snapshot;
+    try {
+      await engine.loadQueue(
+        _items(snapshot.tracks),
+        initialIndex: snapshot.currentIndex,
+      );
+      await engine.play();
+    } catch (_) {
+      // Keep checkpoint state consistent even if load/play fails.
+      _dirty = true;
+      unawaited(_flush());
+    }
   }
 
   Future<void> _loadLyrics(Track? track) async {

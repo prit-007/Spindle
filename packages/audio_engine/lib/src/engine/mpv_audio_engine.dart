@@ -463,12 +463,10 @@ final class MpvAudioEngine implements AudioEngine {
       ),
     );
 
-    // Auto-advance on end-of-file from the active deck, unless a crossfade
-    // is already in progress (the crossfade will handle the transition).
-    if (guardedStatus == MpvPlaybackPhase.completed &&
-        snapshot.duration > Duration.zero &&
-        _crossfadeTimer == null) {
-      unawaited(skipToNext());
+    // When a crossfade is already running, it will handle the transition.
+    // Do not auto-advance here; PlaybackCoordinator/QueueController decide
+    // next-track behavior (repeat modes, end of queue).
+    if (guardedStatus == MpvPlaybackPhase.completed && _crossfadeTimer != null) {
       return;
     }
 

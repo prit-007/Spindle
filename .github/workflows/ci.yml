@@ -1,0 +1,370 @@
+name: CI & Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags:
+      - 'v*' # Triggers the workflow when you push tags like 'v1.0.0'
+  pull_request:
+    branches: [main]
+
+# Grant permission to create a release and upload assets
+permissions:
+  contents: write
+
+# Auto-cancel superseded runs on the same branch/PR so CI never queues stale
+# work behind newer commits.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.50.2
+
+jobs:
+  # ------------------------------------------------------------------
+  # Analyze + test: runs the full TDD + architecture verification gate,
+  # format check, secret scan, and coverage floor.
+  # ------------------------------------------------------------------
+  analyze-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Get Flutter dependencies (all packages)
+        run: |
+          flutter pub get --no-precompile
+          (cd packages/core_domain && dart pub get)
+          (cd packages/core_data && dart pub get)
+          (cd packages/audio_engine && flutter pub get)
+          (cd packages/plugin_host && dart pub get)
+          (cd packages/app_ui && flutter pub get)
+          (cd packages/local_ai && dart pub get)
+          (cd apps/player_app && flutter pub get)
+
+      - name: Verify formatting
+        run: |
+          (cd packages/core_domain && dart format --output=none --set-exit-if-changed .)
+          (cd packages/core_data && dart format --output=none --set-exit-if-changed .)
+          (cd packages/audio_engine && dart format --output=none --set-exit-if-changed .)
+          (cd packages/plugin_host && dart format --output=none --set-exit-if-changed .)
+          (cd packages/app_ui && dart format --output=none --set-exit-if-changed .)
+          (cd packages/local_ai && dart format --output=none --set-exit-if-changed .)
+          (cd apps/player_app && dart format --output=none --set-exit-if-changed .)
+
+      - name: Secret scan
+        run: |
+          if grep -rnE "BEGIN (RSA|EC|OPENSSH|PGP) PRIVATE KEY|AIza[0-9A-Za-z_-]{35}|ghp_[0-9A-Za-z]{36}" \
+              packages/ apps/ rust/ docs/ FULL_APP_API_REPORT.md PLAN.md AGENTS.md; then
+            echo "Potential hardcoded secret detected!" >&2
+            exit 1
+          fi
+
+      - name: Run TDD + architecture gate
+        run: |
+          chmod +x ./.agents/skills/tdd-guardrail-enforcer/scripts/verify_all.sh
+          ./.agents/skills/tdd-guardrail-enforcer/scripts/verify_all.sh
+
+  # ------------------------------------------------------------------
+  # Golden tests: visual regression checks at multiple form factors.
+  # ------------------------------------------------------------------
+  golden:
+    needs: analyze-and-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Get Flutter dependencies
+        run: |
+          flutter pub get --no-precompile
+          (cd packages/app_ui && flutter pub get)
+          (cd apps/player_app && flutter pub get)
+
+      - name: Run golden tests
+        working-directory: packages/app_ui
+        run: flutter test test/golden
+
+      - name: Upload golden screenshots on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-diff-screenshots
+          path: packages/app_ui/test/goldens/*.png
+          retention-days: 7
+
+  # ------------------------------------------------------------------
+  # Build Android (APK debug on PRs, split-per-ABI release on tags)
+  # ------------------------------------------------------------------
+  build-android:
+    needs: analyze-and-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android licenses
+        run: |
+          yes | flutter doctor --android-licenses
+
+      - name: Get Flutter dependencies
+        working-directory: apps/player_app
+        run: flutter pub get
+
+      - name: Extract App Version
+        shell: bash
+        run: |
+          VERSION=$(grep 'version:' apps/player_app/pubspec.yaml | sed 's/version: //' | tr -d '\r' | sed -E 's/\+[0-9]+$//')
+          echo "APP_VERSION=$VERSION" >> $GITHUB_ENV
+
+      - name: Build Android APK (debug on PRs)
+        if: github.event_name != 'push' || !startsWith(github.ref, 'refs/tags/')
+        working-directory: apps/player_app
+        run: flutter build apk --debug --split-per-abi
+
+      - name: Build Android split-per-ABI APKs (release on tags)
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+        working-directory: apps/player_app
+        run: flutter build apk --release --split-per-abi
+
+      - name: Upload Android APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: apps/player_app/build/app/outputs/flutter-apk/*.apk
+          retention-days: 7
+          if-no-files-found: warn
+
+  # ------------------------------------------------------------------
+  # Build Linux desktop
+  # ------------------------------------------------------------------
+  build-linux:
+    needs: analyze-and-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build libgtk-3-dev libblkid-dev \
+            liblzma-dev libgles2-dev libegl1-mesa-dev
+
+      - name: Enable Linux desktop
+        run: flutter config --enable-linux-desktop
+
+      - name: Get Flutter dependencies
+        working-directory: apps/player_app
+        run: flutter pub get
+
+      - name: Extract App Version
+        shell: bash
+        run: |
+          VERSION=$(grep 'version:' apps/player_app/pubspec.yaml | sed 's/version: //' | tr -d '\r' | sed -E 's/\+[0-9]+$//')
+          echo "APP_VERSION=$VERSION" >> $GITHUB_ENV
+
+      - name: Build Linux desktop
+        working-directory: apps/player_app
+        run: flutter build linux --release
+
+      - name: Package Linux build
+        run: |
+          tar -czf /tmp/spindle-linux-v${{ env.APP_VERSION }}.tar.gz \
+            -C apps/player_app/build/linux/x64/release bundle
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-build
+          path: /tmp/spindle-linux-v${{ env.APP_VERSION }}.tar.gz
+          retention-days: 7
+
+  # ------------------------------------------------------------------
+  # Build Windows desktop
+  # ------------------------------------------------------------------
+  build-windows:
+    needs: analyze-and-test
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Enable Windows desktop
+        run: flutter config --enable-windows-desktop
+
+      - name: Get Flutter dependencies
+        working-directory: apps/player_app
+        run: flutter pub get
+
+      - name: Extract App Version
+        shell: bash
+        run: |
+          VERSION=$(grep 'version:' apps/player_app/pubspec.yaml | sed 's/version: //' | tr -d '\r' | sed -E 's/\+[0-9]+$//')
+          echo "APP_VERSION=$VERSION" >> $GITHUB_ENV
+
+      - name: Build Windows desktop
+        working-directory: apps/player_app
+        run: flutter build windows --release
+
+      - name: Package Windows build
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "apps/player_app/build/windows/x64/runner/Release/*" -DestinationPath "/tmp/spindle-windows-v${{ env.APP_VERSION }}.zip" -Force
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-build
+          path: /tmp/spindle-windows-v${{ env.APP_VERSION }}.zip
+          retention-days: 7
+
+  # ------------------------------------------------------------------
+  # Build macOS desktop
+  # ------------------------------------------------------------------
+  build-macos:
+    needs: analyze-and-test
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Enable macOS desktop
+        run: flutter config --enable-macos-desktop
+
+      - name: Get Flutter dependencies
+        working-directory: apps/player_app
+        run: flutter pub get
+
+      - name: Extract App Version
+        shell: bash
+        run: |
+          VERSION=$(grep 'version:' apps/player_app/pubspec.yaml | sed 's/version: //' | tr -d '\r' | sed -E 's/\+[0-9]+$//')
+          echo "APP_VERSION=$VERSION" >> $GITHUB_ENV
+
+      - name: Build macOS desktop
+        working-directory: apps/player_app
+        run: flutter build macos --release
+
+      - name: Package macOS build
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent \
+            apps/player_app/build/macos/Build/Products/Release/Spindle.app \
+            /tmp/spindle-macos-v${{ env.APP_VERSION }}.zip
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-build
+          path: /tmp/spindle-macos-v${{ env.APP_VERSION }}.zip
+          retention-days: 7
+
+  # ------------------------------------------------------------------
+  # Release: creates GitHub release from CHANGELOG, uploads all assets.
+  # ------------------------------------------------------------------
+  release:
+    needs: [build-android, build-linux, build-windows, build-macos]
+    if: startsWith(github.ref, 'refs/tags/') && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Android artifacts
+        if: needs.build-android.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: release/apks
+
+      - name: Download Linux artifact
+        if: needs.build-linux.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-build
+          path: release/linux
+
+      - name: Download Windows artifact
+        if: needs.build-windows.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-build
+          path: release/windows
+
+      - name: Download macOS artifact
+        if: needs.build-macos.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-build
+          path: release/macos
+
+      - name: Prepare release body from CHANGELOG
+        shell: bash
+        run: |
+          VERSION=$(echo "${{ github.ref_name }}" | sed 's/^v//')
+          awk -v ver="[$VERSION]" '
+            /^## \[/ {
+              if (index($0, "## " ver) == 1) { on = 1; print; next }
+              if (on) exit
+            }
+            on
+          ' CHANGELOG.md > release-body.md
+
+      - name: Generate release checksums
+        shell: bash
+        run: |
+          cd release
+          find . -type f ! -name 'SHA256SUMS.txt' -print0 \
+            | sort -z \
+            | xargs -0 sha256sum > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create Release and Upload Assets
+        uses: softprops/action-gh-release@v2
+        with:
+          body_path: release-body.md
+          allowUpdates: true
+          update_release_body: true
+          files: |
+            release/SHA256SUMS.txt
+            release/apks/**/*.apk
+            release/linux/**/*.tar.gz
+            release/windows/**/*.zip
+            release/macos/**/*.zip
+          name: Release ${{ github.ref_name }}
