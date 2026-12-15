@@ -724,7 +724,10 @@ final class FakeAudioEngine implements AudioEngine {
   }
 
   @override
-  Future<void> skipToNext() async {
+  Future<void> skipToNext({
+    bool automatic = true,
+    RepeatMode repeatMode = RepeatMode.off,
+  }) async {
     nexted++;
   }
 

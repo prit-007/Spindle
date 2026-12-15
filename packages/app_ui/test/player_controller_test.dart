@@ -58,7 +58,10 @@ final class _FakeEngine implements AudioEngine {
   Future<void> stop() async => emit(const PlaybackSnapshot.idle());
 
   @override
-  Future<void> skipToNext() async {}
+  Future<void> skipToNext({
+    bool automatic = true,
+    RepeatMode repeatMode = RepeatMode.off,
+  }) async {}
 
   @override
   Future<void> skipToPrevious() async {}

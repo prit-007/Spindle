@@ -5,7 +5,7 @@ import 'package:app_ui/src/screens/now_playing_view.dart';
 import 'package:app_ui/src/theme/studio_dark_theme.dart';
 import 'package:app_ui/src/widgets/waveform_seekbar.dart';
 import 'package:core_domain/core_domain.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/widgets.dart' hide RepeatMode;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart' show MaterialApp;
@@ -54,7 +54,10 @@ final class _FakeEngine implements AudioEngine {
   Future<void> stop() async => emit(const PlaybackSnapshot.idle());
 
   @override
-  Future<void> skipToNext() async {}
+  Future<void> skipToNext({
+    bool automatic = true,
+    RepeatMode repeatMode = RepeatMode.off,
+  }) async {}
 
   @override
   Future<void> skipToPrevious() async {}

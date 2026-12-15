@@ -1,4 +1,5 @@
 import '../models/playback.dart';
+import '../models/queue.dart';
 
 /// Abstract playback engine consumed by the UI and platform shell.
 abstract interface class AudioEngine {
@@ -25,7 +26,14 @@ abstract interface class AudioEngine {
   Future<void> stop();
 
   /// Skip to the next track in the queue.
-  Future<void> skipToNext();
+  ///
+  /// [automatic] mirrors [QueueController.advance]'s behavior: when true and
+  /// [repeatMode] is [RepeatMode.one], replays the current track context.
+  /// [repeatMode] controls wrap/end behavior.
+  Future<void> skipToNext({
+    bool automatic = true,
+    RepeatMode repeatMode = RepeatMode.off,
+  });
 
   /// Skip to the previous track in the queue.
   Future<void> skipToPrevious();

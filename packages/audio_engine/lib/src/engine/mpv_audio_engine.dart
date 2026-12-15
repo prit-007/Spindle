@@ -178,29 +178,51 @@ final class MpvAudioEngine implements AudioEngine {
   }
 
   @override
-  Future<void> skipToNext() async {
+  Future<void> skipToNext({
+    bool automatic = true,
+    RepeatMode repeatMode = RepeatMode.off,
+  }) async {
     if (_queue.isEmpty) {
       return;
     }
-    final nextIndex = (_queueIndex + 1).clamp(0, _queue.length - 1);
-    if (nextIndex == _queueIndex) {
+    if (automatic && repeatMode == RepeatMode.one) {
+      final idx = _queueIndex >= 0 ? _queueIndex : 0;
+      await _loadIndex(idx, startAt: Duration.zero);
+      await play();
       return;
     }
-
+    if (_queue.length <= 1) {
+      if (repeatMode == RepeatMode.one && _queueIndex >= 0) {
+        await _loadIndex(_queueIndex, startAt: Duration.zero);
+        await play();
+        return;
+      }
+      if (repeatMode == RepeatMode.all && _queue.isNotEmpty) {
+        await _loadIndex(0, startAt: Duration.zero);
+        await play();
+        return;
+      }
+      return;
+    }
+    final isLast = _queueIndex >= _queue.length - 1;
+    if (isLast) {
+      if (repeatMode == RepeatMode.all) {
+        await _loadIndex(0, startAt: Duration.zero);
+        await play();
+        return;
+      }
+      return;
+    }
+    final nextIndex = _queueIndex + 1;
     final canCrossfade = gaplessEnabled &&
         _crossfadeDuration > Duration.zero &&
         _deckB != null &&
         _standbyPreparedIndex == nextIndex;
-
     if (canCrossfade) {
-      // Gapless transition: crossfade from active to standby deck.
       await _crossfadeToStandby();
-      // After crossfade, the previous standby becomes active and is already
-      // playing the next track. Its following track is warmed up on demand.
       _queueIndex = nextIndex;
       _standbyPreparedIndex = null;
     } else {
-      // Single-deck atomic load: no second decoder/AudioTrack is spun up.
       await _loadIndex(nextIndex);
     }
     await play();
