@@ -123,12 +123,6 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          cmdline-tools-version: latest
-
-      - name: Accept Android licenses
-        run: |
-          yes | flutter doctor --android-licenses || true
 
       - name: Get Flutter dependencies
         working-directory: apps/player_app
