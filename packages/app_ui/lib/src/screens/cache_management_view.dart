@@ -54,8 +54,60 @@ class _CacheManagementViewState extends State<CacheManagementView> {
     }
   }
 
+  Future<bool> _confirmAction({
+    required String title,
+    required String message,
+    required String confirmLabel,
+  }) async {
+    final confirmed = await showFDialog<bool>(
+      context: context,
+      builder: (dialogCtx, style, animation) => FDialog(
+        animation: animation,
+        builder: (ctx, dialogStyle) => Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(title, style: dialogStyle.titleTextStyle),
+              const SizedBox(height: 8),
+              Text(message, style: dialogStyle.bodyTextStyle),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  FButton(
+                    variant: FButtonVariant.outline,
+                    mainAxisSize: MainAxisSize.min,
+                    onPress: () => Navigator.of(dialogCtx).pop(false),
+                    child: const Text('Cancel'),
+                  ),
+                  const SizedBox(width: 8),
+                  FButton(
+                    key: const Key('confirm_dialog_proceed_btn'),
+                    variant: FButtonVariant.destructive,
+                    mainAxisSize: MainAxisSize.min,
+                    onPress: () => Navigator.of(dialogCtx).pop(true),
+                    child: Text(confirmLabel),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return confirmed ?? false;
+  }
+
   Future<void> _cleanOrphans() async {
     if (widget.controller.onCleanOrphans == null || _stats == null) return;
+    final ok = await _confirmAction(
+      title: 'Clean orphaned files?',
+      message: 'This permanently deletes unreferenced cached files from disk.',
+      confirmLabel: 'Clean',
+    );
+    if (!ok || !mounted) return;
     setState(() {
       _loading = true;
       _statusMessage = null;
@@ -83,6 +135,12 @@ class _CacheManagementViewState extends State<CacheManagementView> {
 
   Future<void> _clearArtworkCache() async {
     if (widget.controller.onClearArtworkCache == null) return;
+    final ok = await _confirmAction(
+      title: 'Clear artwork cache?',
+      message: 'Downloaded and thumbnail cover art will need to be reloaded.',
+      confirmLabel: 'Clear',
+    );
+    if (!ok || !mounted) return;
     setState(() {
       _loading = true;
       _statusMessage = null;
@@ -110,6 +168,12 @@ class _CacheManagementViewState extends State<CacheManagementView> {
 
   Future<void> _clearLyricsCache() async {
     if (widget.controller.onClearLyricsCache == null) return;
+    final ok = await _confirmAction(
+      title: 'Clear lyrics cache?',
+      message: 'Cached lyrics will need to be fetched again when online.',
+      confirmLabel: 'Clear',
+    );
+    if (!ok || !mounted) return;
     setState(() {
       _loading = true;
       _statusMessage = null;
@@ -168,7 +232,39 @@ class _CacheManagementViewState extends State<CacheManagementView> {
             color: colors.mutedForeground,
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 16),
+
+        if (widget.controller.freeStorageBytes != null &&
+            widget.controller.freeStorageBytes! < 1024 * 1024 * 1024) ...[
+          FAlert(
+            key: const Key('low_storage_warning'),
+            variant: FAlertVariant.destructive,
+            icon: const Icon(FLucideIcons.hardDrive),
+            title: Text(
+              'Low device storage (${_formatBytes(widget.controller.freeStorageBytes!)} free)',
+            ),
+            subtitle: const Text(
+              'Less than 1 GB free. Consider clearing cached files.',
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+
+        if (_stats != null &&
+            widget.controller.cacheLimitBytes != null &&
+            _stats!.cacheBytes > widget.controller.cacheLimitBytes!) ...[
+          FAlert(
+            key: const Key('cache_limit_warning'),
+            icon: const Icon(FLucideIcons.triangleAlert),
+            title: Text(
+              'Cache (${_formatBytes(_stats!.cacheBytes)}) exceeds your ${_formatBytes(widget.controller.cacheLimitBytes!)} limit',
+            ),
+            subtitle: const Text(
+              'Clean orphaned files or clear artwork/lyrics cache to stay under limit.',
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
 
         // Loading state
         if (_loading) ...[

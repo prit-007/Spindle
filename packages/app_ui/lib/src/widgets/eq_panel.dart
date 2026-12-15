@@ -20,6 +20,7 @@ class EqPanel extends StatefulWidget {
     this.onParametricBandChanged,
     this.onFrequencyChanged,
     this.onQChanged,
+    this.activeProfileSourceLabel,
     super.key,
   });
 
@@ -49,6 +50,8 @@ class EqPanel extends StatefulWidget {
   /// Called when a band's Q changes.
   final void Function(int index, double q)? onQChanged;
 
+  final String? activeProfileSourceLabel;
+
   @override
   State<EqPanel> createState() => _EqPanelState();
 }
@@ -76,6 +79,14 @@ class _EqPanelState extends State<EqPanel> {
                     color: colors.mutedForeground,
                   ),
                 ),
+                if (widget.activeProfileSourceLabel != null) ...[
+                  const SizedBox(width: 8),
+                  FBadge(
+                    key: const Key('eq_profile_source_badge'),
+                    variant: FBadgeVariant.secondary,
+                    child: Text(widget.activeProfileSourceLabel!),
+                  ),
+                ],
                 const Spacer(),
                 if (widget.onReset != null)
                   FButton(
@@ -198,8 +209,19 @@ class _EqBandSlider extends StatelessWidget {
         ? band.gainDb.toStringAsFixed(0)
         : band.gainDb.toStringAsFixed(1);
 
-    return Column(
-      children: [
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label: '${band.frequencyHz.round()} Hz gain',
+      value: '${band.gainDb.toStringAsFixed(1)} dB',
+      increasedValue:
+          '${(band.gainDb + 0.5).clamp(-12.0, 12.0).toStringAsFixed(1)} dB',
+      decreasedValue:
+          '${(band.gainDb - 0.5).clamp(-12.0, 12.0).toStringAsFixed(1)} dB',
+      onIncrease: () => onChanged((band.gainDb + 0.5).clamp(-12.0, 12.0)),
+      onDecrease: () => onChanged((band.gainDb - 0.5).clamp(-12.0, 12.0)),
+      child: Column(
+        children: [
         Text(
           '${band.gainDb >= 0 ? '+' : ''}$gainLabel',
           style: TextStyle(fontSize: 10, color: colors.mutedForeground),
@@ -271,6 +293,7 @@ class _EqBandSlider extends StatelessWidget {
           style: TextStyle(fontSize: 10, color: colors.mutedForeground),
         ),
       ],
+    ),
     );
   }
 }

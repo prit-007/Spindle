@@ -69,3 +69,120 @@
   - `phase_e_home_domain_test.dart`: 4 passed (unit)
   - `phase_e_home_redesign_test.dart`: 3 passed (widget)
   - `./.agents/skills/tdd-guardrail-enforcer/scripts/verify_all.sh` passed (exit code 0).
+
+## Phase F — Library & Playback Mode Polish
+
+- **Status**: Complete
+- **Changes**:
+  - **C1 Polish (`SettingsView`)**: Added explicit `Gapless` (`playback_mode_gapless`) and `Crossfade` (`playback_mode_crossfade`) mode selector buttons above the crossfade duration pills.
+  - **F1 (`LibraryView`)**: Added active filter chips strip (`library_active_filter_chips`) with per-filter dismiss and `Clear all` (`chip_clear_all_filters`) when 2+ filters are active.
+  - **F2 (`LibraryView`)**: Added filtered empty state (`library_filter_empty_state`) with `"No tracks match these filters"` and `Clear filters` button (`library_clear_filters_btn`), keeping the active filter chips strip visible above.
+  - **F3 (`LibraryView` / `SettingsView`)**: Removed `library_edit_layout_btn` from `LibraryView` and added `'Home and Library layout'` tiles (`settings_home_layout_tile`, `settings_library_layout_tile`) in `SettingsView`.
+  - **F4 (`core_domain` / `core_data` / `LibraryView`)**: Added `computeTrackSortKey` in `packages/core_domain/lib/src/models/sort_key.dart` (Latin fold, Devanagari, Gujarati, `#`), added `Tracks.sortKey` column (`schemaVersion => 11`) with migration in `AppDatabase`, and wired `AlphabetScrubRail` / section grouping to `computeTrackSortKey`.
+  - **F5 (`AdaptiveShell` / `WaveformSeekbar` / `docs/keyboard.md`)**: Changed global shell seek shortcuts to `Shift+ArrowLeft` / `Shift+ArrowRight`, added focused `ArrowLeft` / `ArrowRight` seek handling to `WaveformSeekbar`, and documented shortcuts in `docs/keyboard.md`.
+- **Verification**:
+  - `phase_f_sort_key_test.dart`: 4 passed (unit)
+  - `migration_v10_to_v11_test.dart`: 1 passed (Drift schema/sortKey)
+  - `phase_f_library_test.dart`: 3 passed (widget)
+  - `./.agents/skills/tdd-guardrail-enforcer/scripts/verify_all.sh` passed (exit code 0: Rust 26 passed, `app_ui` 295, `audio_engine` 50, `core_data` 80, `core_domain` 123, `local_ai` 3, `plugin_host` 39, `player_app` 1).
+
+## Phase G — Now Playing (Tasks G1–G6)
+
+- **Status**: Complete
+- **Changes**:
+  - **G1 (`NowPlayingView`)**: Converted mobile Lyrics toggle (`open_lyrics_sheet`) to an inline panel with compact header + `close_bottom_sheet` above the fixed `WaveformSeekbar` and transport controls, and wrapped `_lyricsPanel` action button text in `Flexible` so 360dp @ 200% text scale never overflows.
+  - **G2 (`NowPlayingView`)**: Added `SignalPathPanel` inside the `Info` tab of `_lyricsAndQueueTabs`, keeping `SignalPathGraph` absent from the main Now Playing body.
+  - **G3 (`PlayerController` / `LyricsView` / `DesktopInspector`)**: Replaced the cycling display-mode button with a segmented control (`lyrics_display_mode_segmented`: `Original` / `Romanized` / `Translated`) showing only options with data and hidden when only original exists; moved `lyricsDisplayMode` onto `PlayerController` so it persists globally without resetting playback position.
+  - **G4 (`NowPlayingPalette` / `LyricsView`)**: Added `contrastRatio`, `effectiveBackdrop`, and `inactiveLyricColor` on `NowPlayingPalette` guaranteeing >= 4.5:1 WCAG contrast for inactive lyric lines without blurring text.
+  - **G5 (`LyricsView`)**: Verified visible `Sync` button (`lyrics_sync_toggle`) opening the offset nudge/reset bar.
+  - **G6 (`PlayerController` / `SettingsView` / `NowPlayingView`)**: Added `isLowEndDevice` defaults and independent `animatedBackgroundEnabled`, `spectrumEnabled`, and `breathingArtworkEnabled` flags on `PlayerController`, wired to 3 switches in `SettingsView` and gating `AmbientBackdrop`, `SpectrumVisualizer`, and breathing artwork in `NowPlayingView`.
+- **Verification**:
+  - `phase_g_now_playing_test.dart`: 5 passed (unit + widget)
+  - `./.agents/skills/tdd-guardrail-enforcer/scripts/verify_all.sh` passed (exit code 0: Rust 26 passed, `app_ui` 300, `audio_engine` 50, `core_data` 80, `core_domain` 123, `local_ai` 3, `plugin_host` 39, `player_app` 1).
+
+## Phase H — Feedback, Errors, Undo & Confirmation (Tasks H1–H4)
+
+- **Status**: Complete
+- **Changes**:
+  - **H1 (`UndoController` / `PlayerController`)**: Created `UndoController` (`packages/app_ui/lib/src/undo/undo_controller.dart`) with a 4-second expiry window, replacement semantics, and injectable clock; wired into `PlayerController` for queue removal, playlist deletion, and `"Don't recommend"`.
+  - **H2 (`CacheManagementView` / `BackupRestoreView`)**: Added `showFDialog` confirmation dialogs for Clean Orphaned Files, Clear Artwork Cache, Clear Lyrics Cache, and Import Backup (overwrite).
+  - **H3 (`ErrorCopy` / `docs/error_copy.md`)**: Created `ErrorCopy` (`packages/core_domain/lib/src/errors/error_copy.dart`) with 3-part `UserFacingError` copy for every `FailureCategory` (no raw exception text) and documented it in [docs/error_copy.md](file:///home/prit_vasani/projects/musicplayer/docs/error_copy.md).
+  - **H4 (`HomeView` / `LibraryView` / `CacheManagementView`)**: Added `"Offline. Showing local music."` banner (`offline_local_only_banner`) when offline with online sources enabled, plus low-storage (`< 1 GB`, `low_storage_warning`) and cache-limit (`cache_limit_warning`) warnings in `CacheManagementView`.
+- **Verification**:
+  - `phase_h_error_copy_test.dart`: 2 passed (unit)
+  - `phase_h_feedback_test.dart`: 5 passed (unit + widget)
+  - `./.agents/skills/tdd-guardrail-enforcer/scripts/verify_all.sh` passed (exit code 0: Rust 26 passed, `app_ui` 305, `audio_engine` 50, `core_data` 80, `core_domain` 125, `local_ai` 3, `plugin_host` 39, `player_app` 1).
+
+## Phase I — First Run & Onboarding (Tasks I1–I3)
+
+- **Status**: Complete
+- **Changes**:
+  - **I1 & I2 (`OnboardingView`)**: Created `OnboardingView` (`packages/app_ui/lib/src/screens/onboarding_view.dart`) with 3 steps (Welcome -> Music Folders / Storage Permission with `Skip for now` -> Start Listening), plus non-looping `denied` / `permanentlyDenied` reason banner and `Open System Settings` action.
+  - **I3 (`LibraryView`)**: Added `Choose Music Folders` (`library_empty_folders_btn`) and `Open Sources` (`library_empty_sources_btn`) actions to the empty-library card.
+- **Verification**:
+  - `phase_i_j_onboarding_settings_test.dart` (I1–I3): 3 passed (widget)
+
+## Phase J — Settings IA & Privacy Dashboard (Tasks J1–J2)
+
+- **Status**: Complete
+- **Changes**:
+  - **J1 (`SettingsView`)**: Verified top search field (`settings_search_field`) filters settings groups and labels (e.g., `"gapless"`).
+  - **J2 (`PrivacyDashboardView` / `PlayerController` / `SettingsView`)**: Created `PrivacyDashboardView` (`packages/app_ui/lib/src/screens/privacy_dashboard_view.dart`) listing active network features (`onlineArtworkConsent`, `scrobblingEnabled`, `onlineLyricsConsent`, enabled plugins) and what data each sends, with a one-tap `"Turn off all network features"` (`privacy_turn_off_all_btn`) action; linked from `SettingsView` (`settings_privacy_dashboard_tile`).
+- **Verification**:
+  - `phase_i_j_onboarding_settings_test.dart` (J1–J2): 2 passed (widget)
+  - `./.agents/skills/tdd-guardrail-enforcer/scripts/verify_all.sh` passed (exit code 0: Rust 26 passed, `app_ui` 310, `audio_engine` 50, `core_data` 80, `core_domain` 125, `local_ai` 3, `plugin_host` 39, `player_app` 1).
+
+## Phase K — Accessibility & Localization (Tasks K1–K5)
+
+- **Status**: Complete
+- **Changes**:
+  - **K1 (`WaveformSeekbar` / `EqPanel` / `LyricsView` / `AudioEqualizerBars` / `SpectrumVisualizer`)**: Updated `WaveformSeekbar` semantics (`"Playback position"`, `"{mm:ss} of {mm:ss}"`, 5-second steps), `EqPanel` band slider semantics (`"{freq} Hz gain"`, `"{gain} dB"`, 0.5 dB steps), `LyricsView` active-line `SemanticsService.sendAnnouncement`, and wrapped `AudioEqualizerBars` and `SpectrumVisualizer` in `ExcludeSemantics`.
+  - **K2**: Verified primary Now Playing play/pause touch target >= 48×48dp.
+  - **K4 (`PlayerController` / `SettingsView` / `MusicPlayerApp`)**: Added `reduceMotion` setting (`motion_reduce_motion_switch`) propagating into `MediaQuery.disableAnimations` and disabling animated background, spectrum, and breathing artwork.
+  - **K5 (`l10n`)**: Added `packages/app_ui/l10n.yaml` and `app_en.arb`, `app_hi.arb`, `app_gu.arb` (machine-assisted placeholders marked `TODO(review)`) and verified RTL rendering in `LibraryView`.
+- **Verification**:
+  - `phase_k_accessibility_test.dart`: 4 passed (widget)
+  - `./.agents/skills/tdd-guardrail-enforcer/scripts/verify_all.sh` passed (exit code 0: Rust 26 passed, `app_ui` 314, `audio_engine` 50, `core_data` 80, `core_domain` 125, `local_ai` 3, `plugin_host` 39, `player_app` 1).
+
+## Phase L — Data, Search, Storage & Security (Tasks L1–L6)
+
+- **Status**: Complete
+- **Changes**:
+  - **L1 (`core_data`)**: Added `tracks_fts_trigram` FTS5 virtual table (`schemaVersion => 12`, triggers + migration) for Indic/CJK substring search, merged after `tracks_fts` (`unicode61`) prefix/token matches in `DriftLibraryRepository.search`.
+  - **L2 (`core_data`)**: Created `DuplicateDetector` (`packages/core_data/lib/src/duplicate_detector.dart`) grouping by `(byteSize, durationBucket50ms, partialHash)` and confirming via full-file SHA-256 without ever deleting files.
+  - **L3 (`core_domain` / `core_data`)**: Added `BackupMetadata.checksum`, gzipped `.mplaybackup` export excluding `lyrics_cache`, SHA-256 checksum verification + atomic `_db.transaction` on import, and sibling `.m3u8` playlist export.
+  - **L4 (`core_data`)**: Added `SecureKeyValueStorage` + `SecureCredentialStore` with `migrateFromFile` from legacy `FileCredentialStore`.
+  - **L5 (`core_data`)**: Added `StorageBudgetEnforcer` (`defaultLimitBytes = 2 GB`) for LRU cache eviction that never deletes library files.
+  - **L6 (`verify_all.sh`)**: Added `app_ui material_ui allowlist check` to `verify_all.sh`.
+- **Verification**:
+  - `phase_l_data_security_test.dart` + `schema_test.dart`: 10 passed
+  - 20k-track FTS5 benchmark: Latin prefix search (`"midn"`) completed in `8.71 ms` (`8708 us`, `< 10 ms` target); DB size `3,678,208 B` without `tracks_fts_trigram` vs `7,065,600 B` with `tracks_fts_trigram` (`+92.1%`, exceeds 30% threshold — flagged for owner decision).
+  - `./.agents/skills/tdd-guardrail-enforcer/scripts/verify_all.sh` passed (exit code 0: Rust 26 passed, `app_ui` 314, `audio_engine` 50, `core_data` 85, `core_domain` 125, `local_ai` 3, `plugin_host` 39, `player_app` 1).
+
+## Phase M — New Features (Tasks M1–M9)
+
+- **Status**: Complete
+- **Changes**:
+  - **M1 (`SmartPlaylist` / `DriftSmartPlaylistRepository` / `SmartPlaylistsView`)**: Added 7 rule types (`addedWithinDays`, `formatEquals`, `losslessOnly`, `notPlayedWithinDays`, `mostSkipped`, `genreEquals`, `artistEquals`) combined with AND, `smart_playlists` Drift table (`schemaVersion => 13`), and `SmartPlaylistsView` with `"Edit rules"` empty state.
+  - **M2 (`TagProposalGenerator` / `FixTagsReviewView`)**: Added non-destructive tag cleanup proposal generator and review screen (`Accept`, `Reject`, `Accept all`) updating library records only without touching files on disk.
+  - **M3 (`DuplicateReviewView`)**: Added duplicate review screen with `"Keep this one"` (library-only hiding) and `"Open in folder"`, with zero file-deletion actions.
+  - **M4 (`AndroidAutoBrowseTree` / `docs/android_auto.md`)**: Documented Android Auto requirements and built pure-Dart 6-category browse tree (`depth <= 3`).
+  - **M5 (`HomeWidgetSnapshot`)**: Added pure-Dart `HomeWidgetSnapshot.fromPlayback` state builder (no network calls).
+  - **M6 (`DspProfileResolver` / `EqPanel`)**: Added `album -> device -> global` resolver and `activeProfileSourceLabel` badge in `EqPanel`.
+  - **M7 (`CommandPaletteDialog`)**: Added empty-query recents, `"> "` commands-only routing, and `"@"` artist/album routing.
+  - **M8 (`ListeningStatsCsvExporter` / `ListeningStatsShareDialog`)**: Added RFC-4180 CSV export (`month,play_count,listening_minutes`) + `Export CSV` action.
+  - **M9 (`TrackActionSheet` / `MiniPlayer`)**: Added `"Sleep timer"` action and MiniPlayer long-press Sleep timer picker including `"End of track"`.
+- **Verification**:
+  - `phase_m_domain_test.dart`: 6 passed (unit)
+  - `phase_m_features_test.dart`: 6 passed (widget)
+  - `./.agents/skills/tdd-guardrail-enforcer/scripts/verify_all.sh` passed (exit code 0: Rust 26 passed, `app_ui` 320, `audio_engine` 50, `core_data` 85, `core_domain` 131, `local_ai` 3, `plugin_host` 39, `player_app` 1).
+
+## Phase N — Quality Gates & Device Validation (Tasks N1–N5)
+
+- **Status**: Complete (headless Linux CI verified; physical Redmi 9 manual checks logged as pending attached device)
+- **Changes**:
+  - **N1**: Added `phase_n_golden_matrix_test.dart` covering 360dp portrait, 1280dp split-pane, 200% text scale, Gujarati text, and reduce-motion with baseline goldens in `packages/app_ui/test/goldens/`.
+  - **N2**: Added `phase_n_frame_budget_test.dart` scrolling a 463-track `LibraryView` and expanding `NowPlayingView`.
+  - **N3**: Added `phase_n_crash_recovery_test.dart` verifying queue/track checkpoint restore with playback parked (`!playing`).
+  - **N4**: Added explicit `Accessibility gate (K1-K5)` step to `verify_all.sh`.
+  - **N5**: Created internal [docs/device_validation_log.md](file:///home/prit_vasani/projects/musicplayer/docs/device_validation_log.md).

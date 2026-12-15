@@ -169,9 +169,16 @@ class _MusicPlayerAppState extends State<MusicPlayerApp>
             return null;
           },
           builder: (context, child) {
-            return FTheme(
-              data: theme,
-              child: child ?? const SizedBox.shrink(),
+            final mq = MediaQuery.of(context);
+            return MediaQuery(
+              data: mq.copyWith(
+                disableAnimations:
+                    mq.disableAnimations || _controller.reduceMotion,
+              ),
+              child: FTheme(
+                data: theme,
+                child: child ?? const SizedBox.shrink(),
+              ),
             );
           },
           home: AdaptiveShell(

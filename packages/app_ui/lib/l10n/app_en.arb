@@ -1,0 +1,13 @@
+{
+  "@@locale": "en",
+  "appTitle": "Music Player",
+  "navHome": "Home",
+  "navLibrary": "Library",
+  "navSearch": "Search",
+  "navSettings": "Settings",
+  "navRadio": "Radio",
+  "navPlugins": "Plugins",
+  "offlineLocalOnly": "Offline. Showing local music.",
+  "privacyTurnOffAll": "Turn off all network features",
+  "reduceMotion": "Reduce motion"
+}

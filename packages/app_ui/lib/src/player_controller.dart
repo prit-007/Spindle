@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:app_ui/src/artwork_palette.dart';
 import 'package:app_ui/src/logging/app_logger.dart';
 import 'package:app_ui/src/theme/studio_dark_theme.dart';
+import 'package:app_ui/src/undo/undo_controller.dart';
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -85,6 +86,7 @@ final class PlayerController extends ChangeNotifier {
     LocalAiTrainer? aiTrainer,
     bool initialOnlineArtworkConsent = false,
     bool initialBitPerfectSupported = true,
+    bool isLowEndDevice = false,
     int initialPendingScrobbleCount = 0,
     DateTime? initialLastScrobbleSuccessAt,
     ArtworkPalette? artworkPalette,
@@ -97,6 +99,9 @@ final class PlayerController extends ChangeNotifier {
        _smartReplaceEnabled = initialSmartReplaceEnabled,
        _onlineArtworkConsent = initialOnlineArtworkConsent,
        _bitPerfectSupported = initialBitPerfectSupported,
+       _animatedBackgroundEnabled = !isLowEndDevice,
+       _spectrumEnabled = !isLowEndDevice,
+       _breathingArtworkEnabled = !isLowEndDevice,
        _pendingScrobbleCount = initialPendingScrobbleCount,
        _lastScrobbleSuccessAt = initialLastScrobbleSuccessAt,
        _queue =
@@ -360,6 +365,11 @@ final class PlayerController extends ChangeNotifier {
   bool _autoFillInFlight = false;
   String? _lastAutoFillSeedId;
   bool _blurAmbientBackdrop = true;
+  bool _animatedBackgroundEnabled;
+  bool _spectrumEnabled;
+  bool _breathingArtworkEnabled;
+  bool _reduceMotion = false;
+  LyricsDisplayMode _lyricsDisplayMode = LyricsDisplayMode.original;
   double _volume = 1.0;
   bool _muted = false;
   PlayerThemePreset _themePreset = PlayerThemePreset.metrolist;
@@ -445,6 +455,47 @@ final class PlayerController extends ChangeNotifier {
   }
 
   bool get blurAmbientBackdrop => _blurAmbientBackdrop;
+
+  bool get animatedBackgroundEnabled =>
+      !_reduceMotion && _animatedBackgroundEnabled;
+
+  bool get spectrumEnabled => !_reduceMotion && _spectrumEnabled;
+
+  bool get breathingArtworkEnabled => !_reduceMotion && _breathingArtworkEnabled;
+
+  bool get reduceMotion => _reduceMotion;
+
+  LyricsDisplayMode get lyricsDisplayMode => _lyricsDisplayMode;
+
+  void setReduceMotion(bool enabled) {
+    if (_reduceMotion == enabled) return;
+    _reduceMotion = enabled;
+    _notify();
+  }
+
+  void setAnimatedBackgroundEnabled(bool enabled) {
+    if (_animatedBackgroundEnabled == enabled) return;
+    _animatedBackgroundEnabled = enabled;
+    _notify();
+  }
+
+  void setSpectrumEnabled(bool enabled) {
+    if (_spectrumEnabled == enabled) return;
+    _spectrumEnabled = enabled;
+    _notify();
+  }
+
+  void setBreathingArtworkEnabled(bool enabled) {
+    if (_breathingArtworkEnabled == enabled) return;
+    _breathingArtworkEnabled = enabled;
+    _notify();
+  }
+
+  void setLyricsDisplayMode(LyricsDisplayMode mode) {
+    if (_lyricsDisplayMode == mode) return;
+    _lyricsDisplayMode = mode;
+    _notify();
+  }
 
   double get volume => _muted ? 0.0 : _volume;
 
@@ -616,6 +667,70 @@ final class PlayerController extends ChangeNotifier {
     _notify();
   }
 
+  final UndoController undoController = UndoController();
+  bool _isOffline = false;
+  int? _freeStorageBytes;
+  int? _cacheLimitBytes;
+  bool? _hasOnlineSourcesOverride;
+  bool _onlineLyricsConsent = true;
+  bool _scrobblingEnabled = false;
+
+  bool get isOffline => _isOffline;
+  int? get freeStorageBytes => _freeStorageBytes;
+  int? get cacheLimitBytes => _cacheLimitBytes;
+  bool get hasOnlineSourcesEnabled =>
+      _hasOnlineSourcesOverride ?? plugins.any((p) => p.enabled);
+  bool get onlineLyricsConsent => _onlineLyricsConsent;
+  bool get scrobblingEnabled => _scrobblingEnabled;
+
+  void setOnlineLyricsConsent(bool enabled) {
+    if (_onlineLyricsConsent == enabled) return;
+    _onlineLyricsConsent = enabled;
+    _notify();
+  }
+
+  void setScrobblingEnabled(bool enabled) {
+    if (_scrobblingEnabled == enabled) return;
+    _scrobblingEnabled = enabled;
+    _notify();
+  }
+
+  void disableAllNetworkFeatures() {
+    _onlineArtworkConsent = false;
+    _onlineLyricsConsent = false;
+    _scrobblingEnabled = false;
+    for (final p in plugins) {
+      if (p.enabled) {
+        onTogglePlugin?.call(p.manifest.id, false);
+      }
+    }
+    _notify();
+  }
+
+  void setOffline(bool offline) {
+    if (_isOffline == offline) return;
+    _isOffline = offline;
+    _notify();
+  }
+
+  void setFreeStorageBytes(int? bytes) {
+    if (_freeStorageBytes == bytes) return;
+    _freeStorageBytes = bytes;
+    _notify();
+  }
+
+  void setCacheLimitBytes(int? bytes) {
+    if (_cacheLimitBytes == bytes) return;
+    _cacheLimitBytes = bytes;
+    _notify();
+  }
+
+  void setHasOnlineSourcesEnabled(bool? enabled) {
+    if (_hasOnlineSourcesOverride == enabled) return;
+    _hasOnlineSourcesOverride = enabled;
+    _notify();
+  }
+
   final ValueNotifier<({int id, String message})?> recoveryToastListenable =
       ValueNotifier<({int id, String message})?>(null);
   int _recoveryToastSeq = 0;
@@ -707,6 +822,10 @@ final class PlayerController extends ChangeNotifier {
     _dislikedTrackIds.add(track.id);
     _aiRecommendations.removeWhere((t) => t.id == track.id);
     unawaited(_recordAiInteraction(track, InteractionType.dislike));
+    undoController.register(
+      label: "Won't recommend ${track.title}",
+      undo: () => undoDontRecommend(track),
+    );
     dontRecommendUndoListenable.value = (
       id: ++_dontRecommendUndoSeq,
       track: track,
@@ -2036,8 +2155,16 @@ final class PlayerController extends ChangeNotifier {
   }
 
   void removeFromQueue(int index) {
+    final tracks = _queue.snapshot.tracks;
+    final removed = (index >= 0 && index < tracks.length) ? tracks[index] : null;
     logger.info('Queue: removed track at position $index');
     _queue.removeAt(index);
+    if (removed != null) {
+      undoController.register(
+        label: 'Removed ${removed.title} from queue',
+        undo: () => insertIntoQueue(index, removed),
+      );
+    }
   }
 
   void insertIntoQueue(int index, Track track) {
@@ -2428,10 +2555,28 @@ final class PlayerController extends ChangeNotifier {
 
   Future<bool> deletePlaylist(String id) async {
     if (_playlistRepository == null) return false;
+    final existing = _playlists.where((p) => p.id == id).firstOrNull;
+    final snapshotTracks = existing != null
+        ? List<Track>.of(existing.tracks)
+        : const <Track>[];
     logger.info('Playlist: deleted "$id"');
     final ok = await _playlistRepository.deletePlaylist(id);
     if (ok) {
       _playlists.removeWhere((p) => p.id == id);
+      if (existing != null) {
+        undoController.register(
+          label: 'Deleted ${existing.name}',
+          undo: () async {
+            final recreated = await _playlistRepository.createPlaylist(
+              existing.name,
+            );
+            if (snapshotTracks.isNotEmpty) {
+              await _playlistRepository.setTracks(recreated.id, snapshotTracks);
+            }
+            await _loadPlaylists();
+          },
+        );
+      }
       _notify();
     }
     return ok;
@@ -2628,6 +2773,7 @@ final class PlayerController extends ChangeNotifier {
     _playbackNotifier.dispose();
     _nowPlayingVisibleNotifier.dispose();
     _dynamicAccentColor.dispose();
+    undoController.dispose();
     recoveryToastListenable.dispose();
     dontRecommendUndoListenable.dispose();
     unawaited(_subscription.cancel());

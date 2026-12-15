@@ -108,6 +108,48 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
       });
       return;
     }
+    final confirmed = await showFDialog<bool>(
+      context: context,
+      builder: (dialogCtx, style, animation) => FDialog(
+        animation: animation,
+        builder: (ctx, dialogStyle) => Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Import backup?', style: dialogStyle.titleTextStyle),
+              const SizedBox(height: 8),
+              Text(
+                'Importing a backup overwrites your current library, playlists, and settings.',
+                style: dialogStyle.bodyTextStyle,
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  FButton(
+                    variant: FButtonVariant.outline,
+                    mainAxisSize: MainAxisSize.min,
+                    onPress: () => Navigator.of(dialogCtx).pop(false),
+                    child: const Text('Cancel'),
+                  ),
+                  const SizedBox(width: 8),
+                  FButton(
+                    key: const Key('confirm_dialog_proceed_btn'),
+                    variant: FButtonVariant.destructive,
+                    mainAxisSize: MainAxisSize.min,
+                    onPress: () => Navigator.of(dialogCtx).pop(true),
+                    child: const Text('Overwrite & Import'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     setState(() {
       _loading = true;
       _statusMessage = null;

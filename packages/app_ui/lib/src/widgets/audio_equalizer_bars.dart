@@ -57,17 +57,19 @@ class _AudioEqualizerBarsState extends State<AudioEqualizerBars>
   Widget build(BuildContext context) {
     final disableAnimations =
         MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) => CustomPaint(
-          size: Size(widget.size, widget.size),
-          painter: _EqBarsPainter(
-            phase: (widget.isPlaying && !disableAnimations)
-                ? _controller.value * 2 * math.pi
-                : 0.0,
-            isPlaying: widget.isPlaying && !disableAnimations,
-            color: widget.color,
+    return ExcludeSemantics(
+      child: RepaintBoundary(
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) => CustomPaint(
+            size: Size(widget.size, widget.size),
+            painter: _EqBarsPainter(
+              phase: (widget.isPlaying && !disableAnimations)
+                  ? _controller.value * 2 * math.pi
+                  : 0.0,
+              isPlaying: widget.isPlaying && !disableAnimations,
+              color: widget.color,
+            ),
           ),
         ),
       ),

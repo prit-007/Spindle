@@ -15,6 +15,7 @@ final class BackupMetadata {
     required this.includesLyrics,
     required this.includesWaveforms,
     required this.deviceCount,
+    this.checksum,
   });
 
   /// Backup format version (increment when the archive format changes).
@@ -47,6 +48,9 @@ final class BackupMetadata {
   /// Number of device DSP profiles in the backup.
   final int deviceCount;
 
+  /// Optional SHA-256 checksum over the serialized tables payload.
+  final String? checksum;
+
   /// Creates a copy with the given fields replaced.
   BackupMetadata copyWith({
     int? version,
@@ -59,6 +63,7 @@ final class BackupMetadata {
     bool? includesLyrics,
     bool? includesWaveforms,
     int? deviceCount,
+    String? checksum,
   }) =>
       BackupMetadata(
         version: version ?? this.version,
@@ -71,6 +76,7 @@ final class BackupMetadata {
         includesLyrics: includesLyrics ?? this.includesLyrics,
         includesWaveforms: includesWaveforms ?? this.includesWaveforms,
         deviceCount: deviceCount ?? this.deviceCount,
+        checksum: checksum ?? this.checksum,
       );
 
   @override
@@ -119,6 +125,7 @@ final class BackupMetadata {
         'includesLyrics': includesLyrics,
         'includesWaveforms': includesWaveforms,
         'deviceCount': deviceCount,
+        if (checksum != null) 'checksum': checksum,
       };
 
   /// Deserializes from JSON.
@@ -135,6 +142,7 @@ final class BackupMetadata {
         includesLyrics: json['includesLyrics'] as bool? ?? false,
         includesWaveforms: json['includesWaveforms'] as bool? ?? false,
         deviceCount: json['deviceCount'] as int? ?? 0,
+        checksum: json['checksum'] as String?,
       );
 }
 

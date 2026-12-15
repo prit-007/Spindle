@@ -3,27 +3,29 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:core_domain/core_domain.dart';
+import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 
 import 'database.dart';
 
-/// Exports and imports the entire SQLite database plus settings as a portable
-/// JSON archive (`.mplaybackup`).
+/// Exports and imports the SQLite database (excluding re-fetchable caches) as
+/// a gzipped JSON archive (`.mplaybackup`) with SHA-256 checksum verification
+/// and a sibling `.m3u8` playlist fallback.
 final class BackupRepository {
   BackupRepository(this._db);
 
   final AppDatabase _db;
 
-  static const int formatVersion = 1;
+  static const int formatVersion = 2;
   static const String extension = '.mplaybackup';
   static const String _magic = 'MORNYE_BACKUP_V1';
 
+  /// Excludes re-fetchable caches (`lyrics_cache`).
   static const List<String> _allTables = [
     'tracks',
     'playlists',
     'queue_entries',
     'playback_session',
-    'lyrics_cache',
     'scrobble_outbox',
     'track_embeddings',
     'playlist_entries',
@@ -52,6 +54,9 @@ final class BackupRepository {
       final playCount = (tables['scrobble_outbox'] as List).length;
       final deviceCount = (tables['device_dsp_profiles'] as List).length;
 
+      final tablesJson = jsonEncode(tables);
+      final checksum = sha256.convert(utf8.encode(tablesJson)).toString();
+
       final metadata = BackupMetadata(
         version: formatVersion,
         createdAt: DateTime.now().toUtc(),
@@ -59,10 +64,11 @@ final class BackupRepository {
         trackCount: trackCount,
         playlistCount: playlistCount,
         playCount: playCount,
-        includesArtwork: true,
-        includesLyrics: true,
+        includesArtwork: false,
+        includesLyrics: false,
         includesWaveforms: true,
         deviceCount: deviceCount,
+        checksum: checksum,
       );
 
       final archive = <String, dynamic>{
@@ -72,13 +78,51 @@ final class BackupRepository {
       };
 
       final json = jsonEncode(archive);
+      final compressed = gzip.encode(utf8.encode(json));
       final file = File(path);
-      await file.writeAsString(json, flush: true);
+      await file.writeAsBytes(compressed, flush: true);
+
+      // Write human-readable M3U8 playlist fallback alongside the backup.
+      await _writeM3u8Fallback('$path.m3u8', tables);
 
       return BackupResult(success: true, metadata: metadata);
     } catch (e) {
       return BackupResult(success: false, error: e.toString());
     }
+  }
+
+  Future<void> _writeM3u8Fallback(
+    String m3uPath,
+    Map<String, dynamic> tables,
+  ) async {
+    final trackRows = (tables['tracks'] as List).cast<Map<String, dynamic>>();
+    final trackById = <String, Map<String, dynamic>>{
+      for (final row in trackRows)
+        if (row['id'] is String) row['id'] as String: row,
+    };
+    final playlistRows =
+        (tables['playlists'] as List).cast<Map<String, dynamic>>();
+    final entryRows =
+        (tables['playlist_entries'] as List).cast<Map<String, dynamic>>();
+
+    final buf = StringBuffer()..writeln('#EXTM3U');
+    for (final pl in playlistRows) {
+      final pid = pl['id'];
+      final name = pl['name'] ?? 'Playlist';
+      buf.writeln('#PLAYLIST:$name');
+      final entries = entryRows.where((e) => e['playlist_id'] == pid);
+      for (final entry in entries) {
+        final tr = trackById[entry['track_id']];
+        if (tr == null) continue;
+        final secs = ((tr['duration_ms'] as num?)?.toInt() ?? 0) ~/ 1000;
+        final artist = tr['artist'] ?? '';
+        final title = tr['title'] ?? '';
+        final uri = tr['uri'] ?? '';
+        buf.writeln('#EXTINF:$secs,$artist - $title');
+        if (uri.toString().isNotEmpty) buf.writeln(uri);
+      }
+    }
+    await File(m3uPath).writeAsString(buf.toString(), flush: true);
   }
 
   Future<RestoreResult> importFromFile(String path) async {
@@ -88,11 +132,18 @@ final class BackupRepository {
         return RestoreResult(success: false, error: 'File not found: $path');
       }
 
-      final json = await file.readAsString();
+      final bytes = await file.readAsBytes();
+      final String json;
+      if (bytes.length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b) {
+        json = utf8.decode(gzip.decode(bytes));
+      } else {
+        json = utf8.decode(bytes);
+      }
+
       final archive = jsonDecode(json) as Map<String, dynamic>;
 
       if (archive['magic'] != _magic) {
-        return RestoreResult(
+        return const RestoreResult(
           success: false,
           error: 'Invalid backup file: wrong magic header',
         );
@@ -101,17 +152,30 @@ final class BackupRepository {
       final metadata = BackupMetadata.fromJson(
         (archive['metadata'] as Map).cast<String, dynamic>(),
       );
-      final tables = archive['tables'] as Map<String, dynamic>;
+      final tables = (archive['tables'] as Map).cast<String, dynamic>();
 
-      for (final tableName in _allTables) {
-        final rows = (tables[tableName] as List? ?? []);
-        for (final row in rows) {
-          await _upsertRow(
-            tableName,
-            Map<String, dynamic>.from(row as Map<String, dynamic>),
+      if (metadata.checksum != null) {
+        final actualChecksum =
+            sha256.convert(utf8.encode(jsonEncode(tables))).toString();
+        if (actualChecksum != metadata.checksum) {
+          return const RestoreResult(
+            success: false,
+            error: 'Backup file checksum mismatch (file may be corrupted)',
           );
         }
       }
+
+      await _db.transaction(() async {
+        for (final tableName in _allTables) {
+          final rows = (tables[tableName] as List? ?? []);
+          for (final row in rows) {
+            await _upsertRow(
+              tableName,
+              Map<String, dynamic>.from(row as Map<String, dynamic>),
+            );
+          }
+        }
+      });
 
       return RestoreResult(success: true, metadata: metadata);
     } catch (e) {

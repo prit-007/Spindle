@@ -1,0 +1,14 @@
+{
+  "@@locale": "hi",
+  "@@x-review-status": "TODO(review): machine-assisted initial draft; requires owner/community review before release",
+  "appTitle": "म्यूज़िक प्लेयर",
+  "navHome": "होम",
+  "navLibrary": "लाइब्रेरी",
+  "navSearch": "खोजें",
+  "navSettings": "सेटिंग्स",
+  "navRadio": "रेडियो",
+  "navPlugins": "प्लगइन्स",
+  "offlineLocalOnly": "ऑफ़लाइन। केवल स्थानीय संगीत दिखाया जा रहा है।",
+  "privacyTurnOffAll": "सभी नेटवर्क सुविधाएँ बंद करें",
+  "reduceMotion": "मोशन कम करें"
+}

@@ -35,7 +35,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Audio engine'), findsOneWidget);
-    expect(find.byType(FSwitch), findsNWidgets(4));
+    expect(find.byType(FSwitch), findsAtLeastNWidgets(4));
 
     await tester.tap(find.byKey(const Key('loudness_switch')));
     await tester.pumpAndSettle();

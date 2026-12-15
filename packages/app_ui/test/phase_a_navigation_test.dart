@@ -191,16 +191,17 @@ void main() {
       expect(find.text('Activity Logs'), findsNothing);
 
       final aboutTile = find.byKey(const Key('settings_about_tile'));
-      await tester.scrollUntilVisible(
-        aboutTile,
-        300,
-        scrollable: find
+      final scrollableState = tester.state<ScrollableState>(
+        find
             .descendant(
               of: find.byType(SettingsView),
               matching: find.byType(Scrollable),
             )
             .first,
       );
+      scrollableState.position.jumpTo(scrollableState.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(aboutTile);
       await tester.pumpAndSettle();
       await tester.tap(aboutTile);
       await tester.pumpAndSettle();

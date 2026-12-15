@@ -111,6 +111,42 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
       child: GestureDetector(
+        onLongPress: () => showFSheet<void>(
+          context: context,
+          side: FLayout.btt,
+          builder: (sleepCtx) => Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Sleep Timer',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 12),
+                FButton(
+                  variant: FButtonVariant.outline,
+                  onPress: () {
+                    widget.controller.startSleepTimer(const Duration(minutes: 15));
+                    Navigator.of(sleepCtx).pop();
+                  },
+                  child: const Text('15 minutes'),
+                ),
+                const SizedBox(height: 8),
+                FButton(
+                  key: const Key('mini_player_sleep_end_of_track'),
+                  variant: FButtonVariant.outline,
+                  onPress: () {
+                    widget.controller.startEndOfTrackSleepTimer();
+                    Navigator.of(sleepCtx).pop();
+                  },
+                  child: const Text('End of track'),
+                ),
+              ],
+            ),
+          ),
+        ),
         onVerticalDragEnd: (details) {
           if ((details.primaryVelocity ?? 0) < -250) {
             final box = context.findRenderObject() as RenderBox?;

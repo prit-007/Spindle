@@ -1,0 +1,14 @@
+{
+  "@@locale": "gu",
+  "@@x-review-status": "TODO(review): machine-assisted initial draft; requires owner/community review before release",
+  "appTitle": "મ્યુઝિક પ્લેયર",
+  "navHome": "હોમ",
+  "navLibrary": "લાઇબ્રેરી",
+  "navSearch": "શોધો",
+  "navSettings": "સેટિંગ્સ",
+  "navRadio": "રેડિયો",
+  "navPlugins": "પ્લગિન્સ",
+  "offlineLocalOnly": "ઑફલાઇન. સ્થાનિક સંગીત બતાવી રહ્યું છે.",
+  "privacyTurnOffAll": "બધી નેટવર્ક સુવિધાઓ બંધ કરો",
+  "reduceMotion": "મોશન ઘટાડો"
+}

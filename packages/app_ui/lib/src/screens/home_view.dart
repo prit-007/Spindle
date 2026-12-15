@@ -121,6 +121,15 @@ class _HomeViewState extends State<HomeView> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
               children: [
                 _header(context, allTracks.length, albums.length, artists.length),
+                if (widget.controller.isOffline &&
+                    widget.controller.hasOnlineSourcesEnabled) ...[
+                  const SizedBox(height: 8),
+                  FAlert(
+                    key: const Key('offline_local_only_banner'),
+                    icon: const Icon(FLucideIcons.wifiOff),
+                    title: const Text('Offline. Showing local music.'),
+                  ),
+                ],
                 if (widget.controller.showForYouMigrationNotice) ...[
                   const SizedBox(height: 12),
                   FAlert(

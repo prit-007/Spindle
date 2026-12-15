@@ -8,9 +8,11 @@ import 'package:app_ui/src/plugins/capability_labels.dart';
 import 'package:app_ui/src/screens/about_view.dart';
 import 'package:app_ui/src/screens/backup_restore_view.dart';
 import 'package:app_ui/src/screens/cache_management_view.dart';
+import 'package:app_ui/src/screens/privacy_dashboard_view.dart';
 import 'package:app_ui/src/theme/studio_dark_theme.dart';
 import 'package:app_ui/src/widgets/eq_panel.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
+import 'package:app_ui/src/widgets/layout_editor_sheet.dart';
 
 class SettingsView extends StatefulWidget {
   const SettingsView({
@@ -370,6 +372,40 @@ class _SettingsViewState extends State<SettingsView> {
                             spacing: 6,
                             runSpacing: 6,
                             children: [
+                              FButton(
+                                key: const Key('playback_mode_gapless'),
+                                size: FButtonSizeVariant.xs,
+                                mainAxisSize: MainAxisSize.min,
+                                variant: dsp.crossfade == Duration.zero
+                                    ? FButtonVariant.primary
+                                    : FButtonVariant.outline,
+                                onPress: () =>
+                                    controller.setCrossfade(Duration.zero),
+                                child: const Text('Gapless'),
+                              ),
+                              FButton(
+                                key: const Key('playback_mode_crossfade'),
+                                size: FButtonSizeVariant.xs,
+                                mainAxisSize: MainAxisSize.min,
+                                variant: dsp.crossfade > Duration.zero
+                                    ? FButtonVariant.primary
+                                    : FButtonVariant.outline,
+                                onPress: () {
+                                  if (dsp.crossfade == Duration.zero) {
+                                    controller.setCrossfade(
+                                      const Duration(seconds: 2),
+                                    );
+                                  }
+                                },
+                                child: const Text('Crossfade'),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
                               for (final seconds in _crossfadeSeconds)
                                 FButton(
                                   key: Key('crossfade_${seconds}s'),
@@ -498,7 +534,7 @@ class _SettingsViewState extends State<SettingsView> {
                   ],
                 ),
                 if (_matchesSection(
-                  'appearance privacy theme style lite mode online artwork lyrics',
+                  'appearance privacy theme style lite mode motion animated background spectrum breathing artwork online artwork lyrics',
                 )) ...[
                   const SizedBox(height: 20),
                   FTileGroup(
@@ -561,6 +597,78 @@ class _SettingsViewState extends State<SettingsView> {
                         onChange: controller.setOnlineArtworkConsent,
                       ),
                     ),
+                    if (_matchesTile('motion animated background backdrop blur'))
+                      FTile(
+                        prefix: const Icon(FLucideIcons.sparkles, size: 17),
+                        title: const Text('Animated background'),
+                        subtitle: const Text(
+                          'Motion: ambient mesh glow behind Now Playing',
+                        ),
+                        suffix: FSwitch(
+                          key: const Key('motion_animated_background_switch'),
+                          value: controller.animatedBackgroundEnabled,
+                          onChange: controller.setAnimatedBackgroundEnabled,
+                        ),
+                      ),
+                    if (_matchesTile('motion spectrum analyzer visualizer'))
+                      FTile(
+                        prefix: const Icon(FLucideIcons.audioLines, size: 17),
+                        title: const Text('Spectrum'),
+                        subtitle: const Text(
+                          'Motion: 24-band live audio spectrum visualizer',
+                        ),
+                        suffix: FSwitch(
+                          key: const Key('motion_spectrum_switch'),
+                          value: controller.spectrumEnabled,
+                          onChange: controller.setSpectrumEnabled,
+                        ),
+                      ),
+                    if (_matchesTile('motion breathing artwork scale'))
+                      FTile(
+                        prefix: const Icon(FLucideIcons.disc3, size: 17),
+                        title: const Text('Breathing artwork'),
+                        subtitle: const Text(
+                          'Motion: subtle cover art pulse while playing',
+                        ),
+                        suffix: FSwitch(
+                          key: const Key('motion_breathing_artwork_switch'),
+                          value: controller.breathingArtworkEnabled,
+                          onChange: controller.setBreathingArtworkEnabled,
+                        ),
+                      ),
+                    if (_matchesTile('motion reduce animations disable'))
+                      FTile(
+                        prefix: const Icon(FLucideIcons.eyeOff, size: 17),
+                        title: const Text('Reduce motion'),
+                        subtitle: const Text(
+                          'Disable background, spectrum, breathing, and page transitions',
+                        ),
+                        suffix: FSwitch(
+                          key: const Key('motion_reduce_motion_switch'),
+                          value: controller.reduceMotion,
+                          onChange: controller.setReduceMotion,
+                        ),
+                      ),
+                    if (_matchesTile('privacy dashboard network offline data'))
+                      FTile(
+                        key: const Key('settings_privacy_dashboard_tile'),
+                        prefix: const Icon(FLucideIcons.shieldCheck, size: 17),
+                        title: const Text('Privacy Dashboard'),
+                        subtitle: const Text(
+                          'See active network features and turn them off in one tap',
+                        ),
+                        suffix: const Icon(
+                          FLucideIcons.chevronRight,
+                          size: 16,
+                        ),
+                        onPress: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => PrivacyDashboardView(
+                              controller: controller,
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
                 ],
@@ -925,6 +1033,50 @@ class _SettingsViewState extends State<SettingsView> {
                     ],
                   ),
                 ),
+                ],
+                if (_matchesSection('home library layout sections customize')) ...[
+                  const SizedBox(height: 20),
+                  FTileGroup(
+                    label: const Text('Home and Library layout'),
+                    children: [
+                      FTile(
+                        key: const Key('settings_home_layout_tile'),
+                        prefix: const Icon(FLucideIcons.layoutGrid, size: 17),
+                        title: const Text('Customize Home sections'),
+                        subtitle: const Text(
+                          'Show, hide, or reorder sections on Home',
+                        ),
+                        suffix: const Icon(
+                          FLucideIcons.chevronRight,
+                          size: 16,
+                        ),
+                        onPress: () => LayoutEditorSheet.show(
+                          context: context,
+                          controller: widget.controller,
+                          screenId: 'home',
+                          title: 'Edit Home Layout',
+                        ),
+                      ),
+                      FTile(
+                        key: const Key('settings_library_layout_tile'),
+                        prefix: const Icon(FLucideIcons.slidersHorizontal, size: 17),
+                        title: const Text('Customize Library sections'),
+                        subtitle: const Text(
+                          'Show, hide, or reorder tabs and sections in Library',
+                        ),
+                        suffix: const Icon(
+                          FLucideIcons.chevronRight,
+                          size: 16,
+                        ),
+                        onPress: () => LayoutEditorSheet.show(
+                          context: context,
+                          controller: widget.controller,
+                          screenId: 'library',
+                          title: 'Edit Library Layout',
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
                 if (_matchesSection('accounts scrobble scrobbles listenbrainz last.fm')) ...[
                   const SizedBox(height: 20),

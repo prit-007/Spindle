@@ -193,6 +193,68 @@ Future<void> showTrackActionSheet(
                       },
                     ),
                     FTile(
+                      key: const Key('track_action_sleep'),
+                      prefix: const Icon(FLucideIcons.clock, size: 18),
+                      title: const Text('Sleep timer'),
+                      onPress: () {
+                        Navigator.of(sheetContext).pop();
+                        showFSheet<void>(
+                          context: context,
+                          side: FLayout.btt,
+                          builder: (sleepCtx) => Padding(
+                            padding: const EdgeInsets.all(20),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const Text(
+                                  'Sleep Timer',
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                FButton(
+                                  key: const Key('sleep_15m_option'),
+                                  variant: FButtonVariant.outline,
+                                  onPress: () {
+                                    controller.startSleepTimer(
+                                      const Duration(minutes: 15),
+                                    );
+                                    Navigator.of(sleepCtx).pop();
+                                  },
+                                  child: const Text('15 minutes'),
+                                ),
+                                const SizedBox(height: 8),
+                                FButton(
+                                  key: const Key('sleep_30m_option'),
+                                  variant: FButtonVariant.outline,
+                                  onPress: () {
+                                    controller.startSleepTimer(
+                                      const Duration(minutes: 30),
+                                    );
+                                    Navigator.of(sleepCtx).pop();
+                                  },
+                                  child: const Text('30 minutes'),
+                                ),
+                                const SizedBox(height: 8),
+                                FButton(
+                                  key: const Key('sleep_end_of_track_option'),
+                                  variant: FButtonVariant.outline,
+                                  onPress: () {
+                                    controller.startEndOfTrackSleepTimer();
+                                    Navigator.of(sleepCtx).pop();
+                                  },
+                                  child: const Text('End of track'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    FTile(
                       key: const Key('track_action_dont_recommend'),
                       prefix: const Icon(FLucideIcons.thumbsDown, size: 18),
                       title: const Text("Don't recommend"),

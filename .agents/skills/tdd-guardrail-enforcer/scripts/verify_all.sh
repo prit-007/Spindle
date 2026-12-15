@@ -32,12 +32,29 @@ else
   echo "SKIP: packages/app_ui/lib not created yet."
 fi
 
+echo "==> app_ui material_ui allowlist check"
+if [ -d packages/app_ui/lib ]; then
+  bad_mat=$(grep -rn "package:material_ui" packages/app_ui/lib/ | grep -vE "app\.dart|library_view\.dart|playlist_view\.dart|home_view\.dart|settings_view\.dart" || true)
+  if [ -n "$bad_mat" ]; then
+    echo "ERROR: material_ui imported outside allowlisted routing/dialog files:"
+    echo "$bad_mat"
+    fail=1
+  else
+    echo "OK: material_ui restricted to allowlisted shell/routing files."
+  fi
+fi
+
 echo "==> Rust clippy + tests"
 if [ -f rust/Cargo.toml ]; then
   cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
   cargo test --manifest-path rust/Cargo.toml
 else
   echo "SKIP: rust/Cargo.toml not created yet."
+fi
+
+echo "==> Accessibility gate (K1-K5)"
+if [ -f packages/app_ui/test/phase_k_accessibility_test.dart ]; then
+  (cd packages/app_ui && flutter test test/phase_k_accessibility_test.dart)
 fi
 
 echo "==> Drift codegen freshness"

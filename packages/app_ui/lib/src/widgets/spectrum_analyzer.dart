@@ -104,15 +104,17 @@ class _SpectrumVisualizerState extends State<SpectrumVisualizer>
   @override
   Widget build(BuildContext context) {
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) => CustomPaint(
-          painter: _MiniSpectrumPainter(
-            color: widget.color,
-            phase: disableAnimations ? 0.0 : _controller.value,
-            seed: widget.seed,
-            isPlaying: widget.isPlaying && !disableAnimations,
+    return ExcludeSemantics(
+      child: RepaintBoundary(
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) => CustomPaint(
+            painter: _MiniSpectrumPainter(
+              color: widget.color,
+              phase: disableAnimations ? 0.0 : _controller.value,
+              seed: widget.seed,
+              isPlaying: widget.isPlaying && !disableAnimations,
+            ),
           ),
         ),
       ),
