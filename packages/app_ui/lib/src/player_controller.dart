@@ -89,6 +89,10 @@ final class PlayerController extends ChangeNotifier {
     bool isLowEndDevice = false,
     int initialPendingScrobbleCount = 0,
     DateTime? initialLastScrobbleSuccessAt,
+    bool initialOnboardingComplete = true,
+    List<SmartPlaylist>? initialSmartPlaylists,
+    this.onSaveSmartPlaylist,
+    this.onDeleteSmartPlaylist,
     ArtworkPalette? artworkPalette,
     AppLogger? logger,
   }) : logger = logger ?? AppLogger(),
@@ -119,6 +123,9 @@ final class PlayerController extends ChangeNotifier {
         _catalogPlugins = List<PluginCatalogItem>.of(
           initialCatalogPlugins ?? const [],
         ) {
+      _smartPlaylists
+        ..clear()
+        ..addAll(initialSmartPlaylists ?? const <SmartPlaylist>[]);
     _snapshot = _queue.snapshot;
     _playback =
         coordinator?.currentState ??
@@ -307,6 +314,8 @@ final class PlayerController extends ChangeNotifier {
   )? onSearchLyricsOnline;
   final Future<void> Function(PlayerThemePreset preset, bool blurBackdrop)?
       onSaveUiPrefs;
+  final Future<void> Function(SmartPlaylist playlist)? onSaveSmartPlaylist;
+  final Future<void> Function(String id)? onDeleteSmartPlaylist;
   bool _isBackfillingLyrics = false;
   ({int done, int total, int found})? _lyricsBackfillProgress;
   LyricsPayload? _manualLyricsOverride;
@@ -378,6 +387,8 @@ final class PlayerController extends ChangeNotifier {
   final Set<String> _libraryFormatFilters = <String>{};
   bool _libraryLosslessOnly = false;
   bool _libraryAlbumCompleteOnly = false;
+  bool _onboardingComplete = true;
+  final List<SmartPlaylist> _smartPlaylists = <SmartPlaylist>[];
 
   /// Chameleon dynamic accent color — when enabled, the active track's
   /// extracted dominant color is lerped into the app-wide accent over 400ms.
@@ -406,6 +417,26 @@ final class PlayerController extends ChangeNotifier {
 
   bool get hasPlaylists => _playlists.isNotEmpty;
   List<Playlist> get playlists => List<Playlist>.unmodifiable(_playlists);
+
+  List<SmartPlaylist> get smartPlaylists => List<SmartPlaylist>.unmodifiable(_smartPlaylists);
+
+  /// Whether first-run onboarding has been completed.
+  bool get isFirstRun => !_onboardingComplete;
+
+  /// Marks onboarding as complete and persists the preference.
+  Future<void> completeOnboarding() async {
+    if (_onboardingComplete) return;
+    _onboardingComplete = true;
+    notifyListeners();
+    unawaited(onSaveUiPrefs?.call(
+      themePreset,
+      _blurAmbientBackdrop,
+    ));
+  }
+
+  /// Generates tag cleanup proposals from library tracks.
+  List<TagProposal> generateTagProposals(List<Track> tracks) =>
+      TagProposalGenerator.generate(tracks);
 
   QueueSnapshot get queue => _snapshot;
 
@@ -2135,6 +2166,23 @@ final class PlayerController extends ChangeNotifier {
     if (_libraryTracks.isNotEmpty) {
       unawaited(refreshAiRecommendations());
     }
+  }
+
+  void saveSmartPlaylist(SmartPlaylist playlist) {
+    final idx = _smartPlaylists.indexWhere((p) => p.id == playlist.id);
+    if (idx >= 0) {
+      _smartPlaylists[idx] = playlist;
+    } else {
+      _smartPlaylists.add(playlist);
+    }
+    _notify();
+    unawaited(onSaveSmartPlaylist?.call(playlist));
+  }
+
+  void deleteSmartPlaylist(String id) {
+    _smartPlaylists.removeWhere((p) => p.id == id);
+    _notify();
+    unawaited(onDeleteSmartPlaylist?.call(id));
   }
 
   void toggleShuffle() {
