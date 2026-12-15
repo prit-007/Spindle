@@ -87,6 +87,33 @@ void main() {
     expect(engine.played, 2);
   });
 
+  test('auto-advances on completed using queue advance rules', () async {
+    queue.restore([track('a'), track('b'), track('c')], startIndex: 0);
+
+    engine.emit(
+      const PlaybackSnapshot(
+        trackId: 'a',
+        status: PlaybackStatus.playing,
+        position: Duration(seconds: 10),
+        duration: Duration(seconds: 30),
+      ),
+    );
+    engine.emit(
+      const PlaybackSnapshot(
+        trackId: 'a',
+        status: PlaybackStatus.completed,
+        position: Duration(seconds: 30),
+        duration: Duration(seconds: 30),
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(queue.snapshot.currentIndex, 1);
+    expect(engine.loadedIndex, 1);
+    expect(engine.played, greaterThanOrEqualTo(1));
+  });
+
   test(
     'engine track changes move the queue cursor without reloading',
     () async {

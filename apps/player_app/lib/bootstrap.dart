@@ -587,6 +587,7 @@ Future<void> main() async {
         libraryRepository: libraryRepository,
         coordinator: coordinator,
         controller: controller,
+        restoredOk: false,
       );
       artworkBackfill.schedule();
       unawaited(embeddingIndexer.indexMissing());
@@ -767,7 +768,6 @@ Future<void> _initializeBackground({
   try {
     fallbackTracks = await _ensureBundledSampleTracks(supportDirPath);
     controller.setLibraryTracks(fallbackTracks);
-    coordinator.queue.setQueue(fallbackTracks, startIndex: 0);
   } catch (error) {
     debugPrint('Sample audio extraction failed: $error');
   }
@@ -819,21 +819,42 @@ Future<void> _initializeBackground({
 
   unawaited(bridge.initialize());
 
+  var restoredOk = false;
   try {
     final restored = await coordinator.restore();
-    // Keep the restored paused position; do not autoplay on cold boot.
+    restoredOk = restored;
     debugPrint('Restored queue checkpoint: $restored');
 
-    final hasInvalidOrPlaceholderQueue = coordinator.queue.snapshot.tracks.any(
-      (t) => t.uri == null || t.uri!.path.startsWith('/demo/'),
-    );
-    if (!restored || hasInvalidOrPlaceholderQueue) {
-      coordinator.queue.setQueue(controller.libraryTracks, startIndex: 0);
+    if (!restored) {
+      final hasUsableLibrary = controller.libraryTracks.isNotEmpty &&
+          controller.libraryTracks.any(
+            (t) => t.uri != null && !t.uri!.path.startsWith('/demo/'),
+          );
+      if (hasUsableLibrary) {
+        coordinator.queue.setQueue(controller.libraryTracks, startIndex: 0);
+      } else {
+        coordinator.queue.setQueue(fallbackTracks, startIndex: 0);
+      }
+    } else {
+      final q = coordinator.queue.snapshot.tracks;
+      final invalid =
+          q.isEmpty || q.any((t) => t.uri == null || t.uri!.path.startsWith('/demo/'));
+      if (invalid) {
+        final hasUsableLibrary = controller.libraryTracks.isNotEmpty &&
+            controller.libraryTracks.any(
+              (t) => t.uri != null && !t.uri!.path.startsWith('/demo/'),
+            );
+        if (hasUsableLibrary) {
+          coordinator.queue.setQueue(controller.libraryTracks, startIndex: 0);
+          restoredOk = false;
+        } else {
+          coordinator.queue.setQueue(fallbackTracks, startIndex: 0);
+          restoredOk = false;
+        }
+      }
     }
 
-    if (restored &&
-        !hasInvalidOrPlaceholderQueue &&
-        coordinator.currentState.trackId != null) {
+    if (restoredOk && coordinator.currentState.trackId != null) {
       final current = coordinator.queue.snapshot.currentTrack;
       if (current != null) {
         unawaited(coordinator.refreshLyrics());
@@ -842,13 +863,22 @@ Future<void> _initializeBackground({
   } catch (error) {
     debugPrint('Queue restore failed, resetting to library tracks: $error');
     await coordinator.queueRepository.clear();
-    coordinator.queue.setQueue(controller.libraryTracks, startIndex: 0);
+    final hasUsableLibrary = controller.libraryTracks.isNotEmpty &&
+        controller.libraryTracks.any(
+          (t) => t.uri != null && !t.uri!.path.startsWith('/demo/'),
+        );
+    coordinator.queue.setQueue(
+      hasUsableLibrary ? controller.libraryTracks : fallbackTracks,
+      startIndex: 0,
+    );
+    restoredOk = false;
   }
 
   await _scanDeviceAndSync(
     libraryRepository: libraryRepository,
     coordinator: coordinator,
     controller: controller,
+    restoredOk: restoredOk,
   );
   // Decode missing thumbnails shortly after the first frame, never inline.
   artworkBackfill.schedule();
@@ -859,6 +889,7 @@ Future<void> _initializeBackground({
         libraryRepository: libraryRepository,
         coordinator: coordinator,
         controller: controller,
+        restoredOk: restoredOk,
       );
       artworkBackfill.schedule();
       unawaited(embeddingIndexer.indexMissing());
@@ -874,6 +905,7 @@ Future<void> _scanDeviceAndSync({
   required DriftLibraryRepository libraryRepository,
   required PlaybackCoordinator coordinator,
   required PlayerController controller,
+  required bool restoredOk,
 }) async {
   // Try to use the native Rust indexer for scanning + thumbnail generation.
   // Falls back to the Dart scanner when the native library is not available
@@ -970,17 +1002,19 @@ Future<void> _scanDeviceAndSync({
       .toList();
   if (allTracks.isNotEmpty) {
     controller.setLibraryTracks(allTracks);
-    final currentQueue = coordinator.queue.snapshot.tracks;
-    final onSamplesOrDemo =
-        currentQueue.isEmpty ||
-        currentQueue.every(
-          (t) =>
-              t.uri == null ||
-              t.id.startsWith('sample-') ||
-              (t.uri?.path.startsWith('/demo/') ?? false),
-        );
-    if (onSamplesOrDemo) {
-      coordinator.queue.setQueue(allTracks, startIndex: 0);
+    if (!restoredOk) {
+      final currentQueue = coordinator.queue.snapshot.tracks;
+      final onSamplesOrDemo =
+          currentQueue.isEmpty ||
+          currentQueue.every(
+            (t) =>
+                t.uri == null ||
+                t.id.startsWith('sample-') ||
+                (t.uri?.path.startsWith('/demo/') ?? false),
+          );
+      if (onSamplesOrDemo) {
+        coordinator.queue.setQueue(allTracks, startIndex: 0);
+      }
     }
   }
 }
