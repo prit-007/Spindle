@@ -128,8 +128,7 @@ jobs:
 
       - name: Accept Android licenses
         run: |
-          yes | sdkmanager --licenses
-          yes | flutter doctor --android-licenses
+          yes | flutter doctor --android-licenses || true
 
       - name: Get Flutter dependencies
         working-directory: apps/player_app
