@@ -124,15 +124,64 @@ void main() {
     expect(checkpoint.position, const Duration(seconds: 12));
   });
 
-  test('queue mutations are persisted on the throttle window', () async {
+  test('queue mutations persist immediately without periodic timer', () async {
     queue.setQueue([track('a')]);
+    await Future<void>.delayed(Duration.zero);
 
-    await Future<void>.delayed(const Duration(milliseconds: 5));
+    expect(repository.writes, hasLength(1));
+    expect(repository.writes.last.tracks, [track('a')]);
+  });
+
+  test('C6: long playback produces no periodic writes beyond event writes', () async {
+    queue.restore([track('a'), track('b')]);
+    await coordinator.playAt(0);
+    engine.emit(
+      const PlaybackSnapshot(
+        trackId: 'a',
+        status: PlaybackStatus.playing,
+        position: Duration.zero,
+        duration: Duration(minutes: 12),
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    repository.writes.clear();
+
+    // Simulate 10 minutes (600s) of playback position ticks without pause/seek/track change.
+    for (var sec = 1; sec <= 600; sec++) {
+      engine.emit(
+        PlaybackSnapshot(
+          trackId: 'a',
+          status: PlaybackStatus.playing,
+          position: Duration(seconds: sec),
+          duration: const Duration(minutes: 12),
+        ),
+      );
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 60));
     expect(repository.writes, isEmpty);
 
-    await Future<void>.delayed(const Duration(milliseconds: 35));
+    // Track change flushes checkpoint immediately; new coordinator restores it.
+    engine.emit(
+      const PlaybackSnapshot(
+        trackId: 'b',
+        status: PlaybackStatus.playing,
+        position: Duration.zero,
+        duration: Duration(minutes: 4),
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
     expect(repository.writes, isNotEmpty);
-    expect(repository.writes.last.tracks, [track('a')]);
+    expect(repository.writes.last.activeIndex, 1);
+
+    final restoredCoordinator = PlaybackCoordinator(
+      engine: FakeAudioEngine(),
+      queueRepository: repository,
+      queue: QueueController(),
+    );
+    final restored = await restoredCoordinator.restore();
+    expect(restored, isTrue);
+    expect(restoredCoordinator.queue.snapshot.currentIndex, 1);
+    await restoredCoordinator.dispose();
   });
 
   test('flushing an empty queue clears the old checkpoint', () async {

@@ -1,8 +1,8 @@
+import 'package:app_ui/app_ui.dart';
+import 'package:core_domain/core_domain.dart';
 import 'package:flutter/widgets.dart' show Key, Offset, Scrollable, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-
-import 'package:app_ui/src/app.dart';
 
 void main() {
   testWidgets('compact width uses the bottom navigation bar', (tester) async {
@@ -11,7 +11,20 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MusicPlayerApp());
+    final tracks = [
+      ...PlayerController.demoLibrary,
+      for (var i = 0; i < 15; i++)
+        Track(
+          id: 'extra_$i',
+          title: 'Extra $i',
+          artist: 'Artist $i',
+          album: 'Extra Album ${i % 3}',
+          duration: const Duration(minutes: 3),
+        ),
+    ];
+    final controller = PlayerController(libraryTracks: tracks);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MusicPlayerApp(controller: controller));
     await tester.pumpAndSettle();
 
     expect(find.byType(FBottomNavigationBar), findsOneWidget);
@@ -20,6 +33,8 @@ void main() {
     expect(find.text('Home'), findsWidgets);
     expect(find.text('YOUR COLLECTION'), findsOneWidget);
 
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -250));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Neon'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('album_back_button')), findsOneWidget);
@@ -37,7 +52,20 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MusicPlayerApp());
+    final tracks = [
+      ...PlayerController.demoLibrary,
+      for (var i = 0; i < 15; i++)
+        Track(
+          id: 'extra_$i',
+          title: 'Extra $i',
+          artist: 'Artist $i',
+          album: 'Extra Album ${i % 3}',
+          duration: const Duration(minutes: 3),
+        ),
+    ];
+    final controller = PlayerController(libraryTracks: tracks);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MusicPlayerApp(controller: controller));
     await tester.pumpAndSettle();
 
     expect(find.byType(FSidebar), findsOneWidget);
@@ -59,7 +87,20 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MusicPlayerApp());
+    final tracks = [
+      ...PlayerController.demoLibrary,
+      for (var i = 0; i < 15; i++)
+        Track(
+          id: 'extra_$i',
+          title: 'Extra $i',
+          artist: 'Artist $i',
+          album: 'Extra Album ${i % 3}',
+          duration: const Duration(minutes: 3),
+        ),
+    ];
+    final controller = PlayerController(libraryTracks: tracks);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MusicPlayerApp(controller: controller));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('desktop_player_bar')), findsOneWidget);
@@ -72,13 +113,30 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MusicPlayerApp());
+    final tracks = [
+      ...PlayerController.demoLibrary,
+      for (var i = 0; i < 15; i++)
+        Track(
+          id: 'extra_$i',
+          title: 'Extra $i',
+          artist: 'Artist $i',
+          album: 'Extra Album ${i % 3}',
+          duration: const Duration(minutes: 3),
+        ),
+    ];
+    final controller = PlayerController(libraryTracks: tracks);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MusicPlayerApp(controller: controller));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Library').last);
     await tester.pumpAndSettle();
 
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -140));
+    await tester.scrollUntilVisible(
+      find.text('Low Tide'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Low Tide'));
@@ -93,21 +151,43 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MusicPlayerApp());
+    final tracks = [
+      ...PlayerController.demoLibrary,
+      for (var i = 0; i < 15; i++)
+        Track(
+          id: 'extra_$i',
+          title: 'Extra $i',
+          artist: 'Artist $i',
+          album: 'Extra Album ${i % 3}',
+          duration: const Duration(minutes: 3),
+        ),
+    ];
+    final controller = PlayerController(libraryTracks: tracks);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MusicPlayerApp(controller: controller));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('mini_player')), findsOneWidget);
+    expect(
+      find.byKey(const Key('mini_player'), skipOffstage: false),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(const Key('mini_player_info')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('mini_player')), findsOneWidget);
+    expect(
+      find.byKey(const Key('mini_player'), skipOffstage: false),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('close_now_playing')), findsOneWidget);
     expect(find.byKey(const Key('open_lyrics_sheet')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('close_now_playing')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('mini_player')), findsOneWidget);
+    expect(
+      find.byKey(const Key('mini_player'), skipOffstage: false),
+      findsOneWidget,
+    );
   });
 
   testWidgets('handles 0x0 initial viewport without layout errors', (
@@ -130,7 +210,20 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MusicPlayerApp());
+    final tracks = [
+      ...PlayerController.demoLibrary,
+      for (var i = 0; i < 15; i++)
+        Track(
+          id: 'extra_$i',
+          title: 'Extra $i',
+          artist: 'Artist $i',
+          album: 'Extra Album ${i % 3}',
+          duration: const Duration(minutes: 3),
+        ),
+    ];
+    final controller = PlayerController(libraryTracks: tracks);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MusicPlayerApp(controller: controller));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Search').last);
@@ -155,9 +248,26 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
+    final tracks = [
+      ...PlayerController.demoLibrary,
+      for (var i = 0; i < 15; i++)
+        Track(
+          id: 'extra_$i',
+          title: 'Extra $i',
+          artist: 'Artist $i',
+          album: 'Extra Album ${i % 3}',
+          duration: const Duration(minutes: 3),
+        ),
+    ];
+    final controller = PlayerController(libraryTracks: tracks);
+    addTearDown(controller.dispose);
+
     var rootBackCount = 0;
     await tester.pumpWidget(
-      MusicPlayerApp(onRootBack: () async => rootBackCount++),
+      MusicPlayerApp(
+        controller: controller,
+        onRootBack: () async => rootBackCount++,
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -168,10 +278,15 @@ void main() {
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('mini_player')), findsOneWidget);
+    expect(
+      find.byKey(const Key('mini_player'), skipOffstage: false),
+      findsOneWidget,
+    );
     expect(rootBackCount, 0);
 
     // 2. Open Album -> Back returns to Home
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -250));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Neon'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('album_back_button')), findsOneWidget);
@@ -205,7 +320,20 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MusicPlayerApp());
+    final tracks = [
+      ...PlayerController.demoLibrary,
+      for (var i = 0; i < 15; i++)
+        Track(
+          id: 'extra_$i',
+          title: 'Extra $i',
+          artist: 'Artist $i',
+          album: 'Extra Album ${i % 3}',
+          duration: const Duration(minutes: 3),
+        ),
+    ];
+    final controller = PlayerController(libraryTracks: tracks);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MusicPlayerApp(controller: controller));
     await tester.pumpAndSettle();
 
     // The Logs page is not part of the adaptive shell navigation.
@@ -215,13 +343,16 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
-      find.text('Activity Logs'),
+      find.byKey(const Key('settings_about_tile')),
       200,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Activity Logs'));
+    await tester.tap(find.byKey(const Key('settings_about_tile')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('about_view_logs')));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('logs_hero')), findsOneWidget);

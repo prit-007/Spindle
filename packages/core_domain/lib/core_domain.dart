@@ -14,6 +14,7 @@ export 'src/models/lyrics.dart';
 export 'src/models/lyrics_provider.dart';
 export 'src/models/backup_metadata.dart';
 export 'src/models/cache_stats.dart';
+export 'src/models/home_shelf_reasons.dart';
 export 'src/models/layout_config.dart';
 export 'src/models/listening_stats.dart';
 export 'src/models/playlist.dart';

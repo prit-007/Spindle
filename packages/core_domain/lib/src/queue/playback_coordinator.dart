@@ -62,8 +62,10 @@ final class PlaybackCoordinator {
     _lastSnapshot = engine.currentState;
     _lastTrackId = _lastSnapshot.trackId;
     _engineSubscription = engine.stateStream.listen(_onEngineState);
-    _queueSubscription = queue.changes.listen((_) => _dirty = true);
-    _timer = Timer.periodic(_persistInterval, (_) => _flushIfDirty());
+    _queueSubscription = queue.changes.listen((_) {
+      _dirty = true;
+      unawaited(_flush());
+    });
     _lyricsController = StreamController<LyricsPayload?>.broadcast();
   }
 
@@ -93,10 +95,10 @@ final class PlaybackCoordinator {
   /// Queue state machine exposed to the UI.
   final QueueController queue;
 
+  // ignore: unused_field
   final Duration _persistInterval;
   late final StreamSubscription<PlaybackSnapshot> _engineSubscription;
   late final StreamSubscription<QueueSnapshot> _queueSubscription;
-  late final Timer _timer;
   late final StreamController<LyricsPayload?> _lyricsController;
   PlaybackSnapshot _lastSnapshot = const PlaybackSnapshot.idle();
   String? _lastTrackId;
@@ -296,8 +298,13 @@ final class PlaybackCoordinator {
     await engine.play();
   }
 
-  /// Seeks within the active track.
-  Future<void> seek(Duration position) => engine.seek(position);
+  /// Seeks within the active track and persists the updated checkpoint.
+  Future<void> seek(Duration position) async {
+    await engine.seek(position);
+    _lastSnapshot = _lastSnapshot.copyWith(position: position);
+    _dirty = true;
+    unawaited(_flush());
+  }
 
   /// Applies a DSP profile to the active audio engine.
   Future<void> setDspProfile(DspProfile profile) => engine.setDspChain(profile);
@@ -355,7 +362,6 @@ final class PlaybackCoordinator {
     }
     _disposed = true;
     _sleepTimer?.cancel();
-    _timer.cancel();
     await _engineSubscription.cancel();
     await _queueSubscription.cancel();
     await _sleepTimerVolumeController.close();
@@ -373,11 +379,13 @@ final class PlaybackCoordinator {
     final trackId = snapshot.trackId;
     if (trackId != null && trackId != _lastTrackId) {
       _lastTrackId = trackId;
-      unawaited(_loadLyrics(_trackFor(trackId)));
       final index = queue.snapshot.tracks.indexWhere((t) => t.id == trackId);
       if (index >= 0 && index != queue.snapshot.currentIndex) {
         queue.playAt(index);
       }
+      _dirty = true;
+      unawaited(_flush());
+      unawaited(_loadLyrics(_trackFor(trackId)));
       if (_sleepTimerPlan?.isEndOfTrack == true &&
           _sleepTimerArmedTrackId != null &&
           trackId != _sleepTimerArmedTrackId) {
@@ -463,12 +471,6 @@ final class PlaybackCoordinator {
         '(${failedTrack.title}) after failure: $error',
       );
       _quarantinedTrackIds.add(failedTrack.id);
-    }
-  }
-
-  void _flushIfDirty() {
-    if (_dirty) {
-      unawaited(_flush());
     }
   }
 

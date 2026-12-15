@@ -13,22 +13,30 @@ class CommandPaletteDialog extends StatefulWidget {
   const CommandPaletteDialog({
     required this.controller,
     this.onOpenSearch,
+    this.onOpenRadio,
+    this.onOpenPlugins,
     super.key,
   });
 
   final PlayerController controller;
   final VoidCallback? onOpenSearch;
+  final VoidCallback? onOpenRadio;
+  final VoidCallback? onOpenPlugins;
 
   static Future<void> show(
     BuildContext context, {
     required PlayerController controller,
     VoidCallback? onOpenSearch,
+    VoidCallback? onOpenRadio,
+    VoidCallback? onOpenPlugins,
   }) {
     return showFDialog<void>(
       context: context,
       builder: (context, style, animation) => CommandPaletteDialog(
         controller: controller,
         onOpenSearch: onOpenSearch,
+        onOpenRadio: onOpenRadio,
+        onOpenPlugins: onOpenPlugins,
       ),
     );
   }
@@ -103,6 +111,22 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
           subtitle: 'Search local library and streaming plugins',
           icon: FLucideIcons.search,
           onRun: widget.onOpenSearch!,
+        ),
+      if (widget.onOpenRadio != null)
+        _PaletteAction(
+          id: 'open_radio',
+          title: 'Open Radio',
+          subtitle: 'Browse live radio stations and streams',
+          icon: FLucideIcons.radio,
+          onRun: widget.onOpenRadio!,
+        ),
+      if (widget.onOpenPlugins != null)
+        _PaletteAction(
+          id: 'open_plugins',
+          title: 'Open Plugins',
+          subtitle: 'Manage streaming sources and repositories',
+          icon: FLucideIcons.blocks,
+          onRun: widget.onOpenPlugins!,
         ),
     ];
 

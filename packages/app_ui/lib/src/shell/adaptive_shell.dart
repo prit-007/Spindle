@@ -19,7 +19,10 @@ import 'package:app_ui/src/screens/settings_view.dart';
 import 'package:app_ui/src/widgets/command_palette_dialog.dart';
 import 'package:app_ui/src/widgets/desktop_inspector.dart';
 import 'package:app_ui/src/widgets/mini_player.dart';
+import 'package:app_ui/src/widgets/up_next_queue_sheet.dart';
 import 'package:app_ui/src/window_size_class.dart';
+
+enum _SecondaryRoute { none, radio, plugins }
 
 class AdaptiveShell extends StatefulWidget {
   const AdaptiveShell({
@@ -35,35 +38,111 @@ class AdaptiveShell extends StatefulWidget {
   State<AdaptiveShell> createState() => _AdaptiveShellState();
 }
 
-class _AdaptiveShellState extends State<AdaptiveShell> {
+class _AdaptiveShellState extends State<AdaptiveShell>
+    with WidgetsBindingObserver {
   static const _destinations = <({String label, IconData icon})>[
     (label: 'Home', icon: FLucideIcons.house),
     (label: 'Library', icon: FLucideIcons.libraryBig),
     (label: 'Search', icon: FLucideIcons.search),
-    (label: 'Radio', icon: FLucideIcons.radio),
-    (label: 'Plugins', icon: FLucideIcons.blocks),
     (label: 'Settings', icon: FLucideIcons.settings),
   ];
 
   int _index = 0;
   bool _nowPlayingOpen = false;
   ({String title, List<Track> tracks})? _openAlbum;
+  _SecondaryRoute _secondaryRoute = _SecondaryRoute.none;
+  bool _sourcesExpanded = true;
+  bool _stationsExpanded = true;
 
-  /// Whether the screen is wide enough (≥1200dp) for the desktop inspector.
+  /// Album requested from inside Now Playing, opened once the route's pop
+  /// transition has finished so the tab tree is not rebuilt mid-animation.
+  ({String title, List<Track> tracks})? _pendingAlbumAfterPop;
+
+  /// Whether the screen is wide enough (≥840dp) for the desktop inspector.
   bool _isLargeScreen(BuildContext context) =>
-      MediaQuery.sizeOf(context).width >= 1200;
+      MediaQuery.sizeOf(context).width >= 840;
+
+  bool _inspectorVisible = true;
+  final ValueNotifier<int> _inspectorTabNotifier = ValueNotifier<int>(0);
 
   /// Tabs are built the first time they are opened, so startup does not pay
   /// for the Library, Search, Plugins and Settings trees.
   final Set<int> _visitedTabs = <int>{0};
 
   late final PerformanceMonitor _performanceMonitor;
+  final FocusNode _shellFocusNode = FocusNode();
+  final List<FocusNode> _sidebarFocusNodes = List.generate(
+    _destinations.length,
+    (_) => FocusNode(),
+  );
 
   @override
   void initState() {
     super.initState();
     _performanceMonitor = PerformanceMonitor(logger: widget.controller.logger)
       ..addListener(_onPerformanceChanged);
+    WidgetsBinding.instance.addObserver(this);
+    widget.controller.recoveryToastListenable.addListener(_onRecoveryToast);
+    widget.controller.dontRecommendUndoListenable.addListener(
+      _onDontRecommendUndo,
+    );
+    HardwareKeyboard.instance.addHandler(_handleGlobalKey);
+  }
+
+  BuildContext? _toasterContext;
+
+  void _onRecoveryToast() {
+    final event = widget.controller.recoveryToastListenable.value;
+    final ctx = _toasterContext;
+    if (!mounted || event == null || ctx == null || !ctx.mounted) return;
+    showFToast(
+      context: ctx,
+      title: Text(event.message),
+      duration: const Duration(seconds: 4),
+    );
+  }
+
+  void _onDontRecommendUndo() {
+    final event = widget.controller.dontRecommendUndoListenable.value;
+    final ctx = _toasterContext;
+    if (!mounted || event == null || ctx == null || !ctx.mounted) return;
+    showFToast(
+      context: ctx,
+      title: const Text('Removed from recommendations'),
+      suffixBuilder: (toastCtx, entry) => FButton(
+        key: const Key('dont_recommend_undo_btn'),
+        size: FButtonSizeVariant.xs,
+        variant: FButtonVariant.ghost,
+        onPress: () {
+          entry.dismiss();
+          widget.controller.undoDontRecommend(event.track);
+        },
+        child: const Text('Undo'),
+      ),
+      duration: const Duration(seconds: 4),
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      unawaited(widget.controller.flushQueueCheckpoint());
+    }
+  }
+
+  bool _handleGlobalKey(KeyEvent event) {
+    if (event is! KeyDownEvent) return false;
+    if (event.logicalKey == LogicalKeyboardKey.keyK &&
+        (HardwareKeyboard.instance.isControlPressed ||
+            HardwareKeyboard.instance.isMetaPressed)) {
+      if (!mounted || _nowPlayingOpen) return false;
+      final route = ModalRoute.of(context);
+      if (route != null && !route.isCurrent) return false;
+      unawaited(_openCommandPalette());
+      return true;
+    }
+    return false;
   }
 
   void _onPerformanceChanged() {
@@ -72,10 +151,14 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
     }
   }
 
-  void _openCommandPalette() {
+  bool _commandPaletteOpen = false;
+
+  Future<void> _openCommandPalette() async {
+    if (_commandPaletteOpen) return;
+    _commandPaletteOpen = true;
     widget.controller.logger.info('Navigation: opened command palette');
-    unawaited(
-      CommandPaletteDialog.show(
+    try {
+      await CommandPaletteDialog.show(
         context,
         controller: widget.controller,
         onOpenSearch: () {
@@ -84,16 +167,39 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
           _setNowPlaying(false);
           setState(() {
             _openAlbum = null;
+            _secondaryRoute = _SecondaryRoute.none;
             _index = 2;
             _visitedTabs.add(2);
           });
         },
-      ),
-    );
+        onOpenRadio: _openRadio,
+        onOpenPlugins: _openPlugins,
+      );
+    } finally {
+      _commandPaletteOpen = false;
+    }
+    if (mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _shellFocusNode.requestFocus();
+        }
+      });
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.controller.recoveryToastListenable.removeListener(_onRecoveryToast);
+    widget.controller.dontRecommendUndoListenable.removeListener(
+      _onDontRecommendUndo,
+    );
+    HardwareKeyboard.instance.removeHandler(_handleGlobalKey);
+    _shellFocusNode.dispose();
+    for (final node in _sidebarFocusNodes) {
+      node.dispose();
+    }
+    _inspectorTabNotifier.dispose();
     _performanceMonitor
       ..removeListener(_onPerformanceChanged)
       ..dispose();
@@ -104,7 +210,41 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
     widget.controller.logger.info('Navigation: opened album "$title"');
     // Keep album as an in-shell state swap so tab ticker/hero modes remain
     // deterministic (and tests/pumpAndSettle are stable).
-    setState(() => _openAlbum = (title: title, tracks: tracks));
+    setState(() {
+      _secondaryRoute = _SecondaryRoute.none;
+      _openAlbum = (title: title, tracks: tracks);
+    });
+  }
+
+  void _openRadio() {
+    HapticFeedback.selectionClick();
+    widget.controller.logger.info('Navigation: opened Radio');
+    widget.controller.setNowPlayingVisible(false);
+    _setNowPlaying(false);
+    setState(() {
+      _openAlbum = null;
+      _secondaryRoute = _SecondaryRoute.radio;
+    });
+  }
+
+  void _openPlugins() {
+    HapticFeedback.selectionClick();
+    widget.controller.logger.info('Navigation: opened Plugins');
+    widget.controller.setNowPlayingVisible(false);
+    _setNowPlaying(false);
+    setState(() {
+      _openAlbum = null;
+      _secondaryRoute = _SecondaryRoute.plugins;
+    });
+  }
+
+  String _currentShellTitle() {
+    if (_openAlbum != null) return _openAlbum!.title;
+    return switch (_secondaryRoute) {
+      _SecondaryRoute.radio => 'Radio',
+      _SecondaryRoute.plugins => 'Plugins',
+      _SecondaryRoute.none => _destinations[_index].label,
+    };
   }
 
   void _handleBack() {
@@ -118,6 +258,11 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
       setState(() => _openAlbum = null);
       return;
     }
+    if (_secondaryRoute != _SecondaryRoute.none) {
+      widget.controller.logger.info('Navigation: closed secondary view');
+      setState(() => _secondaryRoute = _SecondaryRoute.none);
+      return;
+    }
     if (_index != 0) {
       widget.controller.logger.info('Navigation: back to Home');
       setState(() => _index = 0);
@@ -128,7 +273,9 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
   }
 
   void _openTab(int index, String label) {
-    if (index != _index || _nowPlayingOpen) {
+    if (index != _index ||
+        _nowPlayingOpen ||
+        _secondaryRoute != _SecondaryRoute.none) {
       HapticFeedback.selectionClick();
     }
     widget.controller.logger.info('Navigation: opened $label');
@@ -137,6 +284,7 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
     setState(() {
       _index = index;
       _openAlbum = null;
+      _secondaryRoute = _SecondaryRoute.none;
       _visitedTabs.add(index);
     });
   }
@@ -146,6 +294,7 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
       0 => HomeView(
         controller: widget.controller,
         onOpenAlbum: _openAlbumView,
+        onOpenRadio: _openRadio,
       ),
       1 => LibraryView(
         controller: widget.controller,
@@ -155,16 +304,14 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
         controller: widget.controller,
         onOpenAlbum: _openAlbumView,
       ),
-      3 => RadioScreen(controller: widget.controller),
-      4 => PluginsView(controller: widget.controller),
       _ => SettingsView(
         controller: widget.controller,
-        onOpenPlugins: () => _openTab(4, 'Plugins'),
+        onOpenPlugins: _openPlugins,
       ),
     };
   }
 
-  Future<void> _openNowPlaying({Rect? sourceRect}) async {
+  Future<void> _openNowPlaying({bool openQueueSheet = false}) async {
     if (_nowPlayingOpen) return;
     HapticFeedback.selectionClick();
     widget.controller.logger.info('Navigation: opened Now Playing');
@@ -172,32 +319,46 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
     setState(() => _nowPlayingOpen = true);
     final navigator = Navigator.maybeOf(context);
     if (navigator == null) return;
-    await navigator.push(
-      SectionMorphRoute<void>(
-        sourceRect: sourceRect,
-        sourceRadius: 20,
-        reducedMotion: _performanceMonitor.liteMode,
-        destinationBuilder: (_) => NowPlayingView(
-          controller: widget.controller,
-          liteMode: _performanceMonitor.liteMode,
-          onOpenAlbum: (albumTitle, tracks) {
-            HapticFeedback.selectionClick();
-            widget.controller.setNowPlayingVisible(false);
-            setState(() => _nowPlayingOpen = false);
-            _openAlbumView(albumTitle, tracks);
-          },
-          onClose: () {
-            widget.controller.setNowPlayingVisible(false);
-            setState(() => _nowPlayingOpen = false);
-            Navigator.of(context).pop();
-          },
-        ),
+    final route = SectionMorphRoute<void>(
+      reducedMotion: _performanceMonitor.liteMode,
+      destinationBuilder: (_) => NowPlayingView(
+        controller: widget.controller,
+        liteMode: _performanceMonitor.liteMode,
+        openQueueOnInit: openQueueSheet,
+        onOpenAlbum: (albumTitle, tracks) {
+          HapticFeedback.selectionClick();
+          // Open the album only after Now Playing has animated away.
+          _pendingAlbumAfterPop = (title: albumTitle, tracks: tracks);
+          _closeNowPlayingRoute();
+        },
+        onClose: _closeNowPlayingRoute,
       ),
     );
-    if (mounted) {
-      widget.controller.setNowPlayingVisible(false);
-      setState(() => _nowPlayingOpen = false);
-    }
+    await Future.wait<void>([
+      navigator.push(route),
+      route.completed,
+    ]);
+    if (!mounted) return;
+    _finishNowPlayingClose();
+  }
+
+  /// Pops the Now Playing route without touching shell state. Tickers and the
+  /// `IndexedStack` stay gated until the reverse transition completes, so the
+  /// offstage tabs are not rebuilt/re-enabled during the pop animation.
+  void _closeNowPlayingRoute() {
+    Navigator.maybeOf(context)?.pop();
+  }
+
+  void _finishNowPlayingClose() {
+    final pending = _pendingAlbumAfterPop;
+    _pendingAlbumAfterPop = null;
+    widget.controller.setNowPlayingVisible(false);
+    setState(() {
+      _nowPlayingOpen = false;
+      if (pending != null) {
+        _openAlbum = pending;
+      }
+    });
   }
 
   void _setNowPlaying(bool open) {
@@ -205,9 +366,9 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
       unawaited(_openNowPlaying());
     } else {
       if (!_nowPlayingOpen) return;
-      widget.controller.setNowPlayingVisible(false);
-      setState(() => _nowPlayingOpen = false);
-      Navigator.maybeOf(context)?.pop();
+      // The state restore happens after the pop animation in
+      // `_finishNowPlayingClose`, keeping offstage tabs frozen mid-transition.
+      _closeNowPlayingRoute();
     }
   }
 
@@ -226,10 +387,14 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
               if (compact)
                 _ImmersiveTopHeader(
                   key: const Key('immersive_shell_header'),
-                  title: _openAlbum?.title ?? _destinations[_index].label,
+                  title: _currentShellTitle(),
                   controller: widget.controller,
-                  onBack: _openAlbum != null
-                      ? () => setState(() => _openAlbum = null)
+                  onBack: _openAlbum != null ||
+                          _secondaryRoute != _SecondaryRoute.none
+                      ? () => setState(() {
+                            _openAlbum = null;
+                            _secondaryRoute = _SecondaryRoute.none;
+                          })
                       : null,
                 ),
               Expanded(
@@ -239,10 +404,16 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
           ),
         ),
         // Inspector panel on the right.
-        Expanded(
-          flex: 1,
-          child: DesktopInspector(controller: widget.controller),
-        ),
+        if (_inspectorVisible)
+          SizedBox(
+            width: MediaQuery.sizeOf(context).width >= 1200 ? 340 : 280,
+            child: DesktopInspector(
+              controller: widget.controller,
+              tabNotifier: _inspectorTabNotifier,
+              onClose: () => setState(() => _inspectorVisible = false),
+              onOpenAlbum: _openAlbumView,
+            ),
+          ),
       ],
     );
   }
@@ -269,17 +440,24 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
     // nothing until the person opens them.
     final tabs = IndexedStack(
       key: const Key('shell_indexed_stack'),
-      index: _openAlbum == null ? _index : null,
+      index: _openAlbum == null && _secondaryRoute == _SecondaryRoute.none
+          ? _index
+          : null,
       children: [
         for (var i = 0; i < _destinations.length; i++)
           TickerMode(
             key: Key('shell_tab_ticker_$i'),
-            enabled: i == _index && !_nowPlayingOpen && _openAlbum == null,
+            enabled: i == _index &&
+                !_nowPlayingOpen &&
+                _openAlbum == null &&
+                _secondaryRoute == _SecondaryRoute.none,
             child: _visitedTabs.contains(i)
                 // Only the visible tab may contribute heroes: two alive tabs
                 // can show the same artwork and would collide on the tag.
                 ? HeroMode(
-                    enabled: i == _index && _openAlbum == null,
+                    enabled: i == _index &&
+                        _openAlbum == null &&
+                        _secondaryRoute == _SecondaryRoute.none,
                     child: _buildTabRoot(i),
                   )
                 : const SizedBox.shrink(),
@@ -287,12 +465,25 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
       ],
     );
 
-    // The album is a sibling of the tabs so it can own its ticker mode and
-    // keep the (background) tabs from ticking while it is open.
+    // The album / secondary views are siblings of the tabs so they can own
+    // their ticker mode and keep background tabs from ticking while open.
     final Widget body = Stack(
       fit: StackFit.expand,
       children: [
         tabs,
+        TickerMode(
+          key: const Key('shell_secondary_ticker'),
+          enabled: _openAlbum == null &&
+              _secondaryRoute != _SecondaryRoute.none &&
+              !_nowPlayingOpen,
+          child: switch (_secondaryRoute) {
+            _SecondaryRoute.radio => RadioScreen(controller: widget.controller),
+            _SecondaryRoute.plugins => PluginsView(
+                controller: widget.controller,
+              ),
+            _SecondaryRoute.none => const SizedBox.shrink(),
+          },
+        ),
         TickerMode(
           key: const Key('shell_album_ticker'),
           enabled: _openAlbum != null && !_nowPlayingOpen,
@@ -359,10 +550,14 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
                       if (compact)
                         _ImmersiveTopHeader(
                           key: const Key('immersive_shell_header'),
-                          title: _openAlbum?.title ?? _destinations[_index].label,
+                          title: _currentShellTitle(),
                           controller: widget.controller,
-                          onBack: _openAlbum != null
-                              ? () => setState(() => _openAlbum = null)
+                          onBack: _openAlbum != null ||
+                                  _secondaryRoute != _SecondaryRoute.none
+                              ? () => setState(() {
+                                    _openAlbum = null;
+                                    _secondaryRoute = _SecondaryRoute.none;
+                                  })
                               : null,
                         ),
                       Expanded(
@@ -379,7 +574,22 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
           bottom: 0,
           child: MiniPlayer(
             controller: widget.controller,
-            onOpenNowPlaying: (sourceRect) => _openNowPlaying(sourceRect: sourceRect),
+            onOpenNowPlaying: (_) => _openNowPlaying(),
+            onOpenUpNext: () {
+              if (_isLargeScreen(context)) {
+                setState(() => _inspectorVisible = true);
+                _inspectorTabNotifier.value = 1;
+              } else {
+                unawaited(
+                  showQuickUpNextSheet(
+                    context: context,
+                    controller: widget.controller,
+                    onOpenFullQueue: () =>
+                        _openNowPlaying(openQueueSheet: true),
+                  ),
+                );
+              }
+            },
           ),
         ),
       ],
@@ -405,42 +615,147 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
           )
         : FScaffold(
             key: const ValueKey('shell_root'),
-            sidebar: FSidebar(
-              header: const Padding(
-                padding: EdgeInsets.fromLTRB(16, 20, 16, 12),
-                child: Text(
-                  'Music Player',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-                ),
-              ),
-              children: [
-                for (final (index, destination) in _destinations.indexed)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    child: FSidebarItem(
-                      icon: Icon(destination.icon),
-                      label: index == 3 &&
-                              widget.controller.activePluginCount > 0
-                          ? Row(
-                              children: [
-                                Text(destination.label),
-                                const Spacer(),
-                                FBadge(
-                                  variant: FBadgeVariant.secondary,
-                                  child: Text(
-                                    '${widget.controller.activePluginCount} active',
-                                  ),
-                                ),
-                              ],
-                            )
-                          : Text(destination.label),
-                      selected: _index == index && _openAlbum == null,
-                      onPress: () => _openTab(index, destination.label),
+            sidebar: CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+                    FocusManager.instance.primaryFocus?.nextFocus(),
+                const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+                    FocusManager.instance.primaryFocus?.previousFocus(),
+              },
+              child: FocusTraversalGroup(
+                policy: OrderedTraversalPolicy(),
+                child: FSidebar(
+                  header: const Padding(
+                    padding: EdgeInsets.fromLTRB(16, 20, 16, 12),
+                    child: Text(
+                      'Music Player',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                     ),
                   ),
+                  children: [
+                    for (final (index, destination) in _destinations.indexed)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        child: FSidebarItem(
+                          key: Key(
+                            'sidebar_item_${destination.label.toLowerCase()}',
+                          ),
+                          focusNode: _sidebarFocusNodes[index],
+                          icon: Icon(destination.icon),
+                          label: Text(destination.label),
+                          selected: _index == index &&
+                              _openAlbum == null &&
+                              _secondaryRoute == _SecondaryRoute.none,
+                          onPress: () => _openTab(index, destination.label),
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 12, 4),
+                      child: GestureDetector(
+                        key: const Key('sidebar_sources_toggle'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () =>
+                            setState(() => _sourcesExpanded = !_sourcesExpanded),
+                        child: Row(
+                          children: [
+                            Text(
+                              'SOURCES',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.2,
+                                color: context.theme.colors.mutedForeground,
+                              ),
+                            ),
+                            const Spacer(),
+                            Icon(
+                              _sourcesExpanded
+                                  ? FLucideIcons.chevronDown
+                                  : FLucideIcons.chevronRight,
+                              size: 13,
+                              color: context.theme.colors.mutedForeground,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (_sourcesExpanded)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        child: FSidebarItem(
+                          key: const Key('sidebar_item_plugins'),
+                          icon: const Icon(FLucideIcons.blocks),
+                          label: widget.controller.activePluginCount > 0
+                              ? Row(
+                                  children: [
+                                    const Text('Plugins'),
+                                    const Spacer(),
+                                    FBadge(
+                                      variant: FBadgeVariant.secondary,
+                                      child: Text(
+                                        '${widget.controller.activePluginCount} active',
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : const Text('Plugins'),
+                          selected: _secondaryRoute == _SecondaryRoute.plugins &&
+                              _openAlbum == null,
+                          onPress: _openPlugins,
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 12, 4),
+                      child: GestureDetector(
+                        key: const Key('sidebar_stations_toggle'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => setState(
+                          () => _stationsExpanded = !_stationsExpanded,
+                        ),
+                        child: Row(
+                          children: [
+                            Text(
+                              'STATIONS',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.2,
+                                color: context.theme.colors.mutedForeground,
+                              ),
+                            ),
+                            const Spacer(),
+                            Icon(
+                              _stationsExpanded
+                                  ? FLucideIcons.chevronDown
+                                  : FLucideIcons.chevronRight,
+                              size: 13,
+                              color: context.theme.colors.mutedForeground,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (_stationsExpanded)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        child: FSidebarItem(
+                          key: const Key('sidebar_item_radio'),
+                          icon: const Icon(FLucideIcons.radio),
+                          label: const Text('Radio'),
+                          selected: _secondaryRoute == _SecondaryRoute.radio &&
+                              _openAlbum == null,
+                          onPress: _openRadio,
+                        ),
+                      ),
                 if (widget.controller.pinnedItems.isNotEmpty) ...[
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
@@ -475,8 +790,10 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
                 ],
               ],
             ),
+              ),
+            ),
             header: FHeader(
-              title: Text(_openAlbum?.title ?? _destinations[_index].label),
+              title: Text(_currentShellTitle()),
             ),
             child: content,
           );
@@ -488,14 +805,18 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
           ctx.findAncestorWidgetOfExactType<EditableText>() != null;
     }
 
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) {
-          _handleBack();
-        }
-      },
-      child: CallbackShortcuts(
+    return FToaster(
+      child: Builder(
+        builder: (toasterCtx) {
+          _toasterContext = toasterCtx;
+          return PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop) {
+                _handleBack();
+              }
+            },
+            child: CallbackShortcuts(
         bindings: <ShortcutActivator, VoidCallback>{
           const SingleActivator(LogicalKeyboardKey.space): () {
             if (!isTextInputFocused()) {
@@ -533,27 +854,27 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
               );
             }
           },
-          const SingleActivator(LogicalKeyboardKey.keyK, control: true):
-              _openCommandPalette,
-          const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
-              _openCommandPalette,
         },
         child: Focus(
           autofocus: true,
-          child: Stack(
-        fit: StackFit.expand,
-        children: [
-          RepaintBoundary(
-            child: TickerMode(
-              enabled: !_nowPlayingOpen,
-              child: shellRoot,
+          focusNode: _shellFocusNode,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  RepaintBoundary(
+                    child: TickerMode(
+                      enabled: !_nowPlayingOpen,
+                      child: shellRoot,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        ],
-          ),
-        ),
-      ),
-    );
+        );
+      },
+    ),
+  );
   }
 }
 

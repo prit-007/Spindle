@@ -1,5 +1,3 @@
-import 'dart:ui' show lerpDouble;
-
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
@@ -11,19 +9,22 @@ Rect? captureSourceRect(BuildContext context) {
   return topLeft & renderObject.size;
 }
 
-/// Morphs a source card/container into a full-screen destination page.
+/// Full-screen page route used by Now Playing and other section surfaces.
 ///
-/// Unlike Hero (which flies one child), this clips and interpolates the whole
-/// destination container from [sourceRect] so sections feel like they expand in
-/// place and collapse back on pop.
+/// The transition is deliberately GPU-cheap: an opacity fade plus a small
+/// upward slide. It uses only composited transforms, so no offscreen
+/// `saveLayer` is allocated per animation frame (a dynamic full-screen
+/// `ClipRRect` around a laid-out `OverflowBox` did exactly that and caused
+/// multi-hundred-millisecond pop freezes on Android GPUs).
+///
+/// The artwork expansion is handled by `SharedArtworkHero`, whose flight runs
+/// in the navigator overlay and is independent of this route's transition.
 class SectionMorphRoute<T> extends PageRouteBuilder<T> {
   SectionMorphRoute({
-    required this.sourceRect,
     required this.destinationBuilder,
-    this.sourceRadius = 16.0,
     this.reducedMotion = false,
   }) : super(
-          opaque: false,
+          opaque: true,
           barrierDismissible: false,
           maintainState: true,
           transitionDuration: reducedMotion
@@ -35,81 +36,28 @@ class SectionMorphRoute<T> extends PageRouteBuilder<T> {
           pageBuilder: (context, animation, secondaryAnimation) =>
               destinationBuilder(context),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            final colors = FTheme.of(context).colors;
-            final screenSize = MediaQuery.sizeOf(context);
-            final fullRect = Offset.zero & screenSize;
-            final origin = sourceRect ??
-                Rect.fromCenter(
-                  center: screenSize.center(Offset.zero),
-                  width: screenSize.width * 0.88,
-                  height: screenSize.height * 0.25,
-                );
-
-            final morphCurve = CurvedAnimation(
+            final curved = CurvedAnimation(
               parent: animation,
-              curve: Curves.easeOutQuart,
+              curve: Curves.easeOutCubic,
               reverseCurve: Curves.easeInCubic,
             );
-            final contentFade = CurvedAnimation(
-              parent: animation,
-              curve: const Interval(0.22, 0.85, curve: Curves.easeOut),
-              reverseCurve: const Interval(0.0, 0.55, curve: Curves.easeIn),
-            );
 
-            return AnimatedBuilder(
-              animation: morphCurve,
-              builder: (context, _) {
-                final t = morphCurve.value;
-                final currentRect = Rect.lerp(origin, fullRect, t) ?? fullRect;
-                final currentRadius = lerpDouble(sourceRadius, 0.0, t) ?? 0.0;
-                final scrimAlpha = (0.55 * t).clamp(0.0, 0.55);
-
-                return Stack(
-                  children: [
-                    IgnorePointer(
-                      child: ColoredBox(
-                        color: Color.fromRGBO(5, 6, 8, scrimAlpha),
-                        child: const SizedBox.expand(),
-                      ),
-                    ),
-                    Positioned.fromRect(
-                      rect: currentRect,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(currentRadius),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: colors.background,
-                            border: t < 0.98
-                                ? Border.all(
-                                    color: colors.border.withValues(
-                                      alpha: (1.0 - t) * 0.8,
-                                    ),
-                                  )
-                                : null,
-                          ),
-                          child: FadeTransition(
-                            opacity: contentFade,
-                            child: OverflowBox(
-                              alignment: Alignment.topCenter,
-                              minWidth: screenSize.width,
-                              maxWidth: screenSize.width,
-                              minHeight: screenSize.height,
-                              maxHeight: screenSize.height,
-                              child: child,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              },
+            return FadeTransition(
+              opacity: curved,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0.0, 0.06),
+                  end: Offset.zero,
+                ).animate(curved),
+                child: ColoredBox(
+                  color: FTheme.of(context).colors.background,
+                  child: child,
+                ),
+              ),
             );
           },
         );
 
-  final Rect? sourceRect;
-  final double sourceRadius;
   final bool reducedMotion;
   final WidgetBuilder destinationBuilder;
 }

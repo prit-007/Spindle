@@ -7,6 +7,7 @@ import 'package:local_ai/local_ai.dart';
 import 'package:material_ui/material_ui.dart' show MaterialPageRoute;
 
 import 'package:app_ui/src/player_controller.dart';
+import 'package:app_ui/src/screens/for_you_view.dart';
 import 'package:app_ui/src/screens/listening_rewind_view.dart';
 import 'package:app_ui/src/widgets/generative_mix_cover.dart';
 import 'package:app_ui/src/widgets/editorial_hero_carousel.dart';
@@ -28,11 +29,13 @@ class HomeView extends StatefulWidget {
   const HomeView({
     required this.controller,
     required this.onOpenAlbum,
+    this.onOpenRadio,
     super.key,
   });
 
   final PlayerController controller;
   final void Function(String albumTitle, List<Track> tracks, [Rect? sourceRect]) onOpenAlbum;
+  final VoidCallback? onOpenRadio;
 
   @override
   State<HomeView> createState() => _HomeViewState();
@@ -47,24 +50,32 @@ class _HomeViewState extends State<HomeView> {
     return 'Late Night Rotation';
   }
 
-  List<Track> _applyMoodFilter(List<Track> tracks, MoodFilter mood) {
-    switch (mood) {
-      case MoodFilter.all:
-        return tracks;
-      case MoodFilter.gems:
+  List<Track> _applyShowFilter(List<Track> tracks, HomeShowFilter showFilter) {
+    final disliked = widget.controller.dislikedTrackIds;
+    final filtered = tracks
+        .where((t) => !disliked.contains(t.id))
+        .toList(growable: false);
+    switch (showFilter) {
+      case HomeShowFilter.all:
+        return filtered;
+      case HomeShowFilter.lossless:
+        return filtered
+            .where((t) =>
+                t.format == 'flac' ||
+                t.format == 'alac' ||
+                t.format == 'wav' ||
+                t.format == 'aiff' ||
+                (t.sampleRate ?? 0) >= 88200)
+            .toList(growable: false);
+      case HomeShowFilter.recent:
+        return filtered.reversed.toList(growable: false);
+      case HomeShowFilter.gems:
         final recentIds =
             widget.controller.recentlyPlayed.map((t) => t.id).toSet();
-        final gems = tracks
+        final gems = filtered
             .where((t) => !recentIds.contains(t.id))
             .toList(growable: false);
-        return gems.isEmpty ? tracks.reversed.toList(growable: false) : gems;
-      case MoodFilter.focus:
-      case MoodFilter.chill:
-      case MoodFilter.energy:
-      case MoodFilter.acoustic:
-      case MoodFilter.lateNight:
-        final aiRanked = widget.controller.aiRecommendations;
-        return aiRanked.isNotEmpty ? aiRanked : tracks;
+        return gems.isEmpty ? filtered.reversed.toList(growable: false) : gems;
     }
   }
 
@@ -78,12 +89,16 @@ class _HomeViewState extends State<HomeView> {
           return const HomeDashboardSkeleton();
         }
         final activeMood = widget.controller.homeMoodFilter;
-        final tracks = _applyMoodFilter(allTracks, activeMood);
+        final activeShowFilter = widget.controller.homeShowFilter;
+        final tracks = _applyShowFilter(allTracks, activeShowFilter);
         final recent = widget.controller.recentlyPlayed;
         final aiPicks = widget.controller.aiRecommendations;
-        final suggested = widget.controller.suggestedTracks;
+        final suggested = widget.controller.suggestedTracks
+            .where((t) => !widget.controller.dislikedTrackIds.contains(t.id))
+            .toList(growable: false);
         final width = MediaQuery.sizeOf(context).width;
         final wide = width >= 840;
+        final isSmallLibrary = allTracks.length < 20;
 
         final albums = <String, List<Track>>{};
         final artists = <String>{};
@@ -96,6 +111,9 @@ class _HomeViewState extends State<HomeView> {
         }
         final albumEntries = albums.entries.toList();
 
+        final visibleSections =
+            widget.controller.homeLayoutConfig.visibleHomeSections;
+
         final primaryContent = Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1080),
@@ -103,130 +121,55 @@ class _HomeViewState extends State<HomeView> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
               children: [
                 _header(context, allTracks.length, albums.length, artists.length),
-                const SizedBox(height: 14),
-                _filterPillStrip(context, activeMood),
-                if (activeMood != MoodFilter.all) ...[
-                  const SizedBox(height: 10),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: GestureDetector(
-                      key: const Key('active_mood_dismiss_badge'),
-                      onTap: () =>
-                          widget.controller.setHomeMoodFilter(MoodFilter.all),
-                      child: FBadge(
-                        variant: FBadgeVariant.secondary,
-                        child: Text(
-                          'Mood: ${activeMood.label} • ${tracks.length} tracks ×',
-                        ),
+                if (widget.controller.showForYouMigrationNotice) ...[
+                  const SizedBox(height: 12),
+                  FAlert(
+                    key: const Key('home_for_you_migration_notice'),
+                    icon: const Icon(FLucideIcons.sparkles),
+                    title: const Text(
+                      "We've moved AI Picks to For You. Re-enable in layout settings if you want them on Home.",
+                    ),
+                    subtitle: Align(
+                      alignment: Alignment.centerRight,
+                      child: FButton(
+                        key: const Key('dismiss_for_you_migration_btn'),
+                        size: FButtonSizeVariant.xs,
+                        variant: FButtonVariant.ghost,
+                        mainAxisSize: MainAxisSize.min,
+                        onPress: widget.controller.dismissForYouMigrationNotice,
+                        child: const Text('Dismiss'),
                       ),
                     ),
                   ),
                 ],
                 const SizedBox(height: 14),
-                if (!wide && widget.controller.pinnedItems.isNotEmpty) ...[
-                  _sectionLabel(context, 'PINNED'),
+                if (isSmallLibrary) ...[
+                  _smallLibraryCard(context),
+                ] else ...[
+                  _moodPillStrip(context, activeMood),
                   const SizedBox(height: 10),
-                  SizedBox(
-                    height: 36,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: widget.controller.pinnedItems.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 8),
-                      itemBuilder: (context, index) {
-                        final item = widget.controller.pinnedItems[index];
-                        return FButton(
-                          size: FButtonSizeVariant.sm,
-                          mainAxisSize: MainAxisSize.min,
-                          variant: FButtonVariant.outline,
-                          onPress: () => widget.controller.startRadio(),
-                          child: Text(item),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                ],
-                if (albumEntries.isNotEmpty) ...[
-                  _sectionLabel(context, 'JUMP BACK IN'),
-                  const SizedBox(height: 10),
-                  _bentoGrid(context, albumEntries, wide: wide),
-                  const SizedBox(height: 22),
-                ],
-                if (tracks.isNotEmpty) ...[
-                  _sectionLabel(context, 'QUICK PICKS'),
-                  const SizedBox(height: 10),
-                  _quickPicksMatrix(context, tracks),
-                  const SizedBox(height: 22),
-                ],
-                if (albumEntries.isNotEmpty) ...[
-                  if (wide)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          flex: 7,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _sectionLabel(context, 'ON ROTATION'),
-                              const SizedBox(height: 10),
-                              _onRotationCarousel(context, albumEntries),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          flex: 3,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _sectionLabel(context, 'LISTENING PULSE'),
-                              const SizedBox(height: 10),
-                              _listeningPulseCard(
-                                context,
-                                allTracks,
-                                recent,
-                                activeMood,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    )
-                  else ...[
-                    _sectionLabel(context, 'ON ROTATION'),
-                    const SizedBox(height: 10),
-                    _onRotationCarousel(context, albumEntries),
-                    const SizedBox(height: 18),
-                    _sectionLabel(context, 'LISTENING PULSE'),
-                    const SizedBox(height: 10),
-                    _listeningPulseCard(
+                  _showFilterStrip(context, activeShowFilter),
+                  const SizedBox(height: 16),
+                  for (final section in visibleSections)
+                    ..._buildHomeSection(
                       context,
-                      allTracks,
-                      recent,
-                      activeMood,
+                      section.id,
+                      allTracks: allTracks,
+                      tracks: tracks,
+                      albumEntries: albumEntries,
+                      recent: recent,
+                      aiPicks: aiPicks,
+                      suggested: suggested,
+                      activeMood: activeMood,
+                      wide: wide,
                     ),
+                  _rewindEntryCard(context),
+                  if (widget.onOpenRadio != null ||
+                      widget.controller.radioStations.isNotEmpty ||
+                      allTracks.any((t) => t.isLiveStream)) ...[
+                    const SizedBox(height: 16),
+                    _liveRadioSection(context, allTracks),
                   ],
-                  const SizedBox(height: 22),
-                ],
-                _rewindEntryCard(context),
-                const SizedBox(height: 8),
-                if (tracks.isNotEmpty) ...[
-                  _sectionLabel(context, 'SONIC MIXES'),
-                  const SizedBox(height: 10),
-                  _sonicMixesShelf(context, tracks, recent),
-                ],
-                if (aiPicks.isNotEmpty) ...[
-                  const SizedBox(height: 22),
-                  _sectionLabel(context, 'AI PICKS FOR YOU'),
-                  const SizedBox(height: 10),
-                  _suggestedOnlineShelf(context, aiPicks),
-                ],
-                if (suggested.isNotEmpty) ...[
-                  const SizedBox(height: 22),
-                  _sectionLabel(context, 'AUTO-SUGGESTED ONLINE'),
-                  const SizedBox(height: 10),
-                  _suggestedOnlineShelf(context, suggested),
                 ],
               ],
             ),
@@ -328,6 +271,25 @@ class _HomeViewState extends State<HomeView> {
                     child: const Text('Shuffle'),
                   ),
                   FButton(
+                    key: const Key('home_for_you_btn'),
+                    variant: FButtonVariant.secondary,
+                    size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.min,
+                    prefix: const Icon(FLucideIcons.sparkles, size: 16),
+                    onPress: () {
+                      widget.controller.logger.info('Navigation: opened For You');
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => ForYouView(
+                            controller: widget.controller,
+                            onOpenAlbum: widget.onOpenAlbum,
+                          ),
+                        ),
+                      );
+                    },
+                    child: const Text('For You'),
+                  ),
+                  FButton(
                       key: const Key('home_edit_layout_btn'),
                       variant: FButtonVariant.outline,
                       size: FButtonSizeVariant.sm,
@@ -382,6 +344,65 @@ class _HomeViewState extends State<HomeView> {
   }
 
   /// Editorial entry card that pushes [ListeningRewindView].
+  Widget _liveRadioSection(BuildContext context, List<Track> allTracks) {
+    final colors = context.theme.colors;
+    final seen = <String>{};
+    final stations = <Track>[
+      for (final t in allTracks)
+        if (t.isLiveStream && seen.add('${t.sourceId}:${t.id}')) t,
+      for (final t in widget.controller.radioStations)
+        if (seen.add('${t.sourceId}:${t.id}')) t,
+    ];
+    return GlassSurface(
+      borderRadius: BorderRadius.circular(18),
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: colors.primary.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(FLucideIcons.radio, size: 20, color: colors.primary),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Live Radio & Stations',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: colors.foreground,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  stations.isEmpty
+                      ? 'Discover live streams or start an AI radio mix'
+                      : '${stations.length} station${stations.length == 1 ? '' : 's'} ready to stream',
+                  style: TextStyle(fontSize: 12, color: colors.mutedForeground),
+                ),
+              ],
+            ),
+          ),
+          if (widget.onOpenRadio != null)
+            FButton(
+              key: const Key('home_browse_stations_btn'),
+              size: FButtonSizeVariant.sm,
+              variant: FButtonVariant.outline,
+              onPress: widget.onOpenRadio,
+              child: const Text('Browse Stations'),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _rewindEntryCard(BuildContext context) {
     final colors = context.theme.colors;
     final accent = widget.controller.activeAccentColor(colors.primary);
@@ -452,35 +473,255 @@ class _HomeViewState extends State<HomeView> {
     );
   }
 
-  Widget _filterPillStrip(BuildContext context, MoodFilter activeMood) {
-    return SizedBox(
-      height: 44,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 2),
-        itemCount: MoodFilter.values.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final mood = MoodFilter.values[index];
-          final selected = activeMood == mood;
-          return Center(
-            child: FButton(
-              size: FButtonSizeVariant.xs,
-              mainAxisSize: MainAxisSize.min,
-              variant: selected ? FButtonVariant.primary : FButtonVariant.outline,
-              onPress: () => widget.controller.setHomeMoodFilter(mood),
-              child: Text(
-                mood.label,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  height: 1.1,
+  Widget _smallLibraryCard(BuildContext context) {
+    final colors = context.theme.colors;
+    return GlassSurface(
+      key: const Key('home_small_library_card'),
+      borderRadius: BorderRadius.circular(18),
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(FLucideIcons.music, size: 20, color: colors.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Your library is small. Add more music, or open Sources to connect a server.',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: colors.foreground,
+                  ),
                 ),
               ),
+            ],
+          ),
+          if (widget.controller.canRescanLibrary) ...[
+            const SizedBox(height: 12),
+            FButton(
+              size: FButtonSizeVariant.sm,
+              mainAxisSize: MainAxisSize.min,
+              onPress: widget.controller.rescanLibrary,
+              child: const Text('Rescan Library'),
             ),
-          );
-        },
+          ],
+        ],
       ),
+    );
+  }
+
+  List<Widget> _buildHomeSection(
+    BuildContext context,
+    String id, {
+    required List<Track> allTracks,
+    required List<Track> tracks,
+    required List<MapEntry<String, List<Track>>> albumEntries,
+    required List<Track> recent,
+    required List<Track> aiPicks,
+    required List<Track> suggested,
+    required MoodFilter activeMood,
+    required bool wide,
+  }) {
+    switch (id) {
+      case 'pinned':
+        if (wide || widget.controller.pinnedItems.isEmpty) return const [];
+        return [
+          _sectionLabel(context, 'PINNED'),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 36,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: widget.controller.pinnedItems.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final item = widget.controller.pinnedItems[index];
+                return FButton(
+                  size: FButtonSizeVariant.sm,
+                  mainAxisSize: MainAxisSize.min,
+                  variant: FButtonVariant.outline,
+                  onPress: () => widget.controller.startRadio(),
+                  child: Text(item),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 18),
+        ];
+      case 'jump_back_in':
+        if (albumEntries.isEmpty) return const [];
+        return [
+          _sectionLabel(
+            context,
+            'JUMP BACK IN',
+            reason: HomeShelfReasons.jumpBackIn,
+          ),
+          const SizedBox(height: 10),
+          _bentoGrid(context, albumEntries, wide: wide),
+          const SizedBox(height: 22),
+        ];
+      case 'quick_picks':
+        if (tracks.isEmpty) return const [];
+        return [
+          _sectionLabel(
+            context,
+            'QUICK PICKS',
+            reason: HomeShelfReasons.quickPicks,
+          ),
+          const SizedBox(height: 10),
+          _quickPicksMatrix(context, tracks),
+          const SizedBox(height: 22),
+        ];
+      case 'on_rotation':
+        if (albumEntries.isEmpty) return const [];
+        return [
+          _sectionLabel(context, 'YOUR ALBUMS'),
+          const SizedBox(height: 10),
+          _onRotationCarousel(context, albumEntries),
+          const SizedBox(height: 22),
+        ];
+      case 'listening_pulse':
+        return [
+          _sectionLabel(context, 'LISTENING PULSE'),
+          const SizedBox(height: 10),
+          _listeningPulseCard(context, allTracks, recent, activeMood),
+          const SizedBox(height: 22),
+        ];
+      case 'sonic_mixes':
+        if (tracks.isEmpty) return const [];
+        return [
+          _sectionLabel(
+            context,
+            'SONIC MIXES',
+            reason: HomeShelfReasons.sonicMixes,
+          ),
+          const SizedBox(height: 10),
+          _sonicMixesShelf(context, tracks, recent),
+          const SizedBox(height: 22),
+        ];
+      case 'ai_picks':
+        if (aiPicks.isEmpty) return const [];
+        return [
+          _sectionLabel(context, 'AI PICKS FOR YOU'),
+          const SizedBox(height: 10),
+          _suggestedOnlineShelf(context, aiPicks),
+          const SizedBox(height: 22),
+        ];
+      case 'auto_suggested_online':
+        if (suggested.isEmpty) return const [];
+        return [
+          _sectionLabel(context, 'AUTO-SUGGESTED ONLINE'),
+          const SizedBox(height: 10),
+          _suggestedOnlineShelf(context, suggested),
+          const SizedBox(height: 22),
+        ];
+      default:
+        return const [];
+    }
+  }
+
+  Widget _moodPillStrip(BuildContext context, MoodFilter activeMood) {
+    final moods = MoodFilter.values
+        .where((m) => m != MoodFilter.gems)
+        .toList(growable: false);
+    return Column(
+      key: const Key('home_mood_row'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Mood',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.8,
+            color: context.theme.colors.mutedForeground,
+          ),
+        ),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 40,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            itemCount: moods.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, index) {
+              final mood = moods[index];
+              final selected = activeMood == mood;
+              return Center(
+                child: FButton(
+                  key: Key('mood_pill_${mood.name}'),
+                  size: FButtonSizeVariant.xs,
+                  mainAxisSize: MainAxisSize.min,
+                  variant:
+                      selected ? FButtonVariant.primary : FButtonVariant.outline,
+                  onPress: () => widget.controller.setHomeMoodFilter(mood),
+                  child: Text(
+                    mood.label,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      height: 1.1,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _showFilterStrip(BuildContext context, HomeShowFilter activeFilter) {
+    return Column(
+      key: const Key('home_show_filter_row'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Show',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.8,
+            color: context.theme.colors.mutedForeground,
+          ),
+        ),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 40,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            itemCount: HomeShowFilter.values.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, index) {
+              final filter = HomeShowFilter.values[index];
+              final selected = activeFilter == filter;
+              return Center(
+                child: FButton(
+                  key: Key('show_pill_${filter.name}'),
+                  size: FButtonSizeVariant.xs,
+                  mainAxisSize: MainAxisSize.min,
+                  variant:
+                      selected ? FButtonVariant.primary : FButtonVariant.outline,
+                  onPress: () => widget.controller.setHomeShowFilter(filter),
+                  child: Text(
+                    filter.label,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      height: 1.1,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
@@ -985,13 +1226,32 @@ class _HomeViewState extends State<HomeView> {
     );
   }
 
-  Widget _sectionLabel(BuildContext context, String title) => Text(
-    title,
-    style: TextStyle(
-      fontSize: 12,
-      fontWeight: FontWeight.w700,
-      letterSpacing: 1.2,
-      color: context.theme.colors.mutedForeground,
-    ),
-  );
+  Widget _sectionLabel(BuildContext context, String title, {String? reason}) {
+    final colors = context.theme.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.2,
+            color: colors.mutedForeground,
+          ),
+        ),
+        if (reason != null) ...[
+          const SizedBox(height: 2),
+          Text(
+            reason,
+            style: TextStyle(
+              fontSize: 12,
+              color: colors.mutedForeground.withValues(alpha: 0.8),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 }

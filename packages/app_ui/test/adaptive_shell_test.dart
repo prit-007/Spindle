@@ -1,9 +1,8 @@
+import 'package:app_ui/app_ui.dart';
+import 'package:core_domain/core_domain.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-
-import 'package:app_ui/src/app.dart';
-import 'package:app_ui/src/screens/settings_view.dart';
 
 bool _tickerEnabled(WidgetTester tester, String key) {
   final finder = find.byKey(Key(key), skipOffstage: false);
@@ -18,7 +17,20 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MusicPlayerApp());
+    final tracks = [
+      ...PlayerController.demoLibrary,
+      for (var i = 0; i < 15; i++)
+        Track(
+          id: 'extra_$i',
+          title: 'Extra $i',
+          artist: 'Artist $i',
+          album: 'Extra Album ${i % 3}',
+          duration: const Duration(minutes: 3),
+        ),
+    ];
+    final controller = PlayerController(libraryTracks: tracks);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MusicPlayerApp(controller: controller));
     await tester.pumpAndSettle();
 
     expect(find.byType(SettingsView, skipOffstage: false), findsNothing);
@@ -35,7 +47,20 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MusicPlayerApp());
+    final tracks = [
+      ...PlayerController.demoLibrary,
+      for (var i = 0; i < 15; i++)
+        Track(
+          id: 'extra_$i',
+          title: 'Extra $i',
+          artist: 'Artist $i',
+          album: 'Extra Album ${i % 3}',
+          duration: const Duration(minutes: 3),
+        ),
+    ];
+    final controller = PlayerController(libraryTracks: tracks);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MusicPlayerApp(controller: controller));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Search').last);
@@ -59,17 +84,30 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MusicPlayerApp());
+    final tracks = [
+      ...PlayerController.demoLibrary,
+      for (var i = 0; i < 15; i++)
+        Track(
+          id: 'extra_$i',
+          title: 'Extra $i',
+          artist: 'Artist $i',
+          album: 'Extra Album ${i % 3}',
+          duration: const Duration(minutes: 3),
+        ),
+    ];
+    final controller = PlayerController(libraryTracks: tracks);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MusicPlayerApp(controller: controller));
     await tester.pumpAndSettle();
 
     expect(_tickerEnabled(tester, 'shell_tab_ticker_0'), isTrue);
-    expect(_tickerEnabled(tester, 'shell_tab_ticker_5'), isFalse);
+    expect(_tickerEnabled(tester, 'shell_tab_ticker_3'), isFalse);
 
     await tester.tap(find.text('Settings').last);
     await tester.pumpAndSettle();
 
     expect(_tickerEnabled(tester, 'shell_tab_ticker_0'), isFalse);
-    expect(_tickerEnabled(tester, 'shell_tab_ticker_5'), isTrue);
+    expect(_tickerEnabled(tester, 'shell_tab_ticker_3'), isTrue);
     expect(_tickerEnabled(tester, 'shell_album_ticker'), isFalse);
   });
 
@@ -79,9 +117,24 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MusicPlayerApp());
+    final tracks = [
+      ...PlayerController.demoLibrary,
+      for (var i = 0; i < 15; i++)
+        Track(
+          id: 'extra_$i',
+          title: 'Extra $i',
+          artist: 'Artist $i',
+          album: 'Extra Album ${i % 3}',
+          duration: const Duration(minutes: 3),
+        ),
+    ];
+    final controller = PlayerController(libraryTracks: tracks);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MusicPlayerApp(controller: controller));
     await tester.pumpAndSettle();
 
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -250));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Neon'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('album_back_button')), findsOneWidget);

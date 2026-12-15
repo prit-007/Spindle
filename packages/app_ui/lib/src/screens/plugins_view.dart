@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import 'package:app_ui/src/player_controller.dart';
+import 'package:app_ui/src/plugins/capability_labels.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/studio_skeleton.dart';
 
@@ -303,7 +304,7 @@ class _PluginsViewState extends State<PluginsView> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${builtIn.length} core sources • ${external.length} .mplug extensions • Smart Replace ${controller.smartReplaceEnabled ? "ON" : "OFF"}',
+                      '${builtIn.length} core sources • ${external.length} .mplug extensions • Automatic fallback ${controller.smartReplaceEnabled ? "ON" : "OFF"}',
                       style: TextStyle(
                         fontSize: 11,
                         color: context.theme.colors.mutedForeground,
@@ -398,12 +399,7 @@ class _PluginsViewState extends State<PluginsView> {
       PluginHealthStatus.error => colors.destructive,
       PluginHealthStatus.disabled => colors.mutedForeground,
     };
-    final statusLabel = switch (health) {
-      PluginHealthStatus.connected => 'Connected',
-      PluginHealthStatus.unconfigured => 'Needs Setup',
-      PluginHealthStatus.error => 'Auth Error',
-      PluginHealthStatus.disabled => 'Disabled',
-    };
+    final statusLabel = pluginHealthLabel(health);
 
     return GlassSurface(
       borderRadius: BorderRadius.circular(16),
@@ -762,6 +758,7 @@ class _PluginsViewState extends State<PluginsView> {
                         onPress: () => _showAllowlistDialog(
                           context,
                           item.manifest,
+                          repositoryUrl: item.downloadUrl?.toString(),
                           onConfirm: () => _installWithFeedback(item),
                         ),
                         child: const Text('Update'),
@@ -780,6 +777,7 @@ class _PluginsViewState extends State<PluginsView> {
                         onPress: () => _showAllowlistDialog(
                           context,
                           item.manifest,
+                          repositoryUrl: item.downloadUrl?.toString(),
                           onConfirm: () => _installWithFeedback(item),
                         ),
                         child: const Text('Install'),
@@ -814,27 +812,27 @@ class _PluginsViewState extends State<PluginsView> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Expanded(
-                      child: Text(
-                        'Smart Replace Failover',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
+                      const Expanded(
+                        child: Text(
+                          'Automatic fallback',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                    ),
-                    FSwitch(
-                      key: const Key('smart_replace_switch'),
-                      value: controller.smartReplaceEnabled,
-                      onChange: controller.toggleSmartReplace,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'When a stream fails or expires, automatically resolve a matching track from the next enabled source below.',
-                  style: TextStyle(fontSize: 12, color: colors.mutedForeground),
-                ),
+                      FSwitch(
+                        key: const Key('smart_replace_switch'),
+                        value: controller.smartReplaceEnabled,
+                        onChange: controller.toggleSmartReplace,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'If a source fails, try the next one in your priority order.',
+                    style: TextStyle(fontSize: 12, color: colors.mutedForeground),
+                  ),
               ],
             ),
           ),
@@ -945,8 +943,12 @@ class _PluginsViewState extends State<PluginsView> {
     BuildContext context,
     PluginManifest manifest, {
     bool readOnly = false,
+    String? repositoryUrl,
     Future<void> Function()? onConfirm,
   }) {
+    final hasWildcardDomain = manifest.allowedDomains.any(
+      (d) => d.trim().isEmpty || d.contains('*'),
+    );
     return showFDialog<void>(
       context: context,
       builder: (dialogCtx, style, animation) => Center(
@@ -964,13 +966,31 @@ class _PluginsViewState extends State<PluginsView> {
                     FAlert(
                       key: const Key('sandbox_allowlist_alert'),
                       icon: const Icon(FLucideIcons.lock),
+                      variant: hasWildcardDomain
+                          ? FAlertVariant.destructive
+                          : FAlertVariant.primary,
                       title: Text('${manifest.name} Domain Allowlist'),
                       subtitle: Text(
-                        manifest.allowedDomains.isEmpty
-                            ? 'No external network domains declared.'
-                            : 'Allowed hosts: ${manifest.allowedDomains.join(', ')}',
+                        hasWildcardDomain
+                            ? 'Wildcard domains are rejected for security.'
+                            : manifest.allowedDomains.isEmpty
+                                ? 'No external network domains declared.'
+                                : 'This plugin can connect to: ${manifest.allowedDomains.join(', ')}.',
                       ),
                     ),
+                    if (repositoryUrl != null && repositoryUrl.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'Source: $repositoryUrl',
+                        key: const Key('allowlist_repo_url'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: context.theme.colors.primary,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     Text(
                       'This plugin runs inside an isolated sandbox with zero access to your local files, SQLite database, or credentials outside the domains listed above.',
@@ -998,11 +1018,13 @@ class _PluginsViewState extends State<PluginsView> {
                             variant: FButtonVariant.primary,
                             size: FButtonSizeVariant.sm,
                             mainAxisSize: MainAxisSize.min,
-                            onPress: () async {
-                              Navigator.of(dialogCtx).pop();
-                              await onConfirm();
-                            },
-                            child: const Text('Allow & Install'),
+                            onPress: hasWildcardDomain
+                                ? null
+                                : () async {
+                                    Navigator.of(dialogCtx).pop();
+                                    await onConfirm();
+                                  },
+                            child: const Text('Install'),
                           ),
                       ],
                     ),
@@ -1215,17 +1237,7 @@ class _PluginsViewState extends State<PluginsView> {
         _ => FLucideIcons.disc3,
       };
 
-  String _capLabel(PluginCapability cap) => switch (cap) {
-        PluginCapability.contentResolver => 'Audio',
-        PluginCapability.chartProvider => 'Charts',
-        PluginCapability.lyricsProvider => 'Lyrics',
-        PluginCapability.searchSuggestionProvider => 'Suggest',
-        PluginCapability.contentImporter => 'Importer',
-        PluginCapability.liveStreamProvider => 'Live Radio',
-        PluginCapability.scrobbler => 'Scrobbler',
-        PluginCapability.metadataProvider => 'Metadata',
-        PluginCapability.audioSource => 'Audio Source',
-      };
+  String _capLabel(PluginCapability cap) => capabilityLabel(cap);
 }
 
 class _PluginConfigDrawer extends StatefulWidget {

@@ -1,26 +1,75 @@
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/lyrics_view.dart';
-import 'package:app_ui/src/widgets/track_artwork.dart';
+import 'package:app_ui/src/widgets/signal_path_panel.dart';
+import 'package:app_ui/src/widgets/up_next_queue_sheet.dart';
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
-/// Desktop inspector panel showing Lyrics and Up Next beside main content.
-///
-/// Shown at breakpoints ≥1200dp (WindowSizeClass.large / extraLarge) to the
-/// right of the main tab content.
-class DesktopInspector extends StatelessWidget {
+/// Desktop inspector panel showing Lyrics, Up Next, and Signal Path (Info)
+/// beside main content on breakpoints ≥840dp.
+class DesktopInspector extends StatefulWidget {
   const DesktopInspector({
     required this.controller,
+    this.tabNotifier,
+    this.onClose,
+    this.onOpenAlbum,
     super.key,
   });
 
   final PlayerController controller;
+  final ValueNotifier<int>? tabNotifier;
+  final VoidCallback? onClose;
+  final void Function(String albumTitle, List<Track> tracks)? onOpenAlbum;
+
+  @override
+  State<DesktopInspector> createState() => _DesktopInspectorState();
+}
+
+class _DesktopInspectorState extends State<DesktopInspector> {
+  late ValueNotifier<int> _tabNotifier;
+  late bool _ownsNotifier;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsNotifier = widget.tabNotifier == null;
+    _tabNotifier = widget.tabNotifier ?? ValueNotifier<int>(0);
+    _tabNotifier.addListener(_onTabChanged);
+  }
+
+  @override
+  void didUpdateWidget(DesktopInspector oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tabNotifier != widget.tabNotifier) {
+      _tabNotifier.removeListener(_onTabChanged);
+      if (_ownsNotifier) {
+        _tabNotifier.dispose();
+      }
+      _ownsNotifier = widget.tabNotifier == null;
+      _tabNotifier = widget.tabNotifier ?? ValueNotifier<int>(0);
+      _tabNotifier.addListener(_onTabChanged);
+    }
+  }
+
+  void _onTabChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _tabNotifier.removeListener(_onTabChanged);
+    if (_ownsNotifier) {
+      _tabNotifier.dispose();
+    }
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
+    final activeTab = _tabNotifier.value.clamp(0, 2);
 
     return GlassSurface(
       key: const Key('desktop_inspector'),
@@ -30,9 +79,8 @@ class DesktopInspector extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Inspector header
           Container(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
             child: Row(
               children: [
                 Text(
@@ -49,221 +97,181 @@ class DesktopInspector extends StatelessWidget {
                   key: const Key('inspector_close_btn'),
                   size: FButtonSizeVariant.xs,
                   variant: FButtonVariant.ghost,
-                  onPress: () {},
+                  onPress: widget.onClose,
                   child: const Icon(FLucideIcons.chevronRight, size: 14),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 8),
-          // Inspector tabs: Lyrics | Up Next
-          _InspectorTabs(controller: controller),
-          const SizedBox(height: 8),
-          // Inspector content
-          Expanded(
-            child: _InspectorContent(controller: controller),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Tab selector for the inspector panel.
-class _InspectorTabs extends StatelessWidget {
-  const _InspectorTabs({
-    required this.controller,
-  });
-
-  final PlayerController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      key: const Key('inspector_tabs'),
-      decoration: BoxDecoration(
-        color: context.theme.colors.secondary.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: FButton(
-              key: const Key('inspector_tab_lyrics'),
-              size: FButtonSizeVariant.xs,
-              variant: FButtonVariant.primary,
-              mainAxisSize: MainAxisSize.max,
-              onPress: () {},
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Container(
+              key: const Key('inspector_tabs'),
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: colors.secondary.withValues(alpha: 0.35),
+                borderRadius: BorderRadius.circular(10),
+              ),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(FLucideIcons.quote, size: 14),
-                  const SizedBox(width: 6),
-                  Text('Lyrics', style: const TextStyle(fontSize: 12)),
+                  _tabButton(
+                    key: const Key('inspector_tab_lyrics'),
+                    label: 'Lyrics',
+                    icon: FLucideIcons.quote,
+                    selected: activeTab == 0,
+                    onPress: () => _tabNotifier.value = 0,
+                  ),
+                  const SizedBox(width: 4),
+                  _tabButton(
+                    key: const Key('inspector_tab_queue'),
+                    label: 'Up Next',
+                    icon: FLucideIcons.listMusic,
+                    selected: activeTab == 1,
+                    onPress: () => _tabNotifier.value = 1,
+                  ),
+                  const SizedBox(width: 4),
+                  _tabButton(
+                    key: const Key('inspector_tab_info'),
+                    label: 'Info',
+                    icon: FLucideIcons.activity,
+                    selected: activeTab == 2,
+                    onPress: () => _tabNotifier.value = 2,
+                  ),
                 ],
               ),
             ),
           ),
-          Expanded(
-            child: FButton(
-              key: const Key('inspector_tab_queue'),
-              size: FButtonSizeVariant.xs,
-              variant: FButtonVariant.outline,
-              mainAxisSize: MainAxisSize.max,
-              onPress: () {},
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(FLucideIcons.listMusic, size: 14),
-                  const SizedBox(width: 6),
-                  Text('Up Next', style: const TextStyle(fontSize: 12)),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Inspector content area showing either Lyrics or Up Next.
-class _InspectorContent extends StatelessWidget {
-  const _InspectorContent({
-    required this.controller,
-  });
-
-  final PlayerController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      key: const Key('inspector_content'),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Lyrics section
-          if (controller.currentLyrics != null &&
-              !controller.currentLyrics!.isEmpty) ...[
-            Text(
-              controller.currentTrack?.title ?? 'Lyrics',
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 8),
-            LyricsView(
-              lyrics: controller.currentLyrics,
-              position: controller.playback.position,
-              offset: controller.lyricOffset,
-              onNudgeOffset: controller.nudgeLyricOffset,
-              onResetOffset: controller.resetLyricOffset,
-              onSeekToLine: controller.seek,
-              displayMode: LyricsDisplayMode.withSupplements,
-              textSize: 0.85,
-              isSmallScreen: true,
-            ),
-            const SizedBox(height: 16),
-          ],
-          // Up Next queue section
-          Text(
-            'Up Next',
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
           const SizedBox(height: 8),
-          SizedBox(
-            height: 300,
-            child: _UpNextList(controller: controller),
+          Expanded(
+            child: KeyedSubtree(
+              key: const Key('inspector_content'),
+              child: ListenableBuilder(
+                listenable: widget.controller,
+                builder: (context, _) {
+                  return switch (activeTab) {
+                    0 => _lyricsTab(context),
+                    1 => UpNextQueueBody(
+                        controller: widget.controller,
+                        onOpenAlbum: widget.onOpenAlbum,
+                      ),
+                    _ => _infoTab(context),
+                  };
+                },
+              ),
+            ),
           ),
         ],
       ),
     );
   }
-}
 
-/// Compact up-next list for the inspector panel.
-class _UpNextList extends StatelessWidget {
-  const _UpNextList({
-    required this.controller,
-  });
+  Widget _tabButton({
+    required Key key,
+    required String label,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback onPress,
+  }) {
+    final colors = context.theme.colors;
+    return Expanded(
+      child: FTappable(
+        key: key,
+        onPress: onPress,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+          decoration: BoxDecoration(
+            color: selected ? colors.primary : const Color(0x00000000),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          alignment: Alignment.center,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  size: 13,
+                  color: selected ? colors.primaryForeground : colors.foreground,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected
+                        ? colors.primaryForeground
+                        : colors.foreground,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
-  final PlayerController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final tracks = controller.queue.tracks;
-    final currentIndex = controller.queue.currentIndex;
-
-    if (tracks.isEmpty) {
+  Widget _lyricsTab(BuildContext context) {
+    final track = widget.controller.currentTrack;
+    final lyrics = widget.controller.currentLyrics;
+    if (track == null || lyrics == null || lyrics.isEmpty) {
       return Center(
-        child: Text(
-          'Queue is empty',
-          style: TextStyle(
-            fontSize: 12,
-            color: context.theme.colors.mutedForeground,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Text(
+            track == null ? 'No track playing' : 'No lyrics available',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              color: context.theme.colors.mutedForeground,
+            ),
           ),
         ),
       );
     }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+      child: LyricsView(
+        lyrics: lyrics,
+        position: widget.controller.playback.position,
+        offset: widget.controller.lyricOffset,
+        onNudgeOffset: widget.controller.nudgeLyricOffset,
+        onResetOffset: widget.controller.resetLyricOffset,
+        onSeekToLine: widget.controller.seek,
+        displayMode: LyricsDisplayMode.withSupplements,
+        textSize: 0.85,
+        isSmallScreen: true,
+      ),
+    );
+  }
 
-    return ListView.builder(
-      key: const Key('inspector_queue_list'),
-      itemCount: tracks.length,
-      itemBuilder: (context, index) {
-        final track = tracks[index];
-        final isCurrent = index == currentIndex;
-        final colors = context.theme.colors;
-
-        return FTile(
-          key: Key('inspector_queue_$index'),
-          prefix: TrackArtwork(
-            uri: controller.resolvedArtworkUri(track),
-                      thumbnailUri: controller.resolvedThumbnailUri(track),
-            size: 32,
-            borderRadius: 6,
-            active: isCurrent,
-            colorSeed: track.album ?? track.artist,
-          ),
-          title: Text(
-            MetadataCleaner.clean(track.title),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+  Widget _infoTab(BuildContext context) {
+    final track = widget.controller.currentTrack;
+    if (track == null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Text(
+            'Play a track to inspect its signal path',
+            textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 12,
-              fontWeight: isCurrent ? FontWeight.w800 : FontWeight.w600,
-              color: isCurrent ? colors.primary : colors.foreground,
+              fontSize: 13,
+              color: context.theme.colors.mutedForeground,
             ),
           ),
-          subtitle: Text(
-            MultiArtistParser.parse(
-              MetadataCleaner.clean(track.artist),
-            ).firstOrNull ??
-                MetadataCleaner.clean(track.artist),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 10,
-              color: colors.mutedForeground,
-            ),
-          ),
-          suffix: isCurrent
-              ? Icon(
-                  FLucideIcons.playCircle,
-                  size: 14,
-                  color: colors.primary,
-                )
-              : null,
-          selected: isCurrent,
-          onPress: () => controller.playAt(index),
-        );
-      },
+        ),
+      );
+    }
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+      child: SignalPathPanel(
+        controller: widget.controller,
+        track: track,
+      ),
     );
   }
 }

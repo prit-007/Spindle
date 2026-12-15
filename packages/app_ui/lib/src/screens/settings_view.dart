@@ -4,6 +4,8 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import 'package:app_ui/src/player_controller.dart';
+import 'package:app_ui/src/plugins/capability_labels.dart';
+import 'package:app_ui/src/screens/about_view.dart';
 import 'package:app_ui/src/screens/backup_restore_view.dart';
 import 'package:app_ui/src/screens/cache_management_view.dart';
 import 'package:app_ui/src/theme/studio_dark_theme.dart';
@@ -40,6 +42,7 @@ class _SettingsViewState extends State<SettingsView> {
   bool _showSubsonicForm = false;
   bool _parametricEqMode = false;
   int _parametricEqBand = 0;
+  bool _showAdvancedReplayGain = false;
   final _searchController = TextEditingController();
   String _searchQuery = '';
 
@@ -201,16 +204,20 @@ class _SettingsViewState extends State<SettingsView> {
                       FTile(
                         prefix: const Icon(FLucideIcons.volume2, size: 17),
                         title: const Text('EBU R128 loudness normalization'),
-                        subtitle: const Text(
-                          'Target -16 LUFS across tracks',
+                        subtitle: Text(
+                          dsp.bitPerfect
+                              ? 'Bit-perfect is on, so processing is bypassed.'
+                              : 'Target -16 LUFS across tracks',
                         ),
                         suffix: FSwitch(
                           key: const Key('loudness_switch'),
                           value: dsp.loudnessNormalization,
-                          onChange: controller.setLoudnessNormalization,
+                          onChange: dsp.bitPerfect
+                              ? null
+                              : controller.setLoudnessNormalization,
                         ),
                       ),
-                    if (_matchesTile('replaygain gain mode album track smart'))
+                    if (_matchesTile('replaygain gain mode album track smart normal consistent loudness'))
                       FTile(
                       prefix: const Icon(FLucideIcons.disc, size: 17),
                       title: const Text('ReplayGain mode'),
@@ -218,30 +225,76 @@ class _SettingsViewState extends State<SettingsView> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'Smart switches between Album & Track gain automatically',
+                            'Choose Normal or Consistent loudness, or open Advanced modes',
                           ),
                           const SizedBox(height: 8),
                           Wrap(
                             spacing: 6,
                             runSpacing: 6,
                             children: [
-                              for (final mode in ReplayGainMode.values)
-                                FButton(
-                                  key: Key('replaygain_${mode.name}'),
-                                  size: FButtonSizeVariant.xs,
-                                  mainAxisSize: MainAxisSize.min,
-                                  variant: dsp.replayGainMode == mode
-                                      ? FButtonVariant.primary
-                                      : FButtonVariant.outline,
-                                  onPress: () =>
-                                      controller.setReplayGainMode(mode),
-                                  child: Text(
-                                    mode.name[0].toUpperCase() +
-                                        mode.name.substring(1),
-                                  ),
+                              FButton(
+                                key: const Key('replaygain_simple_normal'),
+                                size: FButtonSizeVariant.xs,
+                                mainAxisSize: MainAxisSize.min,
+                                variant: dsp.replayGainMode == ReplayGainMode.off
+                                    ? FButtonVariant.primary
+                                    : FButtonVariant.outline,
+                                onPress: () => controller.setReplayGainMode(
+                                  ReplayGainMode.off,
                                 ),
+                                child: const Text('Normal'),
+                              ),
+                              FButton(
+                                key: const Key('replaygain_simple_consistent'),
+                                size: FButtonSizeVariant.xs,
+                                mainAxisSize: MainAxisSize.min,
+                                variant: dsp.replayGainMode != ReplayGainMode.off
+                                    ? FButtonVariant.primary
+                                    : FButtonVariant.outline,
+                                onPress: () => controller.setReplayGainMode(
+                                  ReplayGainMode.smart,
+                                ),
+                                child: const Text('Consistent loudness'),
+                              ),
+                              FButton(
+                                key: const Key('replaygain_advanced_toggle'),
+                                size: FButtonSizeVariant.xs,
+                                mainAxisSize: MainAxisSize.min,
+                                variant: _showAdvancedReplayGain
+                                    ? FButtonVariant.secondary
+                                    : FButtonVariant.ghost,
+                                onPress: () => setState(
+                                  () => _showAdvancedReplayGain =
+                                      !_showAdvancedReplayGain,
+                                ),
+                                child: const Text('Advanced'),
+                              ),
                             ],
                           ),
+                          if (_showAdvancedReplayGain) ...[
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (final mode in ReplayGainMode.values)
+                                  FButton(
+                                    key: Key('replaygain_${mode.name}'),
+                                    size: FButtonSizeVariant.xs,
+                                    mainAxisSize: MainAxisSize.min,
+                                    variant: dsp.replayGainMode == mode
+                                        ? FButtonVariant.primary
+                                        : FButtonVariant.outline,
+                                    onPress: () =>
+                                        controller.setReplayGainMode(mode),
+                                    child: Text(
+                                      mode.name[0].toUpperCase() +
+                                          mode.name.substring(1),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -249,11 +302,16 @@ class _SettingsViewState extends State<SettingsView> {
                       FTile(
                         prefix: const Icon(FLucideIcons.shieldCheck, size: 17),
                         title: const Text('Anti-clipping limiter'),
-                        subtitle: const Text('Protect output at -0.5 dBFS'),
+                        subtitle: Text(
+                          dsp.bitPerfect
+                              ? 'Bit-perfect is on, so processing is bypassed.'
+                              : 'Protect output at -0.5 dBFS',
+                        ),
                         suffix: FSwitch(
                           key: const Key('limiter_switch'),
                           value: dsp.limiter,
-                          onChange: controller.setLimiter,
+                          onChange:
+                              dsp.bitPerfect ? null : controller.setLimiter,
                         ),
                       ),
                     if (_matchesTile('playback speed pitch scaletempo rate'))
@@ -263,7 +321,11 @@ class _SettingsViewState extends State<SettingsView> {
                       subtitle: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('Pitch-preserved scaletempo2'),
+                          Text(
+                            dsp.bitPerfect
+                                ? 'Bit-perfect is on, so processing is bypassed.'
+                                : 'Pitch-preserved scaletempo2',
+                          ),
                           const SizedBox(height: 8),
                           Wrap(
                             spacing: 6,
@@ -277,8 +339,9 @@ class _SettingsViewState extends State<SettingsView> {
                                       (dsp.playbackSpeed - speed).abs() < 0.01
                                       ? FButtonVariant.primary
                                       : FButtonVariant.outline,
-                                  onPress: () =>
-                                      controller.setPlaybackSpeed(speed),
+                                  onPress: dsp.bitPerfect
+                                      ? null
+                                      : () => controller.setPlaybackSpeed(speed),
                                   child: Text('${speed}x'),
                                 ),
                             ],
@@ -286,14 +349,22 @@ class _SettingsViewState extends State<SettingsView> {
                         ],
                       ),
                     ),
-                    if (_matchesTile('crossfade duration smooth overlap between tracks'))
+                    if (_matchesTile('gapless crossfade duration smooth overlap between tracks'))
                       FTile(
                         prefix: const Icon(FLucideIcons.waves, size: 17),
-                        title: const Text('Crossfade duration'),
+                        title: Text(
+                          dsp.crossfade == Duration.zero
+                              ? 'Gapless playback'
+                              : 'Crossfade (${dsp.crossfade.inSeconds}s)',
+                        ),
                         subtitle: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('Smooth overlap between tracks'),
+                          Text(
+                            dsp.crossfade == Duration.zero
+                                ? 'Gapless (zero-fade transition active)'
+                                : 'Crossfade (${dsp.crossfade.inSeconds}s overlap)',
+                          ),
                           const SizedBox(height: 8),
                           Wrap(
                             spacing: 6,
@@ -376,8 +447,11 @@ class _SettingsViewState extends State<SettingsView> {
                                 variant: dsp.bitPerfect
                                     ? FButtonVariant.primary
                                     : FButtonVariant.outline,
-                                onPress: () =>
-                                    controller.setBitPerfect(!dsp.bitPerfect),
+                                onPress: controller.isBitPerfectSupported
+                                    ? () => controller.setBitPerfect(
+                                          !dsp.bitPerfect,
+                                        )
+                                    : null,
                                 child: const Text('BIT-PERFECT'),
                               ),
                               FButton(
@@ -387,13 +461,37 @@ class _SettingsViewState extends State<SettingsView> {
                                 variant: dsp.silenceTrimmer
                                     ? FButtonVariant.primary
                                     : FButtonVariant.outline,
-                                onPress: () => controller.setSilenceTrimmer(
-                                  !dsp.silenceTrimmer,
-                                ),
+                                onPress: dsp.bitPerfect
+                                    ? null
+                                    : () => controller.setSilenceTrimmer(
+                                          !dsp.silenceTrimmer,
+                                        ),
                                 child: const Text('Silence Trimmer'),
                               ),
                             ],
                           ),
+                          if (!controller.isBitPerfectSupported) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              "This output doesn't support bit-perfect.",
+                              key: const Key('bit_perfect_unsupported_notice'),
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: colors.mutedForeground,
+                              ),
+                            ),
+                          ] else if (dsp.bitPerfect) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              'Bit-perfect is on, so processing is bypassed.',
+                              key: const Key('bit_perfect_bypass_notice'),
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: colors.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -537,41 +635,6 @@ class _SettingsViewState extends State<SettingsView> {
                   ],
                 ),
                 ],
-                if (_matchesSection('diagnostics activity logs')) ...[
-                  const SizedBox(height: 20),
-                  FTileGroup(
-                    label: const Text('Diagnostics'),
-                  children: [
-                    if (_matchesTile('activity logs diagnostics export'))
-                      FTile(
-                        prefix: const Icon(FLucideIcons.fileText, size: 17),
-                        title: const Text('Activity Logs'),
-                      subtitle: const Text(
-                        'View every app activity and error, then export or share the logs',
-                      ),
-                      suffix: const Icon(FLucideIcons.chevronRight, size: 16),
-                      onPress: () {
-                        widget.controller.logger.info(
-                          'Navigation: opened Activity Logs',
-                        );
-                        Navigator.of(
-                          context,
-                          rootNavigator: true,
-                        ).pushNamed('/logs');
-                      },
-                    ),
-                    if (controller.logger.pluginHealthSummaryProvider != null &&
-                        _matchesTile('plugin health'))
-                      FTile(
-                        prefix: const Icon(FLucideIcons.activity, size: 17),
-                        title: const Text('Plugin Health'),
-                        subtitle: Text(
-                          controller.logger.pluginHealthSummaryProvider!(),
-                        ),
-                      ),
-                  ],
-                ),
-                ],
                 if (_matchesSection('storage cache artwork lyrics orphan disk space')) ...[
                   const SizedBox(height: 20),
                   FTileGroup(
@@ -627,14 +690,14 @@ class _SettingsViewState extends State<SettingsView> {
                     _matchesSection('extensions manage sources plugins')) ...[
                   const SizedBox(height: 16),
                   FTileGroup(
-                    label: const Text('Extensions'),
+                    label: const Text('Sources'),
                     children: [
                       if (_matchesTile('extensions plugins sources manage'))
                         FTile(
                           prefix: const Icon(FLucideIcons.blocks, size: 17),
                           title: const Text('Manage Sources & Plugins'),
                         subtitle: Text(
-                          '${controller.activePluginCount} active • Configure servers, repos & Smart Replace',
+                          '${controller.activePluginCount} active • Configure servers, repos & automatic fallback',
                         ),
                         suffix: const Icon(FLucideIcons.chevronRight, size: 16),
                         onPress: widget.onOpenPlugins,
@@ -650,12 +713,12 @@ class _SettingsViewState extends State<SettingsView> {
                   FTileGroup(
                     label: const Text('Sources & Plugins'),
                     children: [
-                      if (_matchesTile('smart replace failover plugin'))
+                      if (_matchesTile('smart replace automatic fallback failover plugin'))
                         FTile(
                           prefix: const Icon(FLucideIcons.wandSparkles, size: 17),
-                          title: const Text('Smart Replace failover'),
+                          title: const Text('Automatic fallback'),
                         subtitle: const Text(
-                          'Auto-resolve failed streams from other enabled sources',
+                          'If a source fails, try the next one in your priority order.',
                         ),
                         suffix: FSwitch(
                           key: const Key('smart_replace_switch'),
@@ -669,7 +732,7 @@ class _SettingsViewState extends State<SettingsView> {
                           prefix: const Icon(FLucideIcons.plug, size: 17),
                           title: Text(entry.manifest.name),
                           subtitle: Text(
-                            'v${entry.manifest.version} • ${entry.manifest.capabilities.map((c) => c.name).join(', ')}',
+                            'v${entry.manifest.version} • ${entry.manifest.capabilities.map(capabilityLabel).join(', ')}',
                           ),
                           suffix: FSwitch(
                             key: Key('plugin_switch_${entry.manifest.id}'),
@@ -801,7 +864,25 @@ class _SettingsViewState extends State<SettingsView> {
                         ],
                       ),
                       const SizedBox(height: 12),
-                      EqPanel(
+                      if (dsp.bitPerfect) ...[
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            'Bit-perfect is on, so processing is bypassed.',
+                            key: const Key('eq_bit_perfect_bypass_notice'),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: colors.primary,
+                            ),
+                          ),
+                        ),
+                      ],
+                      IgnorePointer(
+                        ignoring: dsp.bitPerfect,
+                        child: Opacity(
+                          opacity: dsp.bitPerfect ? 0.45 : 1.0,
+                          child: EqPanel(
                         profile: dsp,
                         selectedPreset: controller.selectedPreset,
                         onSelectPreset: (preset) {
@@ -838,10 +919,65 @@ class _SettingsViewState extends State<SettingsView> {
                             setState(() => _parametricEqMode = v),
                         onParametricBandChanged: (v) =>
                             setState(() => _parametricEqBand = v),
+                          ),
+                        ),
                       ),
                     ],
                   ),
                 ),
+                ],
+                if (_matchesSection('accounts scrobble scrobbles listenbrainz last.fm')) ...[
+                  const SizedBox(height: 20),
+                  FTileGroup(
+                    label: const Text('Accounts & Scrobbling'),
+                    children: [
+                      if (_matchesTile('pending scrobbles qualification 4 minutes 50%'))
+                        FTile(
+                          key: const Key('pending_scrobbles_tile'),
+                          prefix: const Icon(FLucideIcons.radio, size: 17),
+                          title: Text(
+                            'Pending scrobbles: ${controller.pendingScrobbleCount}',
+                          ),
+                          subtitle: Text(
+                            'Last submitted: ${controller.lastScrobbleSuccessAt?.toLocal().toString().split('.').first ?? 'Never'}\n'
+                            'Tracks qualify after 4 minutes or 50% played.',
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+                if (_matchesSection('about version licenses diagnostics logs')) ...[
+                  const SizedBox(height: 20),
+                  FTileGroup(
+                    label: const Text('About'),
+                    children: [
+                      if (_matchesTile('about version licenses diagnostics logs'))
+                        FTile(
+                          key: const Key('settings_about_tile'),
+                          prefix: const Icon(FLucideIcons.info, size: 17),
+                          title: const Text('About'),
+                          subtitle: const Text(
+                            'Version, open-source licenses, diagnostics & logs',
+                          ),
+                          suffix: const Icon(
+                            FLucideIcons.chevronRight,
+                            size: 16,
+                          ),
+                          onPress: () {
+                            widget.controller.logger.info(
+                              'Navigation: opened About',
+                            );
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => AboutView(
+                                  controller: widget.controller,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
                 ],
               ],
             ),

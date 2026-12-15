@@ -192,6 +192,15 @@ Future<void> showTrackActionSheet(
                         );
                       },
                     ),
+                    FTile(
+                      key: const Key('track_action_dont_recommend'),
+                      prefix: const Icon(FLucideIcons.thumbsDown, size: 18),
+                      title: const Text("Don't recommend"),
+                      onPress: () {
+                        Navigator.of(sheetContext).pop();
+                        controller.dontRecommendTrack(track);
+                      },
+                    ),
                     if (onRemoveFromQueue != null)
                       FTile(
                         key: const Key('track_action_remove_queue'),

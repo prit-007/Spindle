@@ -324,15 +324,19 @@ class _ScanControls extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text(
-                'Scan Radio Directory',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: colors.foreground,
+              Expanded(
+                child: Text(
+                  'Scan Radio Directory',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: colors.foreground,
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               GestureDetector(
                 onTap: onToggleResults,
                 child: Text(
@@ -347,28 +351,40 @@ class _ScanControls extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: FTextField(
-                  control: FTextFieldControl.managed(
-                    controller: genreController,
-                    onChange: (v) => onGenreChanged(v.text),
-                  ),
-                  hint: 'Genre (e.g. jazz, rock)',
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final genreField = FTextField(
+                control: FTextFieldControl.managed(
+                  controller: genreController,
+                  onChange: (v) => onGenreChanged(v.text),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FTextField(
-                  control: FTextFieldControl.managed(
-                    controller: countryController,
-                    onChange: (v) => onCountryChanged(v.text),
-                  ),
-                  hint: 'Country (e.g. us, uk)',
+                hint: 'Genre (e.g. jazz, rock)',
+              );
+              final countryField = FTextField(
+                control: FTextFieldControl.managed(
+                  controller: countryController,
+                  onChange: (v) => onCountryChanged(v.text),
                 ),
-              ),
-            ],
+                hint: 'Country (e.g. us, uk)',
+              );
+              if (constraints.maxWidth < 460) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    genreField,
+                    const SizedBox(height: 10),
+                    countryField,
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: genreField),
+                  const SizedBox(width: 8),
+                  Expanded(child: countryField),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 12),
           Row(
@@ -473,7 +489,7 @@ class _ScanStationTile extends StatelessWidget {
               ),
             ),
           const SizedBox(width: 8),
-          FButton(
+          FButton.icon(
             size: FButtonSizeVariant.xs,
             variant: isPlaying ? FButtonVariant.destructive : FButtonVariant.ghost,
             onPress: () {
@@ -489,7 +505,7 @@ class _ScanStationTile extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          FButton(
+          FButton.icon(
             size: FButtonSizeVariant.xs,
             variant: FButtonVariant.outline,
             onPress: () async {
@@ -728,7 +744,7 @@ class _StationTile extends StatelessWidget {
               ),
             ),
           const SizedBox(width: 8),
-          FButton(
+          FButton.icon(
             size: FButtonSizeVariant.xs,
             variant: isPlaying ? FButtonVariant.destructive : FButtonVariant.ghost,
             onPress: () {

@@ -14,7 +14,8 @@ import 'package:app_ui/src/widgets/track_artwork.dart';
 enum _SearchScope {
   all('All'),
   offline('Offline'),
-  online('Online');
+  online('Online'),
+  stations('Stations');
 
   const _SearchScope(this.label);
 
@@ -130,6 +131,25 @@ class _SearchViewState extends State<SearchView> {
     return switch (_scope) {
       _SearchScope.offline => _localResults,
       _SearchScope.online => _onlineResults,
+      _SearchScope.stations => () {
+          final q = _query.trim().toLowerCase();
+          final seen = <String>{};
+          final stations = <Track>[
+            for (final t in widget.controller.libraryTracks)
+              if (t.isLiveStream && seen.add('${t.sourceId}:${t.id}')) t,
+            for (final t in widget.controller.radioStations)
+              if (seen.add('${t.sourceId}:${t.id}')) t,
+          ];
+          if (q.isEmpty) return stations;
+          return stations
+              .where(
+                (t) =>
+                    t.title.toLowerCase().contains(q) ||
+                    t.artist.toLowerCase().contains(q) ||
+                    (t.album?.toLowerCase().contains(q) ?? false),
+              )
+              .toList(growable: false);
+        }(),
       _SearchScope.all => () {
           final seen = <String>{
             for (final t in _localResults) '${t.sourceId}:${t.id}',
@@ -210,14 +230,17 @@ class _SearchViewState extends State<SearchView> {
         final accent = widget.controller.activeAccentColor(colors.primary);
 
         final showSongs =
+            _scope == _SearchScope.stations ||
             _entityFilter == _SearchEntityFilter.all ||
             _entityFilter == _SearchEntityFilter.songs;
         final showAlbums =
-            _entityFilter == _SearchEntityFilter.all ||
-            _entityFilter == _SearchEntityFilter.albums;
+            _scope != _SearchScope.stations &&
+            (_entityFilter == _SearchEntityFilter.all ||
+                _entityFilter == _SearchEntityFilter.albums);
         final showArtists =
-            _entityFilter == _SearchEntityFilter.all ||
-            _entityFilter == _SearchEntityFilter.artists;
+            _scope != _SearchScope.stations &&
+            (_entityFilter == _SearchEntityFilter.all ||
+                _entityFilter == _SearchEntityFilter.artists);
 
         final hasAnyMatch =
             (showSongs && results.isNotEmpty) ||
@@ -491,10 +514,16 @@ class _SearchViewState extends State<SearchView> {
                                 const SizedBox(height: 10),
                               ],
                               if (showSongs && results.isNotEmpty) ...[
-                                if (_entityFilter == _SearchEntityFilter.all)
+                                if (_entityFilter == _SearchEntityFilter.all ||
+                                    _scope == _SearchScope.stations)
                                   Padding(
                                     padding: const EdgeInsets.only(bottom: 6),
-                                    child: _sectionLabel(context, 'SONGS'),
+                                    child: _sectionLabel(
+                                      context,
+                                      _scope == _SearchScope.stations
+                                          ? 'STATIONS'
+                                          : 'SONGS',
+                                    ),
                                   ),
                                 for (final track in results)
                                   Padding(

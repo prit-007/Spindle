@@ -9,7 +9,8 @@ enum InteractionType {
   playlistAdd(0.8),
   partial(0.3),
   skipMid(-0.4),
-  skipEarly(-1.0);
+  skipEarly(-1.0),
+  dislike(-2.0);
 
   const InteractionType(this.defaultReward);
 
