@@ -192,13 +192,13 @@ jobs:
       - name: Package Windows build
         shell: pwsh
         run: |
-          Compress-Archive -Path "apps/player_app/build/windows/x64/runner/Release/*" -DestinationPath "$env:RUNNER_TEMP/spindle-windows-v${env:APP_VERSION}.zip" -Force
+          Compress-Archive -Path "apps/player_app/build/windows/x64/runner/Release/*" -DestinationPath "spindle-windows.zip" -Force
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: windows-build
-          path: "$env:RUNNER_TEMP/spindle-windows-v${env:APP_VERSION}.zip"
+          path: "spindle-windows.zip"
           retention-days: 7
 
   # ------------------------------------------------------------------
