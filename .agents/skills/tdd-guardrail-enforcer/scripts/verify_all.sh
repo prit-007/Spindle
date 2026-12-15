@@ -84,6 +84,7 @@ fi
 
 echo "==> Dart/Flutter tests"
 tested=0
+export MORNYE_JS_LIB="$ROOT/rust/target/debug/libmornye_js.so"
 for pubspec in pubspec.yaml packages/*/pubspec.yaml apps/*/pubspec.yaml; do
   [ -f "$pubspec" ] || continue
   dir="$(dirname "$pubspec")"
