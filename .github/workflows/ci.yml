@@ -38,15 +38,17 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Get Flutter dependencies (all packages)
+      - name: Get Dart dependencies (pure Dart packages)
         run: |
-          flutter pub get --no-precompile
           (cd packages/core_domain && dart pub get)
           (cd packages/core_data && dart pub get)
-          (cd packages/audio_engine && flutter pub get)
           (cd packages/plugin_host && dart pub get)
-          (cd packages/app_ui && flutter pub get)
           (cd packages/local_ai && dart pub get)
+
+      - name: Get Flutter dependencies (Flutter packages)
+        run: |
+          (cd packages/audio_engine && flutter pub get)
+          (cd packages/app_ui && flutter pub get)
           (cd apps/player_app && flutter pub get)
 
       - name: Verify formatting
@@ -89,7 +91,6 @@ jobs:
 
       - name: Get Flutter dependencies
         run: |
-          flutter pub get --no-precompile
           (cd packages/app_ui && flutter pub get)
           (cd apps/player_app && flutter pub get)
 
