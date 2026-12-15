@@ -2,11 +2,7 @@ import 'package:flutter/widgets.dart';
 
 /// Solid filled rounded-triangle Play icon for primary transport controls.
 class SolidPlayIcon extends StatelessWidget {
-  const SolidPlayIcon({
-    required this.size,
-    required this.color,
-    super.key,
-  });
+  const SolidPlayIcon({required this.size, required this.color, super.key});
 
   final double size;
   final Color color;

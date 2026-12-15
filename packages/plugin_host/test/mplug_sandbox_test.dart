@@ -30,12 +30,12 @@ Uint8List _buildStoredZip(Map<String, List<int>> entries) {
 final class _FakeMetadataOnlyPlugin implements MusicProviderPlugin {
   @override
   PluginManifest get manifest => const PluginManifest(
-        id: 'meta.catalog',
-        name: 'Catalog Metadata',
-        version: '1.0.0',
-        isExternal: true,
-        capabilities: {PluginCapability.metadataProvider},
-      );
+    id: 'meta.catalog',
+    name: 'Catalog Metadata',
+    version: '1.0.0',
+    isExternal: true,
+    capabilities: {PluginCapability.metadataProvider},
+  );
 
   @override
   Future<List<Track>> searchTracks(String query, {int limit = 25}) async =>
@@ -54,8 +54,7 @@ final class _FakeMetadataOnlyPlugin implements MusicProviderPlugin {
   Future<ResolvedStream> resolveStream(
     String providerTrackId, {
     AudioQuality preferred = AudioQuality.high,
-  }) =>
-      throw UnimplementedError();
+  }) => throw UnimplementedError();
 
   @override
   Future<LyricsPayload?> fetchLyrics(Track track) async => null;
@@ -77,12 +76,12 @@ final class _FakeAudioSourcePlugin implements MusicProviderPlugin {
 
   @override
   PluginManifest get manifest => PluginManifest(
-        id: id,
-        name: id,
-        version: '1.0.0',
-        isExternal: true,
-        capabilities: const {PluginCapability.audioSource},
-      );
+    id: id,
+    name: id,
+    version: '1.0.0',
+    isExternal: true,
+    capabilities: const {PluginCapability.audioSource},
+  );
 
   @override
   Future<List<Track>> searchTracks(String query, {int limit = 25}) async =>
@@ -92,8 +91,7 @@ final class _FakeAudioSourcePlugin implements MusicProviderPlugin {
   Future<ResolvedStream> resolveStream(
     String providerTrackId, {
     AudioQuality preferred = AudioQuality.high,
-  }) =>
-      onResolve(providerTrackId);
+  }) => onResolve(providerTrackId);
 
   @override
   Future<LyricsPayload?> fetchLyrics(Track track) async => null;
@@ -113,9 +111,14 @@ void main() {
               'id': 'community.jiosaavn',
               'name': 'JioSaavn Audio',
               'version': '1.0.0',
-              'capabilities': ['metadataProvider', 'audioSource', 'searchSuggestions'],
+              'capabilities': [
+                'metadataProvider',
+                'audioSource',
+                'searchSuggestions',
+              ],
               'allowedDomains': ['www.jiosaavn.com', 'aac.saavncdn.com'],
-              'downloadUrl': 'https://example.org/releases/jiosaavn-1.0.0.mplug',
+              'downloadUrl':
+                  'https://example.org/releases/jiosaavn-1.0.0.mplug',
               'sha256': 'E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855',
               'configSchema': [
                 {
@@ -166,14 +169,12 @@ void main() {
             {
               'name': 'jiosaavn.sflx',
               'type': 'file',
-              'download_url':
-                  'https://raw.githubusercontent.com/mornyeapp/Mornye-Extension/main/extensions/jiosaavn.sflx',
+              'download_url': 'https://raw.githubusercontent.com/mornyeapp/Mornye-Extension/main/extensions/jiosaavn.sflx',
             },
             {
               'name': 'ytmusic',
               'type': 'dir',
-              'html_url':
-                  'https://github.com/mornyeapp/Mornye-Extension/tree/main/extensions/ytmusic',
+              'html_url': 'https://github.com/mornyeapp/Mornye-Extension/tree/main/extensions/ytmusic',
             },
           ]),
           200,
@@ -227,72 +228,86 @@ void main() {
     expect(File(bundle.entrypointPath).existsSync(), isTrue);
   });
 
-  test('PluginArchiveInstaller verifies SHA-256 and extracts .mplug bundle', () async {
-    final tempDir = Directory.systemTemp.createTempSync('mplug_test_');
-    addTearDown(() => tempDir.deleteSync(recursive: true));
+  test(
+    'PluginArchiveInstaller verifies SHA-256 and extracts .mplug bundle',
+    () async {
+      final tempDir = Directory.systemTemp.createTempSync('mplug_test_');
+      addTearDown(() => tempDir.deleteSync(recursive: true));
 
-    final zipBytes = _buildStoredZip({
-      'manifest.json': utf8.encode(
-        jsonEncode({
-          'id': 'community.jiosaavn',
-          'name': 'JioSaavn Audio',
-          'version': '1.0.0',
-          'capabilities': ['metadataProvider', 'audioSource'],
-          'allowedDomains': ['www.jiosaavn.com', 'aac.saavncdn.com'],
-        }),
-      ),
-      'main.js': utf8.encode('export function resolveStream(id) { return {}; }'),
-      'icon.png': [137, 80, 78, 71],
-    });
-    final expectedSha = PluginArchiveInstaller.computeSha256(zipBytes);
+      final zipBytes = _buildStoredZip({
+        'manifest.json': utf8.encode(
+          jsonEncode({
+            'id': 'community.jiosaavn',
+            'name': 'JioSaavn Audio',
+            'version': '1.0.0',
+            'capabilities': ['metadataProvider', 'audioSource'],
+            'allowedDomains': ['www.jiosaavn.com', 'aac.saavncdn.com'],
+          }),
+        ),
+        'main.js': utf8.encode(
+          'export function resolveStream(id) { return {}; }',
+        ),
+        'icon.png': [137, 80, 78, 71],
+      });
+      final expectedSha = PluginArchiveInstaller.computeSha256(zipBytes);
 
-    final client = MockClient((_) async => http.Response.bytes(zipBytes, 200));
-    final installer = PluginArchiveInstaller(httpClient: client);
+      final client = MockClient(
+        (_) async => http.Response.bytes(zipBytes, 200),
+      );
+      final installer = PluginArchiveInstaller(httpClient: client);
 
-    final bundle = await installer.installFromUrl(
-      downloadUrl: Uri.parse('https://example.org/jiosaavn.mplug'),
-      expectedSha256: expectedSha,
-      installRoot: tempDir,
-    );
-    expect(bundle.manifest.id, 'community.jiosaavn');
-    expect(File(bundle.entrypointPath).existsSync(), isTrue);
-    expect(File(bundle.iconPath!).existsSync(), isTrue);
-
-    expect(
-      () => installer.installFromBytes(
-        archiveBytes: zipBytes,
-        expectedSha256: 'deadbeef',
+      final bundle = await installer.installFromUrl(
+        downloadUrl: Uri.parse('https://example.org/jiosaavn.mplug'),
+        expectedSha256: expectedSha,
         installRoot: tempDir,
-      ),
-      throwsA(isA<PluginSecurityException>()),
-    );
-  });
+      );
+      expect(bundle.manifest.id, 'community.jiosaavn');
+      expect(File(bundle.entrypointPath).existsSync(), isTrue);
+      expect(File(bundle.iconPath!).existsSync(), isTrue);
 
-  test('SandboxHttpBridge enforces allowedDomains and surfaces 403 errors', () async {
-    final mockClient = MockClient((request) async {
-      if (request.url.path == '/expired') {
-        return http.Response('Forbidden', 403);
-      }
-      return http.Response('{"ok":true}', 200);
-    });
-    final bridge = SandboxHttpBridge(
-      allowedDomains: const ['aac.saavncdn.com'],
-      client: mockClient,
-    );
+      expect(
+        () => installer.installFromBytes(
+          archiveBytes: zipBytes,
+          expectedSha256: 'deadbeef',
+          installRoot: tempDir,
+        ),
+        throwsA(isA<PluginSecurityException>()),
+      );
+    },
+  );
 
-    expect(
-      () => bridge.get('https://evil.example.net/steal'),
-      throwsA(isA<PluginSecurityException>()),
-    );
-    expect(
-      () => bridge.get('https://aac.saavncdn.com/expired'),
-      throwsA(
-        isA<PluginNetworkException>().having((e) => e.statusCode, 'statusCode', 403),
-      ),
-    );
-    final body = await bridge.get('https://sub.aac.saavncdn.com/stream.json');
-    expect(body, '{"ok":true}');
-  });
+  test(
+    'SandboxHttpBridge enforces allowedDomains and surfaces 403 errors',
+    () async {
+      final mockClient = MockClient((request) async {
+        if (request.url.path == '/expired') {
+          return http.Response('Forbidden', 403);
+        }
+        return http.Response('{"ok":true}', 200);
+      });
+      final bridge = SandboxHttpBridge(
+        allowedDomains: const ['aac.saavncdn.com'],
+        client: mockClient,
+      );
+
+      expect(
+        () => bridge.get('https://evil.example.net/steal'),
+        throwsA(isA<PluginSecurityException>()),
+      );
+      expect(
+        () => bridge.get('https://aac.saavncdn.com/expired'),
+        throwsA(
+          isA<PluginNetworkException>().having(
+            (e) => e.statusCode,
+            'statusCode',
+            403,
+          ),
+        ),
+      );
+      final body = await bridge.get('https://sub.aac.saavncdn.com/stream.json');
+      expect(body, '{"ok":true}');
+    },
+  );
 
   test('PluginHost decouples metadataProvider from priority audioSource and fails over on 403', () async {
     final host = PluginHost();
@@ -361,81 +376,89 @@ void main() {
     expect(catalogResults, hasLength(1));
 
     final resolved = await host.resolveWithFailover(catalogResults.first);
-    expect(
-      resolved.url,
-      Uri.parse('https://backup.audio.test/stream/123.aac'),
-    );
+    expect(resolved.url, Uri.parse('https://backup.audio.test/stream/123.aac'));
     expect(resolved.headers['User-Agent'], 'MusicPlayer/1.0');
   });
 
-  test('SandboxExternalPlugin wraps InstalledMplugBundle with SandboxHttpBridge', () async {
-    final tempDir = Directory.systemTemp.createTempSync('mplug_ext_');
-    addTearDown(() => tempDir.deleteSync(recursive: true));
+  test(
+    'SandboxExternalPlugin wraps InstalledMplugBundle with SandboxHttpBridge',
+    () async {
+      final tempDir = Directory.systemTemp.createTempSync('mplug_ext_');
+      addTearDown(() => tempDir.deleteSync(recursive: true));
 
-    final zipBytes = _buildStoredZip({
-      'manifest.json': utf8.encode(
-        jsonEncode({
-          'id': 'community.jiosaavn',
-          'name': 'JioSaavn Audio',
-          'version': '1.0.0',
-          'capabilities': ['metadataProvider', 'audioSource'],
-          'allowedDomains': ['aac.saavncdn.com'],
-        }),
-      ),
-      'main.js': utf8.encode('// js'),
-    });
-    final installer = PluginArchiveInstaller();
-    final bundle = installer.installFromBytes(
-      archiveBytes: zipBytes,
-      installRoot: tempDir,
-    );
+      final zipBytes = _buildStoredZip({
+        'manifest.json': utf8.encode(
+          jsonEncode({
+            'id': 'community.jiosaavn',
+            'name': 'JioSaavn Audio',
+            'version': '1.0.0',
+            'capabilities': ['metadataProvider', 'audioSource'],
+            'allowedDomains': ['aac.saavncdn.com'],
+          }),
+        ),
+        'main.js': utf8.encode('// js'),
+      });
+      final installer = PluginArchiveInstaller();
+      final bundle = installer.installFromBytes(
+        archiveBytes: zipBytes,
+        installRoot: tempDir,
+      );
 
-    final plugin = SandboxExternalPlugin(
-      bundle: bundle,
-      httpBridge: SandboxHttpBridge(
-        allowedDomains: bundle.manifest.allowedDomains,
-        client: MockClient((_) async => http.Response('{"url":"https://aac.saavncdn.com/1.aac"}', 200)),
-      ),
-      onResolve: (bridge, config, id, preferred) async {
-        final raw = await bridge.get('https://aac.saavncdn.com/resolve/$id');
-        final data = jsonDecode(raw) as Map<String, dynamic>;
-        return ResolvedStream(url: Uri.parse(data['url'] as String));
-      },
-    );
+      final plugin = SandboxExternalPlugin(
+        bundle: bundle,
+        httpBridge: SandboxHttpBridge(
+          allowedDomains: bundle.manifest.allowedDomains,
+          client: MockClient(
+            (_) async =>
+                http.Response('{"url":"https://aac.saavncdn.com/1.aac"}', 200),
+          ),
+        ),
+        onResolve: (bridge, config, id, preferred) async {
+          final raw = await bridge.get('https://aac.saavncdn.com/resolve/$id');
+          final data = jsonDecode(raw) as Map<String, dynamic>;
+          return ResolvedStream(url: Uri.parse(data['url'] as String));
+        },
+      );
 
-    final host = PluginHost()..register(plugin);
-    final stream = await host.resolveStream('community.jiosaavn', 'track-1');
-    expect(stream.url, Uri.parse('https://aac.saavncdn.com/1.aac'));
-  });
+      final host = PluginHost()..register(plugin);
+      final stream = await host.resolveStream('community.jiosaavn', 'track-1');
+      expect(stream.url, Uri.parse('https://aac.saavncdn.com/1.aac'));
+    },
+  );
 
-  test('LocalStreamProxy serves decrypted/stitched ranges with HTTP 206', () async {
-    final proxy = LocalStreamProxy();
-    addTearDown(proxy.dispose);
+  test(
+    'LocalStreamProxy serves decrypted/stitched ranges with HTTP 206',
+    () async {
+      final proxy = LocalStreamProxy();
+      addTearDown(proxy.dispose);
 
-    final payload = utf8.encode('0123456789ABCDEF');
-    final proxyUrl = await proxy.registerStream(
-      'dec-1',
-      ProxiedStreamSource(
-        totalBytes: payload.length,
-        contentType: 'audio/aac',
-        readRange: (start, endExclusive) async =>
-            payload.sublist(start, endExclusive),
-      ),
-    );
+      final payload = utf8.encode('0123456789ABCDEF');
+      final proxyUrl = await proxy.registerStream(
+        'dec-1',
+        ProxiedStreamSource(
+          totalBytes: payload.length,
+          contentType: 'audio/aac',
+          readRange: (start, endExclusive) async =>
+              payload.sublist(start, endExclusive),
+        ),
+      );
 
-    final client = http.Client();
-    addTearDown(client.close);
+      final client = http.Client();
+      addTearDown(client.close);
 
-    final partial = await client.get(
-      proxyUrl,
-      headers: {'Range': 'bytes=4-9'},
-    );
-    expect(partial.statusCode, 206);
-    expect(partial.headers['accept-ranges'], 'bytes');
-    expect(partial.headers['content-range'], 'bytes 4-9/16');
-    expect(partial.body, '456789');
+      final partial = await client.get(
+        proxyUrl,
+        headers: {'Range': 'bytes=4-9'},
+      );
+      expect(partial.statusCode, 206);
+      expect(partial.headers['accept-ranges'], 'bytes');
+      expect(partial.headers['content-range'], 'bytes 4-9/16');
+      expect(partial.body, '456789');
 
-    final missing = await client.get(proxyUrl.replace(path: '/proxy/unknown'));
-    expect(missing.statusCode, 404);
-  });
+      final missing = await client.get(
+        proxyUrl.replace(path: '/proxy/unknown'),
+      );
+      expect(missing.statusCode, 404);
+    },
+  );
 }

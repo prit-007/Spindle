@@ -128,7 +128,9 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                 FButton(
                   variant: FButtonVariant.outline,
                   onPress: () {
-                    widget.controller.startSleepTimer(const Duration(minutes: 15));
+                    widget.controller.startSleepTimer(
+                      const Duration(minutes: 15),
+                    );
                     Navigator.of(sleepCtx).pop();
                   },
                   child: const Text('15 minutes'),
@@ -150,7 +152,9 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
         onVerticalDragEnd: (details) {
           if ((details.primaryVelocity ?? 0) < -250) {
             final box = context.findRenderObject() as RenderBox?;
-            final rect = box == null ? null : (box.localToGlobal(Offset.zero) & box.size);
+            final rect = box == null
+                ? null
+                : (box.localToGlobal(Offset.zero) & box.size);
             widget.onOpenNowPlaying?.call(rect);
           }
         },
@@ -202,7 +206,8 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                               widget.controller.logger.info(
                                 'Mini player: opened Now Playing',
                               );
-                              final box = context.findRenderObject() as RenderBox?;
+                              final box =
+                                  context.findRenderObject() as RenderBox?;
                               final rect = box == null
                                   ? null
                                   : (box.localToGlobal(Offset.zero) & box.size);
@@ -274,10 +279,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                                     size: 18,
                                     color: onAccent,
                                   )
-                                : SolidPlayIcon(
-                                    size: 18,
-                                    color: onAccent,
-                                  ),
+                                : SolidPlayIcon(size: 18, color: onAccent),
                           ),
                         ),
                         const SizedBox(width: 4),
@@ -289,12 +291,15 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                             variant: FButtonVariant.ghost,
                             size: FButtonSizeVariant.xs,
                             onPress: () {
-                              widget.controller.logger
-                                  .info('Mini player: next');
+                              widget.controller.logger.info(
+                                'Mini player: next',
+                              );
                               widget.controller.next();
                             },
-                            child:
-                                const Icon(FLucideIcons.skipForward, size: 17),
+                            child: const Icon(
+                              FLucideIcons.skipForward,
+                              size: 17,
+                            ),
                           ),
                         ),
                         if (widget.onOpenUpNext != null)
@@ -344,8 +349,7 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                   height: 2.5,
                   width: double.infinity,
                   child: ValueListenableBuilder<double>(
-                    valueListenable:
-                        _smoothedProgress.fractionListenable,
+                    valueListenable: _smoothedProgress.fractionListenable,
                     builder: (context, fraction, _) {
                       if (widget.controller.playback.status ==
                           PlaybackStatus.loading) {
@@ -603,10 +607,7 @@ class _DesktopPlayerBar extends StatelessWidget {
                                 size: 18,
                                 color: onAccent,
                               )
-                            : SolidPlayIcon(
-                                size: 18,
-                                color: onAccent,
-                              ),
+                            : SolidPlayIcon(size: 18, color: onAccent),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -655,8 +656,7 @@ class _DesktopPlayerBar extends StatelessWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: ValueListenableBuilder<double>(
-                        valueListenable:
-                            smoothedProgress.fractionListenable,
+                        valueListenable: smoothedProgress.fractionListenable,
                         builder: (context, fraction, _) {
                           return _InteractiveBar(
                             value: fraction.clamp(0.0, 1.0),
@@ -696,11 +696,7 @@ class _DesktopPlayerBar extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 if (controller.isPlaying) ...[
-                  AudioEqualizerBars(
-                    isPlaying: true,
-                    color: accent,
-                    size: 16,
-                  ),
+                  AudioEqualizerBars(isPlaying: true, color: accent, size: 16),
                   const SizedBox(width: 8),
                 ],
                 FButton.icon(

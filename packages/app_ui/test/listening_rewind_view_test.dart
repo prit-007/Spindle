@@ -23,18 +23,14 @@ void main() {
   ) async {
     final controller = PlayerController();
 
-    await tester.pumpWidget(
-      _wrap(ListeningRewindView(controller: controller)),
-    );
+    await tester.pumpWidget(_wrap(ListeningRewindView(controller: controller)));
     await tester.pumpAndSettle();
 
     expect(find.text('Listening Rewind'), findsOneWidget);
     expect(find.text('No listening history yet.'), findsOneWidget);
   });
 
-  testWidgets('ListeningRewindView shows stats after plays', (
-    tester,
-  ) async {
+  testWidgets('ListeningRewindView shows stats after plays', (tester) async {
     tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -47,9 +43,7 @@ void main() {
     await controller.playLibraryTrack(0);
     await controller.playLibraryTrack(1);
 
-    await tester.pumpWidget(
-      _wrap(ListeningRewindView(controller: controller)),
-    );
+    await tester.pumpWidget(_wrap(ListeningRewindView(controller: controller)));
     await tester.pumpAndSettle();
 
     expect(find.text('Listening Rewind'), findsOneWidget);

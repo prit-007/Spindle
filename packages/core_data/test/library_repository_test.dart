@@ -37,10 +37,7 @@ void main() {
     expect(tracks.single.title, 'Night Drive');
     expect(tracks.single.artist, 'Aurora');
     expect(tracks.single.album, 'Neon');
-    expect(
-      tracks.single.duration,
-      const Duration(minutes: 4, seconds: 12),
-    );
+    expect(tracks.single.duration, const Duration(minutes: 4, seconds: 12));
     expect(tracks.single.uri, uri);
   });
 
@@ -81,10 +78,7 @@ void main() {
       sampleTrack('t2', title: 'Night Drive', artist: 'Aurora', album: 'Neon'),
     ]);
 
-    expect(
-      (await repo.search('thunder')).map((t) => t.id),
-      contains('t1'),
-    );
+    expect((await repo.search('thunder')).map((t) => t.id), contains('t1'));
     expect((await repo.search('aurora')).map((t) => t.id), contains('t2'));
     expect((await repo.search('neon')).map((t) => t.id), contains('t2'));
   });
@@ -96,10 +90,7 @@ void main() {
     ]);
 
     expect((await repo.search('AC/DC')).map((t) => t.id), contains('t1'));
-    expect(
-      (await repo.search('(feat. X)')).map((t) => t.id),
-      contains('t2'),
-    );
+    expect((await repo.search('(feat. X)')).map((t) => t.id), contains('t2'));
     expect(await repo.search('"'), isEmpty);
     expect(await repo.search('   '), isEmpty);
     expect(await repo.search('OR AND NEA*'), isEmpty);
@@ -145,21 +136,29 @@ void main() {
     expect(loaded.waveformPeaks![2], closeTo(1.0, 0.01));
   });
 
-  test('updateTrackDuration heals zero-duration rows without touching metadata', () async {
-    await repo.upsertTracks([
-      sampleTrack('t1', title: 'Unknown', duration: Duration.zero),
-    ]);
+  test(
+    'updateTrackDuration heals zero-duration rows without touching metadata',
+    () async {
+      await repo.upsertTracks([
+        sampleTrack('t1', title: 'Unknown', duration: Duration.zero),
+      ]);
 
-    await repo.updateTrackDuration('t1', const Duration(minutes: 3, seconds: 14));
+      await repo.updateTrackDuration(
+        't1',
+        const Duration(minutes: 3, seconds: 14),
+      );
 
-    final loaded = (await repo.allTracks()).single;
-    expect(loaded.id, 't1');
-    expect(loaded.title, 'Unknown');
-    expect(loaded.duration, const Duration(minutes: 3, seconds: 14));
-  });
+      final loaded = (await repo.allTracks()).single;
+      expect(loaded.id, 't1');
+      expect(loaded.title, 'Unknown');
+      expect(loaded.duration, const Duration(minutes: 3, seconds: 14));
+    },
+  );
 
   test('updateTrackDuration ignores non-positive or missing ids', () async {
-    await repo.upsertTracks([sampleTrack('t1', duration: const Duration(seconds: 5))]);
+    await repo.upsertTracks([
+      sampleTrack('t1', duration: const Duration(seconds: 5)),
+    ]);
 
     await repo.updateTrackDuration('t1', Duration.zero);
     await repo.updateTrackDuration('missing', const Duration(seconds: 9));

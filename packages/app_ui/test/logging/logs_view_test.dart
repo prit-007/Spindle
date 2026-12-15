@@ -102,11 +102,7 @@ void main() {
     tester,
   ) async {
     final logger = AppLogger();
-    logger.handle(
-      FormatException('boom'),
-      StackTrace.current,
-      'while playing',
-    );
+    logger.handle(FormatException('boom'), StackTrace.current, 'while playing');
 
     await tester.pumpWidget(_wrap(LogsView(logger: logger)));
     await tester.pumpAndSettle();

@@ -4,13 +4,13 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Track _track() => Track(
-      id: 't1',
-      title: 'Night Drive',
-      artist: 'Kavinsky',
-      album: 'OutRun',
-      duration: const Duration(minutes: 3),
-      uri: Uri.parse('file:///night.flac'),
-    );
+  id: 't1',
+  title: 'Night Drive',
+  artist: 'Kavinsky',
+  album: 'OutRun',
+  duration: const Duration(minutes: 3),
+  uri: Uri.parse('file:///night.flac'),
+);
 
 void _phoneSurface(WidgetTester tester) {
   tester.view.physicalSize = const Size(400, 800);
@@ -37,25 +37,28 @@ Future<void> _openNowPlaying(WidgetTester tester) async {
 }
 
 void main() {
-  test('PlayerController tracks isNowPlayingVisible and notifies listenable', () {
-    final controller = PlayerController();
-    addTearDown(controller.dispose);
+  test(
+    'PlayerController tracks isNowPlayingVisible and notifies listenable',
+    () {
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
 
-    final changes = <bool>[];
-    controller.nowPlayingVisibleListenable.addListener(() {
-      changes.add(controller.nowPlayingVisibleListenable.value);
-    });
+      final changes = <bool>[];
+      controller.nowPlayingVisibleListenable.addListener(() {
+        changes.add(controller.nowPlayingVisibleListenable.value);
+      });
 
-    expect(controller.isNowPlayingVisible, isFalse);
+      expect(controller.isNowPlayingVisible, isFalse);
 
-    controller.setNowPlayingVisible(true);
-    expect(controller.isNowPlayingVisible, isTrue);
+      controller.setNowPlayingVisible(true);
+      expect(controller.isNowPlayingVisible, isTrue);
 
-    controller.setNowPlayingVisible(true); // idempotent
-    controller.setNowPlayingVisible(false);
-    expect(controller.isNowPlayingVisible, isFalse);
-    expect(changes, [true, false]);
-  });
+      controller.setNowPlayingVisible(true); // idempotent
+      controller.setNowPlayingVisible(false);
+      expect(controller.isNowPlayingVisible, isFalse);
+      expect(changes, [true, false]);
+    },
+  );
 
   testWidgets(
     'AdaptiveShell toggles controller.isNowPlayingVisible on open and close',

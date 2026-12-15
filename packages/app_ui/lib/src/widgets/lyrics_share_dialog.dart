@@ -59,7 +59,8 @@ class LyricsShareDialog extends StatelessWidget {
 
   /// Captures the card as a PNG and shares it via the system share sheet.
   Future<void> _exportPng(BuildContext context) async {
-    final boundary = _cardKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+    final boundary =
+        _cardKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
     if (boundary == null) return;
 
     final image = await boundary.toImage(pixelRatio: 3.0);
@@ -69,7 +70,8 @@ class LyricsShareDialog extends StatelessWidget {
     final bytes = byteData.buffer.asUint8List();
     final xFile = XFile.fromData(
       bytes,
-      name: '${track.title.replaceAll(RegExp(r'[^a-zA-Z0-9 ]'), '_')}_lyrics.png',
+      name:
+          '${track.title.replaceAll(RegExp(r'[^a-zA-Z0-9 ]'), '_')}_lyrics.png',
       mimeType: 'image/png',
     );
 
@@ -178,7 +180,10 @@ class LyricsShareDialog extends StatelessWidget {
                                 size: FButtonSizeVariant.sm,
                                 mainAxisSize: MainAxisSize.min,
                                 variant: FButtonVariant.outline,
-                                prefix: const Icon(FLucideIcons.download, size: 14),
+                                prefix: const Icon(
+                                  FLucideIcons.download,
+                                  size: 14,
+                                ),
                                 onPress: () => _exportPng(context),
                                 child: const Text('Export PNG'),
                               ),

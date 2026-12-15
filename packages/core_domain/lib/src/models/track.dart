@@ -140,24 +140,42 @@ final class Track {
       title: title ?? this.title,
       artist: artist ?? this.artist,
       album: identical(album, _sentinel) ? this.album : album as String?,
-      composer: identical(composer, _sentinel) ? this.composer : composer as String?,
+      composer: identical(composer, _sentinel)
+          ? this.composer
+          : composer as String?,
       genre: identical(genre, _sentinel) ? this.genre : genre as String?,
       year: identical(year, _sentinel) ? this.year : year as int?,
-      trackNumber: identical(trackNumber, _sentinel) ? this.trackNumber : trackNumber as int?,
-      discNumber: identical(discNumber, _sentinel) ? this.discNumber : discNumber as int?,
+      trackNumber: identical(trackNumber, _sentinel)
+          ? this.trackNumber
+          : trackNumber as int?,
+      discNumber: identical(discNumber, _sentinel)
+          ? this.discNumber
+          : discNumber as int?,
       bitrate: identical(bitrate, _sentinel) ? this.bitrate : bitrate as int?,
-      sampleRate: identical(sampleRate, _sentinel) ? this.sampleRate : sampleRate as int?,
+      sampleRate: identical(sampleRate, _sentinel)
+          ? this.sampleRate
+          : sampleRate as int?,
       format: identical(format, _sentinel) ? this.format : format as String?,
       isrc: identical(isrc, _sentinel) ? this.isrc : isrc as String?,
       duration: duration ?? this.duration,
       sourceId: sourceId ?? this.sourceId,
       uri: identical(uri, _sentinel) ? this.uri : uri as Uri?,
       streamHeaders: streamHeaders ?? this.streamHeaders,
-      artworkUri: identical(artworkUri, _sentinel) ? this.artworkUri : artworkUri as Uri?,
-      thumbnailUri: identical(thumbnailUri, _sentinel) ? this.thumbnailUri : thumbnailUri as Uri?,
-      dominantColor: identical(dominantColor, _sentinel) ? this.dominantColor : dominantColor as int?,
-      secondaryColor: identical(secondaryColor, _sentinel) ? this.secondaryColor : secondaryColor as int?,
-      waveformPeaks: identical(waveformPeaks, _sentinel) ? this.waveformPeaks : waveformPeaks as List<double>?,
+      artworkUri: identical(artworkUri, _sentinel)
+          ? this.artworkUri
+          : artworkUri as Uri?,
+      thumbnailUri: identical(thumbnailUri, _sentinel)
+          ? this.thumbnailUri
+          : thumbnailUri as Uri?,
+      dominantColor: identical(dominantColor, _sentinel)
+          ? this.dominantColor
+          : dominantColor as int?,
+      secondaryColor: identical(secondaryColor, _sentinel)
+          ? this.secondaryColor
+          : secondaryColor as int?,
+      waveformPeaks: identical(waveformPeaks, _sentinel)
+          ? this.waveformPeaks
+          : waveformPeaks as List<double>?,
       isExplicit: isExplicit ?? this.isExplicit,
       isLiveStream: isLiveStream ?? this.isLiveStream,
     );
@@ -168,4 +186,3 @@ final class Track {
 }
 
 const Object _sentinel = Object();
-

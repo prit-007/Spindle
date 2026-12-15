@@ -64,25 +64,28 @@ void main() {
     expect(cache.thumbnailQuality, 82);
   });
 
-  test('falls back to the Dart decoder when the native backend fails', () async {
-    final dir = await Directory.systemTemp.createTemp('thumb-cache-fallback');
-    addTearDown(() => dir.delete(recursive: true));
+  test(
+    'falls back to the Dart decoder when the native backend fails',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('thumb-cache-fallback');
+      addTearDown(() => dir.delete(recursive: true));
 
-    final src = img.Image(width: 640, height: 480);
-    img.fill(src, color: img.ColorRgb8(200, 40, 30));
-    final bytes = Uint8List.fromList(img.encodePng(src));
+      final src = img.Image(width: 640, height: 480);
+      img.fill(src, color: img.ColorRgb8(200, 40, 30));
+      final bytes = Uint8List.fromList(img.encodePng(src));
 
-    final backend = _FakeNativeBackend(success: false);
-    final cache = ThumbnailCache(dir, native: backend);
+      final backend = _FakeNativeBackend(success: false);
+      final cache = ThumbnailCache(dir, native: backend);
 
-    final uri = await cache.putIfAbsent(bytes);
+      final uri = await cache.putIfAbsent(bytes);
 
-    expect(uri, isNotNull);
-    final decoded = img.decodeJpg(await File.fromUri(uri!).readAsBytes())!;
-    expect(decoded.width, 256);
-    expect(decoded.height, 256);
-    expect(backend.generateCalls, 1);
-  });
+      expect(uri, isNotNull);
+      final decoded = img.decodeJpg(await File.fromUri(uri!).readAsBytes())!;
+      expect(decoded.width, 256);
+      expect(decoded.height, 256);
+      expect(backend.generateCalls, 1);
+    },
+  );
 
   test('deduplicates identical cover bytes into one 256x256 JPEG and persists thumbnailUri', () async {
     final dir = await Directory.systemTemp.createTemp('thumb-cache-test');

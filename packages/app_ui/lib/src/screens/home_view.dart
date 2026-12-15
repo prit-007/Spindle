@@ -34,7 +34,8 @@ class HomeView extends StatefulWidget {
   });
 
   final PlayerController controller;
-  final void Function(String albumTitle, List<Track> tracks, [Rect? sourceRect]) onOpenAlbum;
+  final void Function(String albumTitle, List<Track> tracks, [Rect? sourceRect])
+  onOpenAlbum;
   final VoidCallback? onOpenRadio;
 
   @override
@@ -60,18 +61,21 @@ class _HomeViewState extends State<HomeView> {
         return filtered;
       case HomeShowFilter.lossless:
         return filtered
-            .where((t) =>
-                t.format == 'flac' ||
-                t.format == 'alac' ||
-                t.format == 'wav' ||
-                t.format == 'aiff' ||
-                (t.sampleRate ?? 0) >= 88200)
+            .where(
+              (t) =>
+                  t.format == 'flac' ||
+                  t.format == 'alac' ||
+                  t.format == 'wav' ||
+                  t.format == 'aiff' ||
+                  (t.sampleRate ?? 0) >= 88200,
+            )
             .toList(growable: false);
       case HomeShowFilter.recent:
         return filtered.reversed.toList(growable: false);
       case HomeShowFilter.gems:
-        final recentIds =
-            widget.controller.recentlyPlayed.map((t) => t.id).toSet();
+        final recentIds = widget.controller.recentlyPlayed
+            .map((t) => t.id)
+            .toSet();
         final gems = filtered
             .where((t) => !recentIds.contains(t.id))
             .toList(growable: false);
@@ -120,7 +124,12 @@ class _HomeViewState extends State<HomeView> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
               children: [
-                _header(context, allTracks.length, albums.length, artists.length),
+                _header(
+                  context,
+                  allTracks.length,
+                  albums.length,
+                  artists.length,
+                ),
                 if (widget.controller.isOffline &&
                     widget.controller.hasOnlineSourcesEnabled) ...[
                   const SizedBox(height: 8),
@@ -202,7 +211,8 @@ class _HomeViewState extends State<HomeView> {
   ) {
     final colors = context.theme.colors;
     final current = widget.controller.currentTrack;
-    final spotlight = current ??
+    final spotlight =
+        current ??
         (widget.controller.libraryTracks.isNotEmpty
             ? widget.controller.libraryTracks.first
             : null);
@@ -286,7 +296,9 @@ class _HomeViewState extends State<HomeView> {
                     mainAxisSize: MainAxisSize.min,
                     prefix: const Icon(FLucideIcons.sparkles, size: 16),
                     onPress: () {
-                      widget.controller.logger.info('Navigation: opened For You');
+                      widget.controller.logger.info(
+                        'Navigation: opened For You',
+                      );
                       Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) => ForYouView(
@@ -299,20 +311,19 @@ class _HomeViewState extends State<HomeView> {
                     child: const Text('For You'),
                   ),
                   FButton(
-                      key: const Key('home_edit_layout_btn'),
-                      variant: FButtonVariant.outline,
-                      size: FButtonSizeVariant.sm,
-                      mainAxisSize: MainAxisSize.min,
-                      prefix: const Icon(FLucideIcons.grid, size: 16),
-                      onPress: () =>
-                          LayoutEditorSheet.show(
-                            context: context,
-                            controller: widget.controller,
-                            screenId: 'home',
-                            title: 'Edit Home Layout',
-                          ),
-                      child: const Text('Edit Layout'),
+                    key: const Key('home_edit_layout_btn'),
+                    variant: FButtonVariant.outline,
+                    size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.min,
+                    prefix: const Icon(FLucideIcons.grid, size: 16),
+                    onPress: () => LayoutEditorSheet.show(
+                      context: context,
+                      controller: widget.controller,
+                      screenId: 'home',
+                      title: 'Edit Home Layout',
                     ),
+                    child: const Text('Edit Layout'),
+                  ),
                   if (spotlight != null)
                     FButton(
                       key: const Key('home_spotlight_play_btn'),
@@ -321,7 +332,9 @@ class _HomeViewState extends State<HomeView> {
                       mainAxisSize: MainAxisSize.min,
                       prefix: TrackArtwork(
                         uri: widget.controller.resolvedArtworkUri(spotlight),
-                        thumbnailUri: widget.controller.resolvedThumbnailUri(spotlight),
+                        thumbnailUri: widget.controller.resolvedThumbnailUri(
+                          spotlight,
+                        ),
                         size: 18,
                         borderRadius: 5,
                         icon: FLucideIcons.disc3,
@@ -664,8 +677,9 @@ class _HomeViewState extends State<HomeView> {
                   key: Key('mood_pill_${mood.name}'),
                   size: FButtonSizeVariant.xs,
                   mainAxisSize: MainAxisSize.min,
-                  variant:
-                      selected ? FButtonVariant.primary : FButtonVariant.outline,
+                  variant: selected
+                      ? FButtonVariant.primary
+                      : FButtonVariant.outline,
                   onPress: () => widget.controller.setHomeMoodFilter(mood),
                   child: Text(
                     mood.label,
@@ -714,8 +728,9 @@ class _HomeViewState extends State<HomeView> {
                   key: Key('show_pill_${filter.name}'),
                   size: FButtonSizeVariant.xs,
                   mainAxisSize: MainAxisSize.min,
-                  variant:
-                      selected ? FButtonVariant.primary : FButtonVariant.outline,
+                  variant: selected
+                      ? FButtonVariant.primary
+                      : FButtonVariant.outline,
                   onPress: () => widget.controller.setHomeShowFilter(filter),
                   child: Text(
                     filter.label,
@@ -789,11 +804,7 @@ class _HomeViewState extends State<HomeView> {
             ],
           ),
           const SizedBox(height: 12),
-          ListeningSparkline(
-            values: activity,
-            accentColor: accent,
-            height: 78,
-          ),
+          ListeningSparkline(values: activity, accentColor: accent, height: 78),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -816,7 +827,8 @@ class _HomeViewState extends State<HomeView> {
                 prefix: const Icon(FLucideIcons.compass, size: 13),
                 onPress: () async {
                   final embeddings =
-                      await widget.controller.embeddingRepository?.allEmbeddings() ??
+                      await widget.controller.embeddingRepository
+                          ?.allEmbeddings() ??
                       const <String, List<double>>{};
                   if (!context.mounted) return;
                   await showFSheet<void>(
@@ -904,7 +916,11 @@ class _HomeViewState extends State<HomeView> {
                   widget.controller.logger.info(
                     'Home: opened album "${entry.key}"',
                   );
-                  widget.onOpenAlbum(entry.key, entry.value, captureSourceRect(context));
+                  widget.onOpenAlbum(
+                    entry.key,
+                    entry.value,
+                    captureSourceRect(context),
+                  );
                 },
                 child: SizedBox(
                   width: tileWidth,
@@ -914,17 +930,19 @@ class _HomeViewState extends State<HomeView> {
                     blurSigma: 0.0,
                     child: Row(
                       children: [
-                          TrackArtwork(
-                            uri: widget.controller
-                                .resolvedArtworkUri(entry.value.first),
-                            thumbnailUri: widget.controller
-                                .resolvedThumbnailUri(entry.value.first),
-                            size: 58,
-                            borderRadius: 12,
-                            colorSeed: entry.key,
-                            heroTag:
-                                'home_art_${entry.value.first.sourceId}_${entry.value.first.id}',
+                        TrackArtwork(
+                          uri: widget.controller.resolvedArtworkUri(
+                            entry.value.first,
                           ),
+                          thumbnailUri: widget.controller.resolvedThumbnailUri(
+                            entry.value.first,
+                          ),
+                          size: 58,
+                          borderRadius: 12,
+                          colorSeed: entry.key,
+                          heroTag:
+                              'home_art_${entry.value.first.sourceId}_${entry.value.first.id}',
+                        ),
                         Expanded(
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -981,56 +999,58 @@ class _HomeViewState extends State<HomeView> {
                 onOpenAlbum: widget.onOpenAlbum,
               ),
               child: FTile(
-              prefix: TrackArtwork(
-                uri: widget.controller.resolvedArtworkUri(slice[i]),
-                thumbnailUri: widget.controller.resolvedThumbnailUri(slice[i]),
-                size: 42,
-                borderRadius: 10,
-                colorSeed: slice[i].album ?? slice[i].artist,
-              ),
-              title: Text(
-                MetadataCleaner.clean(slice[i].title),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text(
-                MetadataCleaner.clean(slice[i].artist),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: colors.mutedForeground),
-              ),
-              suffix: FPopoverMenu(
-                menu: [
-                  FItemGroup(
-                    children: [
-                      FItem(
-                        prefix: const Icon(FLucideIcons.listPlus, size: 15),
-                        title: const Text('Play next'),
-                        onPress: () => widget.controller.playNext(slice[i]),
-                      ),
-                      FItem(
-                        prefix: const Icon(FLucideIcons.plus, size: 15),
-                        title: const Text('Add to queue'),
-                        onPress: () => widget.controller.addToQueue(slice[i]),
-                      ),
-                      FItem(
-                        prefix: const Icon(FLucideIcons.radio, size: 15),
-                        title: const Text('Start radio'),
-                        onPress: () =>
-                            widget.controller.startRadio(seed: slice[i]),
-                      ),
-                    ],
+                prefix: TrackArtwork(
+                  uri: widget.controller.resolvedArtworkUri(slice[i]),
+                  thumbnailUri: widget.controller.resolvedThumbnailUri(
+                    slice[i],
                   ),
-                ],
-                builder: (context, popoverController, _) => FButton.icon(
-                  variant: FButtonVariant.ghost,
-                  size: FButtonSizeVariant.xs,
-                  onPress: popoverController.toggle,
-                  child: const Icon(FLucideIcons.ellipsisVertical, size: 16),
+                  size: 42,
+                  borderRadius: 10,
+                  colorSeed: slice[i].album ?? slice[i].artist,
                 ),
+                title: Text(
+                  MetadataCleaner.clean(slice[i].title),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  MetadataCleaner.clean(slice[i].artist),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: colors.mutedForeground),
+                ),
+                suffix: FPopoverMenu(
+                  menu: [
+                    FItemGroup(
+                      children: [
+                        FItem(
+                          prefix: const Icon(FLucideIcons.listPlus, size: 15),
+                          title: const Text('Play next'),
+                          onPress: () => widget.controller.playNext(slice[i]),
+                        ),
+                        FItem(
+                          prefix: const Icon(FLucideIcons.plus, size: 15),
+                          title: const Text('Add to queue'),
+                          onPress: () => widget.controller.addToQueue(slice[i]),
+                        ),
+                        FItem(
+                          prefix: const Icon(FLucideIcons.radio, size: 15),
+                          title: const Text('Start radio'),
+                          onPress: () =>
+                              widget.controller.startRadio(seed: slice[i]),
+                        ),
+                      ],
+                    ),
+                  ],
+                  builder: (context, popoverController, _) => FButton.icon(
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.xs,
+                    onPress: popoverController.toggle,
+                    child: const Icon(FLucideIcons.ellipsisVertical, size: 16),
+                  ),
+                ),
+                onPress: () => widget.controller.playTrack(slice[i]),
               ),
-              onPress: () => widget.controller.playTrack(slice[i]),
-            ),
             ),
           );
         },
@@ -1042,19 +1062,21 @@ class _HomeViewState extends State<HomeView> {
     BuildContext context,
     List<MapEntry<String, List<Track>>> albums,
   ) {
-    final items = albums.map((entry) {
-      final track = entry.value.first;
-      return EditorialHeroItem(
-        id: track.id,
-        sourceId: track.sourceId,
-        title: entry.key,
-        subtitle: '${entry.value.length} tracks',
-        metaBadge: _albumMetaBadge(entry.value),
-        artworkUri: widget.controller.resolvedArtworkUri(track),
-        thumbnailUri: widget.controller.resolvedThumbnailUri(track),
-        isActive: widget.controller.currentTrack?.id == track.id,
-      );
-    }).toList(growable: false);
+    final items = albums
+        .map((entry) {
+          final track = entry.value.first;
+          return EditorialHeroItem(
+            id: track.id,
+            sourceId: track.sourceId,
+            title: entry.key,
+            subtitle: '${entry.value.length} tracks',
+            metaBadge: _albumMetaBadge(entry.value),
+            artworkUri: widget.controller.resolvedArtworkUri(track),
+            thumbnailUri: widget.controller.resolvedThumbnailUri(track),
+            isActive: widget.controller.currentTrack?.id == track.id,
+          );
+        })
+        .toList(growable: false);
 
     return SizedBox(
       height: 244,
@@ -1066,10 +1088,12 @@ class _HomeViewState extends State<HomeView> {
                 e.value.first.id == item.id &&
                 e.value.first.sourceId == item.sourceId,
           );
-          widget.controller.logger.info(
-            'Home: opened album "${entry.key}"',
+          widget.controller.logger.info('Home: opened album "${entry.key}"');
+          widget.onOpenAlbum(
+            entry.key,
+            entry.value,
+            captureSourceRect(context),
           );
-          widget.onOpenAlbum(entry.key, entry.value, captureSourceRect(context));
         },
         onPlayItem: (item) {
           final entry = albums.firstWhere(
@@ -1097,26 +1121,27 @@ class _HomeViewState extends State<HomeView> {
     List<Track> recent,
   ) {
     final colors = context.theme.colors;
-    final mixes = <({String title, String subtitle, List<Track> items, Color color})>[
-      (
-        title: 'Heavy Rotation',
-        subtitle: 'Your most revisited cuts',
-        items: recent.isNotEmpty ? recent : tracks.take(10).toList(),
-        color: colors.primary,
-      ),
-      (
-        title: 'Deep Cuts',
-        subtitle: 'Rediscover quiet gems',
-        items: tracks.reversed.take(12).toList(),
-        color: const Color(0xFF38BDF8),
-      ),
-      (
-        title: '24-Bit Showcase',
-        subtitle: 'Lossless & high-rate audio',
-        items: tracks.take(12).toList(),
-        color: const Color(0xFFA855F7),
-      ),
-    ];
+    final mixes =
+        <({String title, String subtitle, List<Track> items, Color color})>[
+          (
+            title: 'Heavy Rotation',
+            subtitle: 'Your most revisited cuts',
+            items: recent.isNotEmpty ? recent : tracks.take(10).toList(),
+            color: colors.primary,
+          ),
+          (
+            title: 'Deep Cuts',
+            subtitle: 'Rediscover quiet gems',
+            items: tracks.reversed.take(12).toList(),
+            color: const Color(0xFF38BDF8),
+          ),
+          (
+            title: '24-Bit Showcase',
+            subtitle: 'Lossless & high-rate audio',
+            items: tracks.take(12).toList(),
+            color: const Color(0xFFA855F7),
+          ),
+        ];
 
     return SizedBox(
       height: 154,
@@ -1200,7 +1225,9 @@ class _HomeViewState extends State<HomeView> {
                   children: [
                     TrackArtwork(
                       uri: widget.controller.resolvedArtworkUri(track),
-                      thumbnailUri: widget.controller.resolvedThumbnailUri(track),
+                      thumbnailUri: widget.controller.resolvedThumbnailUri(
+                        track,
+                      ),
                       size: 112,
                       borderRadius: 12,
                       colorSeed: track.title,

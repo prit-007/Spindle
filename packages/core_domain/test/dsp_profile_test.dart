@@ -22,7 +22,10 @@ void main() {
       final profile = DspProfile.fromPreset(preset);
       expect(profile.eqBands, hasLength(10));
       for (var i = 0; i < 10; i++) {
-        expect(profile.eqBands[i].frequencyHz, DspProfile.standardFrequenciesHz[i]);
+        expect(
+          profile.eqBands[i].frequencyHz,
+          DspProfile.standardFrequenciesHz[i],
+        );
       }
     }
     final flat = DspProfile.fromPreset(EqPreset.flat);

@@ -6,11 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 
 Widget _wrap(Widget child) => MaterialApp(
-      home: FTheme(
-        data: buildStudioDarkTheme(touch: true),
-        child: child,
-      ),
-    );
+  home: FTheme(data: buildStudioDarkTheme(touch: true), child: child),
+);
 
 void main() {
   test('D1: every PluginCapability has a plain-language label', () {
@@ -22,7 +19,10 @@ void main() {
     expect(capabilityLabel(PluginCapability.contentResolver), 'Plays tracks');
     expect(capabilityLabel(PluginCapability.chartProvider), 'Shows charts');
     expect(capabilityLabel(PluginCapability.lyricsProvider), 'Provides lyrics');
-    expect(capabilityLabel(PluginCapability.contentImporter), 'Imports library');
+    expect(
+      capabilityLabel(PluginCapability.contentImporter),
+      'Imports library',
+    );
     expect(capabilityLabel(PluginCapability.liveStreamProvider), 'Live radio');
     expect(
       capabilityLabel(PluginCapability.searchSuggestionProvider),
@@ -35,34 +35,37 @@ void main() {
     expect(capabilityLabel(PluginCapability.audioSource), 'Streams audio');
   });
 
-  test('D4: every FailureCategory and PluginHealthStatus maps to plain words', () {
-    for (final cat in FailureCategory.values) {
-      expect(failureCategoryLabel(cat), isNotEmpty);
-      expect(failureCategoryLabel(cat), isNot(cat.name));
-    }
-    expect(failureCategoryLabel(FailureCategory.timeout), 'Network timeout');
-    expect(failureCategoryLabel(FailureCategory.forbidden), 'Access denied');
-    expect(
-      failureCategoryLabel(FailureCategory.unavailable),
-      'Track no longer available',
-    );
-    expect(pluginHealthLabel(PluginHealthStatus.connected), 'Working');
-    expect(
-      pluginHealthLabel(
-        PluginHealthStatus.connected,
-        failureCount: 2,
-        lastCategory: FailureCategory.timeout,
-      ),
-      'Some failures (Network timeout)',
-    );
-    expect(
-      pluginHealthLabel(
-        PluginHealthStatus.error,
-        lastCategory: FailureCategory.forbidden,
-      ),
-      'Failing (Access denied)',
-    );
-  });
+  test(
+    'D4: every FailureCategory and PluginHealthStatus maps to plain words',
+    () {
+      for (final cat in FailureCategory.values) {
+        expect(failureCategoryLabel(cat), isNotEmpty);
+        expect(failureCategoryLabel(cat), isNot(cat.name));
+      }
+      expect(failureCategoryLabel(FailureCategory.timeout), 'Network timeout');
+      expect(failureCategoryLabel(FailureCategory.forbidden), 'Access denied');
+      expect(
+        failureCategoryLabel(FailureCategory.unavailable),
+        'Track no longer available',
+      );
+      expect(pluginHealthLabel(PluginHealthStatus.connected), 'Working');
+      expect(
+        pluginHealthLabel(
+          PluginHealthStatus.connected,
+          failureCount: 2,
+          lastCategory: FailureCategory.timeout,
+        ),
+        'Some failures (Network timeout)',
+      );
+      expect(
+        pluginHealthLabel(
+          PluginHealthStatus.error,
+          lastCategory: FailureCategory.forbidden,
+        ),
+        'Failing (Access denied)',
+      );
+    },
+  );
 
   testWidgets(
     'D1/D2/D3/D4: PluginsView shows plain capability & health labels, Automatic fallback, and enforces domain allowlist before install',

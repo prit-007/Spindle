@@ -18,7 +18,9 @@ final class DriftDeviceDspRepository {
       'playbackSpeed': profile.playbackSpeed,
       'eqGains': [for (final b in profile.eqBands) b.gainDb],
     });
-    await _db.into(_db.deviceDspProfiles).insertOnConflictUpdate(
+    await _db
+        .into(_db.deviceDspProfiles)
+        .insertOnConflictUpdate(
           DeviceDspProfilesCompanion.insert(
             deviceId: deviceId,
             profileJson: encoded,
@@ -28,9 +30,9 @@ final class DriftDeviceDspRepository {
   }
 
   Future<DspProfile?> loadForDevice(String deviceId) async {
-    final row = await (_db.select(_db.deviceDspProfiles)
-          ..where((t) => t.deviceId.equals(deviceId)))
-        .getSingleOrNull();
+    final row = await (_db.select(
+      _db.deviceDspProfiles,
+    )..where((t) => t.deviceId.equals(deviceId))).getSingleOrNull();
     if (row == null) return null;
     final map = jsonDecode(row.profileJson) as Map<String, dynamic>;
     final gains = (map['eqGains'] as List<dynamic>? ?? const [])
@@ -47,7 +49,9 @@ final class DriftDeviceDspRepository {
       eqBands: bands,
       loudnessNormalization: map['loudnessNormalization'] as bool? ?? false,
       limiter: map['limiter'] as bool? ?? true,
-      crossfade: Duration(milliseconds: (map['crossfadeMs'] as num?)?.toInt() ?? 0),
+      crossfade: Duration(
+        milliseconds: (map['crossfadeMs'] as num?)?.toInt() ?? 0,
+      ),
       playbackSpeed: (map['playbackSpeed'] as num?)?.toDouble() ?? 1.0,
     );
   }

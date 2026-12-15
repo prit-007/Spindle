@@ -6,10 +6,7 @@ import 'package:app_ui/src/player_controller.dart';
 /// Privacy Dashboard listing every active network-connected feature and what
 /// data it sends, with a one-tap "Turn off all network features" action.
 class PrivacyDashboardView extends StatelessWidget {
-  const PrivacyDashboardView({
-    required this.controller,
-    super.key,
-  });
+  const PrivacyDashboardView({required this.controller, super.key});
 
   final PlayerController controller;
 
@@ -19,7 +16,9 @@ class PrivacyDashboardView extends StatelessWidget {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        final activePlugins = controller.plugins.where((p) => p.enabled).toList();
+        final activePlugins = controller.plugins
+            .where((p) => p.enabled)
+            .toList();
         final activeItems = <({String key, String title, String sends})>[
           if (controller.onlineArtworkConsent)
             (
@@ -37,7 +36,8 @@ class PrivacyDashboardView extends StatelessWidget {
             (
               key: 'privacy_item_lyrics',
               title: 'Online Lyrics Lookup',
-              sends: 'Sends track title, artist, album, and duration to LRCLIB.',
+              sends:
+                  'Sends track title, artist, album, and duration to LRCLIB.',
             ),
           for (final plugin in activePlugins)
             (

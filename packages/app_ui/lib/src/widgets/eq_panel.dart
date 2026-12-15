@@ -111,7 +111,8 @@ class _EqPanelState extends State<EqPanel> {
                   onPress: widget.onParametricModeChanged == null
                       ? null
                       : () => widget.onParametricModeChanged!(
-                          !widget.parametricMode),
+                          !widget.parametricMode,
+                        ),
                   child: Icon(
                     widget.parametricMode
                         ? FLucideIcons.slidersHorizontal
@@ -222,78 +223,82 @@ class _EqBandSlider extends StatelessWidget {
       onDecrease: () => onChanged((band.gainDb - 0.5).clamp(-12.0, 12.0)),
       child: Column(
         children: [
-        Text(
-          '${band.gainDb >= 0 ? '+' : ''}$gainLabel',
-          style: TextStyle(fontSize: 10, color: colors.mutedForeground),
-        ),
-        const SizedBox(height: 4),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              void updateFromDy(double dy) {
-                if (constraints.maxHeight <= 0) {
-                  return;
+          Text(
+            '${band.gainDb >= 0 ? '+' : ''}$gainLabel',
+            style: TextStyle(fontSize: 10, color: colors.mutedForeground),
+          ),
+          const SizedBox(height: 4),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                void updateFromDy(double dy) {
+                  if (constraints.maxHeight <= 0) {
+                    return;
+                  }
+                  final fraction =
+                      1.0 - (dy / constraints.maxHeight).clamp(0.0, 1.0);
+                  final raw = (fraction * 24.0) - 12.0;
+                  final gain = (raw * 2).roundToDouble() / 2;
+                  if (gain == 0.0 && band.gainDb != 0.0) {
+                    HapticFeedback.selectionClick();
+                  }
+                  onChanged(gain.clamp(-12.0, 12.0));
                 }
-                final fraction = 1.0 - (dy / constraints.maxHeight).clamp(0.0, 1.0);
-                final raw = (fraction * 24.0) - 12.0;
-                final gain = (raw * 2).roundToDouble() / 2;
-                if (gain == 0.0 && band.gainDb != 0.0) {
-                  HapticFeedback.selectionClick();
-                }
-                onChanged(gain.clamp(-12.0, 12.0));
-              }
 
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTapDown: (details) => updateFromDy(details.localPosition.dy),
-                onVerticalDragUpdate: (details) =>
-                    updateFromDy(details.localPosition.dy),
-                onLongPress: () {
-                  HapticFeedback.mediumImpact();
-                  onReset();
-                },
-                child: Center(
-                  child: Container(
-                    width: 6,
-                    height: constraints.maxHeight,
-                    decoration: BoxDecoration(
-                      color: colors.border,
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Container(
-                          width: 14,
-                          height: 1,
-                          color: colors.mutedForeground.withValues(alpha: 0.5),
-                        ),
-                        Align(
-                          alignment: Alignment(0, 1.0 - normalized * 2.0),
-                          child: Container(
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (details) =>
+                      updateFromDy(details.localPosition.dy),
+                  onVerticalDragUpdate: (details) =>
+                      updateFromDy(details.localPosition.dy),
+                  onLongPress: () {
+                    HapticFeedback.mediumImpact();
+                    onReset();
+                  },
+                  child: Center(
+                    child: Container(
+                      width: 6,
+                      height: constraints.maxHeight,
+                      decoration: BoxDecoration(
+                        color: colors.border,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Container(
                             width: 14,
-                            height: 14,
-                            decoration: BoxDecoration(
-                              color: colors.primary,
-                              borderRadius: BorderRadius.circular(7),
+                            height: 1,
+                            color: colors.mutedForeground.withValues(
+                              alpha: 0.5,
                             ),
                           ),
-                        ),
-                      ],
+                          Align(
+                            alignment: Alignment(0, 1.0 - normalized * 2.0),
+                            child: Container(
+                              width: 14,
+                              height: 14,
+                              decoration: BoxDecoration(
+                                color: colors.primary,
+                                borderRadius: BorderRadius.circular(7),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          _formatFreq(band.frequencyHz),
-          style: TextStyle(fontSize: 10, color: colors.mutedForeground),
-        ),
-      ],
-    ),
+          const SizedBox(height: 4),
+          Text(
+            _formatFreq(band.frequencyHz),
+            style: TextStyle(fontSize: 10, color: colors.mutedForeground),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -322,9 +327,10 @@ class _ParametricBandEditor extends StatelessWidget {
     if (bands.isEmpty) return const SizedBox.shrink();
 
     final band = bands[selectedBand.clamp(0, bands.length - 1)];
-    final normalizedFreq = ((band.frequencyHz - 20.0) /
-            (20000.0 - 20.0))
-        .clamp(0.0, 1.0);
+    final normalizedFreq = ((band.frequencyHz - 20.0) / (20000.0 - 20.0)).clamp(
+      0.0,
+      1.0,
+    );
     final normalizedQ = ((band.q - 0.1) / (10.0 - 0.1)).clamp(0.0, 1.0);
     final normalizedGain = ((band.gainDb + 12.0) / 24.0).clamp(0.0, 1.0);
 
@@ -385,8 +391,7 @@ class _ParametricBandEditor extends StatelessWidget {
           max: 12.0,
           normalized: normalizedGain,
           unit: 'dB',
-          onChanged: (v) =>
-              onBandChanged(selectedBand, v.clamp(-12.0, 12.0)),
+          onChanged: (v) => onBandChanged(selectedBand, v.clamp(-12.0, 12.0)),
         ),
         const SizedBox(height: 12),
         // Q slider
@@ -462,7 +467,8 @@ class _ParametricSlider extends StatelessWidget {
           builder: (context, constraints) {
             void updateFromDy(double dy) {
               if (constraints.maxHeight <= 0) return;
-              final fraction = 1.0 - (dy / constraints.maxHeight).clamp(0.0, 1.0);
+              final fraction =
+                  1.0 - (dy / constraints.maxHeight).clamp(0.0, 1.0);
               final raw = min + fraction * (max - min);
               onChanged(raw);
             }

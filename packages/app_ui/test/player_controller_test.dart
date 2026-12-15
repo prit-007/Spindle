@@ -162,16 +162,19 @@ void main() {
     expect(notifications, 1);
   });
 
-  test('playLibraryTrack loads the full library queue at the selected index', () async {
-    final controller = PlayerController();
-    addTearDown(controller.dispose);
+  test(
+    'playLibraryTrack loads the full library queue at the selected index',
+    () async {
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
 
-    await controller.playLibraryTrack(2);
+      await controller.playLibraryTrack(2);
 
-    expect(controller.queue.length, PlayerController.demoLibrary.length);
-    expect(controller.queue.currentIndex, 2);
-    expect(controller.currentTrack?.id, '3');
-  });
+      expect(controller.queue.length, PlayerController.demoLibrary.length);
+      expect(controller.queue.currentIndex, 2);
+      expect(controller.currentTrack?.id, '3');
+    },
+  );
 
   test('toggleShuffle and cycleRepeatMode update queue state', () {
     final controller = PlayerController();
@@ -191,91 +194,104 @@ void main() {
     expect(controller.repeatMode, RepeatMode.off);
   });
 
-  test('searchLibrary filters by title, artist, or album case-insensitively', () {
-    final controller = PlayerController();
-    addTearDown(controller.dispose);
+  test(
+    'searchLibrary filters by title, artist, or album case-insensitively',
+    () {
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
 
-    expect(controller.searchLibrary('').length, PlayerController.demoLibrary.length);
-    expect(controller.searchLibrary('harbour').map((t) => t.id), ['3']);
-    expect(controller.searchLibrary('neon').map((t) => t.id), ['1']);
-    expect(controller.searchLibrary('nonexistent'), isEmpty);
-  });
+      expect(
+        controller.searchLibrary('').length,
+        PlayerController.demoLibrary.length,
+      );
+      expect(controller.searchLibrary('harbour').map((t) => t.id), ['3']);
+      expect(controller.searchLibrary('neon').map((t) => t.id), ['1']);
+      expect(controller.searchLibrary('nonexistent'), isEmpty);
+    },
+  );
 
-  test('engine stateStream updates notify PlayerController listeners', () async {
-    final engine = _FakeEngine();
-    final coordinator = PlaybackCoordinator(
-      engine: engine,
-      queueRepository: _MemoryQueueRepo(),
-    );
-    final controller = PlayerController(coordinator: coordinator);
-    addTearDown(() async {
-      controller.dispose();
-      await coordinator.dispose(disposeEngine: true);
-    });
+  test(
+    'engine stateStream updates notify PlayerController listeners',
+    () async {
+      final engine = _FakeEngine();
+      final coordinator = PlaybackCoordinator(
+        engine: engine,
+        queueRepository: _MemoryQueueRepo(),
+      );
+      final controller = PlayerController(coordinator: coordinator);
+      addTearDown(() async {
+        controller.dispose();
+        await coordinator.dispose(disposeEngine: true);
+      });
 
-    var notifications = 0;
-    controller.addListener(() => notifications++);
+      var notifications = 0;
+      controller.addListener(() => notifications++);
 
-    engine.emit(
-      const PlaybackSnapshot(
-        trackId: '1',
-        status: PlaybackStatus.playing,
-        position: Duration(seconds: 42),
-        duration: Duration(minutes: 4),
-      ),
-    );
+      engine.emit(
+        const PlaybackSnapshot(
+          trackId: '1',
+          status: PlaybackStatus.playing,
+          position: Duration(seconds: 42),
+          duration: Duration(minutes: 4),
+        ),
+      );
 
-    expect(controller.playback.position, const Duration(seconds: 42));
-    expect(controller.isPlaying, isTrue);
-    expect(notifications, greaterThanOrEqualTo(1));
-  });
+      expect(controller.playback.position, const Duration(seconds: 42));
+      expect(controller.isPlaying, isTrue);
+      expect(notifications, greaterThanOrEqualTo(1));
+    },
+  );
 
-  test('DSP and audio device controls update state and forward to engine', () async {
-    final engine = _FakeEngine();
-    final coordinator = PlaybackCoordinator(
-      engine: engine,
-      queueRepository: _MemoryQueueRepo(),
-    );
-    final controller = PlayerController(coordinator: coordinator);
-    addTearDown(() async {
-      controller.dispose();
-      await coordinator.dispose(disposeEngine: true);
-    });
+  test(
+    'DSP and audio device controls update state and forward to engine',
+    () async {
+      final engine = _FakeEngine();
+      final coordinator = PlaybackCoordinator(
+        engine: engine,
+        queueRepository: _MemoryQueueRepo(),
+      );
+      final controller = PlayerController(coordinator: coordinator);
+      addTearDown(() async {
+        controller.dispose();
+        await coordinator.dispose(disposeEngine: true);
+      });
 
-    await controller.applyEqPreset(EqPreset.bassBoost);
-    expect(controller.selectedPreset, EqPreset.bassBoost);
-    expect(engine.lastDspProfile?.eqBands.first.gainDb, greaterThan(0));
+      await controller.applyEqPreset(EqPreset.bassBoost);
+      expect(controller.selectedPreset, EqPreset.bassBoost);
+      expect(engine.lastDspProfile?.eqBands.first.gainDb, greaterThan(0));
 
-    await controller.setEqBandGain(0, 3.0);
-    expect(controller.selectedPreset, isNull);
-    expect(controller.dspProfile.eqBands[0].gainDb, 3.0);
+      await controller.setEqBandGain(0, 3.0);
+      expect(controller.selectedPreset, isNull);
+      expect(controller.dspProfile.eqBands[0].gainDb, 3.0);
 
-    await controller.setPlaybackSpeed(1.25);
-    expect(controller.dspProfile.playbackSpeed, 1.25);
+      await controller.setPlaybackSpeed(1.25);
+      expect(controller.dspProfile.playbackSpeed, 1.25);
 
-    await controller.setLoudnessNormalization(true);
-    expect(controller.dspProfile.loudnessNormalization, isTrue);
+      await controller.setLoudnessNormalization(true);
+      expect(controller.dspProfile.loudnessNormalization, isTrue);
 
-    await controller.setAudioOutputDevice('alsa/default');
-    expect(controller.audioOutputDevice, 'alsa/default');
-    expect(engine.lastAudioDevice, 'alsa/default');
-  });
+      await controller.setAudioOutputDevice('alsa/default');
+      expect(controller.audioOutputDevice, 'alsa/default');
+      expect(engine.lastAudioDevice, 'alsa/default');
+    },
+  );
 
-  test('searchLibraryAsync delegates non-empty queries to LibraryRepository', () async {
-    final libraryRepo = _FakeLibraryRepo()
-      ..results = [
-        Track(id: 'fts-1', title: 'FTS Match', artist: 'Artist'),
-      ];
-    final controller = PlayerController(libraryRepository: libraryRepo);
-    addTearDown(controller.dispose);
+  test(
+    'searchLibraryAsync delegates non-empty queries to LibraryRepository',
+    () async {
+      final libraryRepo = _FakeLibraryRepo()
+        ..results = [Track(id: 'fts-1', title: 'FTS Match', artist: 'Artist')];
+      final controller = PlayerController(libraryRepository: libraryRepo);
+      addTearDown(controller.dispose);
 
-    final matches = await controller.searchLibraryAsync('fts');
-    expect(libraryRepo.lastQuery, 'fts');
-    expect(matches.map((t) => t.id), ['fts-1']);
+      final matches = await controller.searchLibraryAsync('fts');
+      expect(libraryRepo.lastQuery, 'fts');
+      expect(matches.map((t) => t.id), ['fts-1']);
 
-    final emptyMatches = await controller.searchLibraryAsync('   ');
-    expect(emptyMatches.length, PlayerController.demoLibrary.length);
-  });
+      final emptyMatches = await controller.searchLibraryAsync('   ');
+      expect(emptyMatches.length, PlayerController.demoLibrary.length);
+    },
+  );
 
   test('tracks recentlyPlayed and supports librarySortMode', () async {
     final controller = PlayerController();
@@ -316,28 +332,41 @@ void main() {
     expect(controller.queue.tracks.map((t) => t.id).take(3), ['2', '3', '1']);
   });
 
-  test('startRadio queues recommended tracks after seed and tracks mostPlayed', () async {
-    final tracks = [
-      const Track(id: 's1', title: 'Seed', artist: 'Aurora', genre: 'Synth'),
-      const Track(id: 'c1', title: 'Recent Hit', artist: 'Aurora', genre: 'Synth'),
-      const Track(id: 'c2', title: 'Other', artist: 'Other', genre: 'Jazz'),
-      const Track(id: 'c3', title: 'Related', artist: 'Aurora', genre: 'Synth'),
-    ];
-    final controller = PlayerController(
-      tracks: tracks,
-      libraryTracks: tracks,
-    );
-    addTearDown(controller.dispose);
+  test(
+    'startRadio queues recommended tracks after seed and tracks mostPlayed',
+    () async {
+      final tracks = [
+        const Track(id: 's1', title: 'Seed', artist: 'Aurora', genre: 'Synth'),
+        const Track(
+          id: 'c1',
+          title: 'Recent Hit',
+          artist: 'Aurora',
+          genre: 'Synth',
+        ),
+        const Track(id: 'c2', title: 'Other', artist: 'Other', genre: 'Jazz'),
+        const Track(
+          id: 'c3',
+          title: 'Related',
+          artist: 'Aurora',
+          genre: 'Synth',
+        ),
+      ];
+      final controller = PlayerController(
+        tracks: tracks,
+        libraryTracks: tracks,
+      );
+      addTearDown(controller.dispose);
 
-    await controller.playLibraryTrack(1);
-    await controller.playLibraryTrack(1);
-    expect(controller.mostPlayedTracks.first.id, 'c1');
+      await controller.playLibraryTrack(1);
+      await controller.playLibraryTrack(1);
+      expect(controller.mostPlayedTracks.first.id, 'c1');
 
-    await controller.startRadio(seed: tracks.first);
-    expect(controller.queue.tracks.first.id, 's1');
-    expect(controller.queue.tracks.length, greaterThan(1));
-    expect(controller.queue.tracks[1].id, 'c3');
-  });
+      await controller.startRadio(seed: tracks.first);
+      expect(controller.queue.tracks.first.id, 's1');
+      expect(controller.queue.tracks.length, greaterThan(1));
+      expect(controller.queue.tracks[1].id, 'c3');
+    },
+  );
 
   test('getListeningStats computes aggregates from play history', () async {
     final controller = PlayerController();
@@ -362,58 +391,62 @@ void main() {
     expect(stats.lastPlayAt, isNotNull);
   });
 
-  test('plugin callbacks expose plugin list, toggle, and Smart Replace', () async {
-    var toggledId = '';
-    var toggledValue = false;
-    var smartReplace = true;
-    String? configuredUrl;
+  test(
+    'plugin callbacks expose plugin list, toggle, and Smart Replace',
+    () async {
+      var toggledId = '';
+      var toggledValue = false;
+      var smartReplace = true;
+      String? configuredUrl;
 
-    final controller = PlayerController(
-      pluginsProvider: () => const [
-        (
-          manifest: PluginManifest(
-            id: 'local',
-            name: 'Local Library',
-            version: '1.0.0',
-            capabilities: {PluginCapability.contentResolver},
+      final controller = PlayerController(
+        pluginsProvider: () => const [
+          (
+            manifest: PluginManifest(
+              id: 'local',
+              name: 'Local Library',
+              version: '1.0.0',
+              capabilities: {PluginCapability.contentResolver},
+            ),
+            enabled: true,
           ),
-          enabled: true,
-        ),
-      ],
-      onTogglePlugin: (id, enabled) {
-        toggledId = id;
-        toggledValue = enabled;
-      },
-      initialSmartReplaceEnabled: smartReplace,
-      onToggleSmartReplace: (enabled) => smartReplace = enabled,
-      onConfigureOpenSubsonic: ({
-        required String baseUrl,
-        required String username,
-        required String token,
-        required String salt,
-      }) async {
-        configuredUrl = baseUrl;
-      },
-    );
-    addTearDown(controller.dispose);
+        ],
+        onTogglePlugin: (id, enabled) {
+          toggledId = id;
+          toggledValue = enabled;
+        },
+        initialSmartReplaceEnabled: smartReplace,
+        onToggleSmartReplace: (enabled) => smartReplace = enabled,
+        onConfigureOpenSubsonic:
+            ({
+              required String baseUrl,
+              required String username,
+              required String token,
+              required String salt,
+            }) async {
+              configuredUrl = baseUrl;
+            },
+      );
+      addTearDown(controller.dispose);
 
-    expect(controller.plugins, hasLength(1));
-    controller.togglePlugin('local', false);
-    expect(toggledId, 'local');
-    expect(toggledValue, isFalse);
+      expect(controller.plugins, hasLength(1));
+      controller.togglePlugin('local', false);
+      expect(toggledId, 'local');
+      expect(toggledValue, isFalse);
 
-    controller.toggleSmartReplace(false);
-    expect(controller.smartReplaceEnabled, isFalse);
-    expect(smartReplace, isFalse);
+      controller.toggleSmartReplace(false);
+      expect(controller.smartReplaceEnabled, isFalse);
+      expect(smartReplace, isFalse);
 
-    await controller.configureOpenSubsonic(
-      baseUrl: 'https://navidrome.example',
-      username: 'prit',
-      token: 'tok',
-      salt: 'salt',
-    );
-    expect(configuredUrl, 'https://navidrome.example');
-  });
+      await controller.configureOpenSubsonic(
+        baseUrl: 'https://navidrome.example',
+        username: 'prit',
+        token: 'tok',
+        salt: 'salt',
+      );
+      expect(configuredUrl, 'https://navidrome.example');
+    },
+  );
 
   test('pure position ticks update playbackListenable without rebuilding full controller listeners', () async {
     final engine = _FakeEngine();
@@ -452,127 +485,145 @@ void main() {
 
     expect(fullNotifications, 0);
     expect(tickNotifications, 1);
-    expect(controller.playbackListenable.value.position, const Duration(seconds: 2));
+    expect(
+      controller.playbackListenable.value.position,
+      const Duration(seconds: 2),
+    );
   });
 
-  test('playNext, addToQueue, and setCrossfade preserve queue and update DSP', () async {
-    final controller = PlayerController();
-    addTearDown(controller.dispose);
+  test(
+    'playNext, addToQueue, and setCrossfade preserve queue and update DSP',
+    () async {
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
 
-    final extra = const Track(id: 'x1', title: 'Extra', artist: 'Artist');
-    controller.playNext(extra);
-    expect(controller.queue.tracks[1].id, 'x1');
+      final extra = const Track(id: 'x1', title: 'Extra', artist: 'Artist');
+      controller.playNext(extra);
+      expect(controller.queue.tracks[1].id, 'x1');
 
-    final tail = const Track(id: 'x2', title: 'Tail', artist: 'Artist');
-    controller.addToQueue(tail);
-    expect(controller.queue.tracks.last.id, 'x2');
+      final tail = const Track(id: 'x2', title: 'Tail', artist: 'Artist');
+      controller.addToQueue(tail);
+      expect(controller.queue.tracks.last.id, 'x2');
 
-    await controller.setCrossfade(const Duration(seconds: 5));
-    expect(controller.dspProfile.crossfade, const Duration(seconds: 5));
-  });
+      await controller.setCrossfade(const Duration(seconds: 5));
+      expect(controller.dspProfile.crossfade, const Duration(seconds: 5));
+    },
+  );
 
-  test('startRadio uses EmbeddingRepository similarity when available', () async {
-    final tracks = [
-      const Track(id: 's1', title: 'Seed', artist: 'A'),
-      const Track(id: 'd1', title: 'Far', artist: 'B'),
-      const Track(id: 'e1', title: 'Close', artist: 'C'),
-    ];
-    final controller = PlayerController(
-      tracks: tracks,
-      libraryTracks: tracks,
-      embeddingRepository: _MemoryEmbeddingRepo({
-        's1': [1.0, 0.0],
-        'd1': [0.0, 1.0],
-        'e1': [0.99, 0.14],
-      }),
-    );
-    addTearDown(controller.dispose);
+  test(
+    'startRadio uses EmbeddingRepository similarity when available',
+    () async {
+      final tracks = [
+        const Track(id: 's1', title: 'Seed', artist: 'A'),
+        const Track(id: 'd1', title: 'Far', artist: 'B'),
+        const Track(id: 'e1', title: 'Close', artist: 'C'),
+      ];
+      final controller = PlayerController(
+        tracks: tracks,
+        libraryTracks: tracks,
+        embeddingRepository: _MemoryEmbeddingRepo({
+          's1': [1.0, 0.0],
+          'd1': [0.0, 1.0],
+          'e1': [0.99, 0.14],
+        }),
+      );
+      addTearDown(controller.dispose);
 
-    await controller.startRadio(seed: tracks.first);
-    expect(controller.queue.tracks[1].id, 'e1');
-  });
+      await controller.startRadio(seed: tracks.first);
+      expect(controller.queue.tracks[1].id, 'e1');
+    },
+  );
 
-  test('searchLibraryAsync combines lexical matches with SemanticSearchScorer', () async {
-    final tracks = [
-      const Track(id: 's1', title: 'Rainy Drive', artist: 'Aurora'),
-      const Track(id: 'e1', title: 'Velvet Highway', artist: 'Mira'),
-      const Track(id: 'f1', title: 'Sunny March', artist: 'Brass'),
-    ];
-    final controller = PlayerController(
-      tracks: tracks,
-      libraryTracks: tracks,
-      embeddingRepository: _MemoryEmbeddingRepo({
-        's1': [1.0, 0.0],
-        'e1': [0.98, 0.19],
-        'f1': [0.0, 1.0],
-      }),
-    );
-    addTearDown(controller.dispose);
+  test(
+    'searchLibraryAsync combines lexical matches with SemanticSearchScorer',
+    () async {
+      final tracks = [
+        const Track(id: 's1', title: 'Rainy Drive', artist: 'Aurora'),
+        const Track(id: 'e1', title: 'Velvet Highway', artist: 'Mira'),
+        const Track(id: 'f1', title: 'Sunny March', artist: 'Brass'),
+      ];
+      final controller = PlayerController(
+        tracks: tracks,
+        libraryTracks: tracks,
+        embeddingRepository: _MemoryEmbeddingRepo({
+          's1': [1.0, 0.0],
+          'e1': [0.98, 0.19],
+          'f1': [0.0, 1.0],
+        }),
+      );
+      addTearDown(controller.dispose);
 
-    final results = await controller.searchLibraryAsync('Rainy Drive');
-    expect(results.first.id, 's1');
-    expect(results[1].id, 'e1');
-  });
+      final results = await controller.searchLibraryAsync('Rainy Drive');
+      expect(results.first.id, 's1');
+      expect(results[1].id, 'e1');
+    },
+  );
 
-  test('refreshAiRecommendations populates aiRecommendations from embeddings', () async {
-    final tracks = [
-      const Track(id: 's1', title: 'Seed', artist: 'Aurora'),
-      const Track(id: 'd1', title: 'Far', artist: 'Other'),
-      const Track(id: 'e1', title: 'Acoustic Match', artist: 'Nova'),
-    ];
-    final controller = PlayerController(
-      tracks: tracks,
-      libraryTracks: tracks,
-      embeddingRepository: _MemoryEmbeddingRepo({
-        's1': [1.0, 0.0],
-        'd1': [0.0, 1.0],
-        'e1': [0.99, 0.14],
-      }),
-    );
-    addTearDown(controller.dispose);
+  test(
+    'refreshAiRecommendations populates aiRecommendations from embeddings',
+    () async {
+      final tracks = [
+        const Track(id: 's1', title: 'Seed', artist: 'Aurora'),
+        const Track(id: 'd1', title: 'Far', artist: 'Other'),
+        const Track(id: 'e1', title: 'Acoustic Match', artist: 'Nova'),
+      ];
+      final controller = PlayerController(
+        tracks: tracks,
+        libraryTracks: tracks,
+        embeddingRepository: _MemoryEmbeddingRepo({
+          's1': [1.0, 0.0],
+          'd1': [0.0, 1.0],
+          'e1': [0.99, 0.14],
+        }),
+      );
+      addTearDown(controller.dispose);
 
-    await controller.refreshAiRecommendations();
-    expect(controller.aiRecommendations, isNotEmpty);
-    expect(controller.aiRecommendations.first.id, 'e1');
-  });
+      await controller.refreshAiRecommendations();
+      expect(controller.aiRecommendations, isNotEmpty);
+      expect(controller.aiRecommendations.first.id, 'e1');
+    },
+  );
 
-  test('sleepTimer, mood filter, device auto-EQ, and playlist co-pilot work', () async {
-    DspProfile? savedProfile;
-    String? savedDevice;
-    final loadedProfile = DspProfile.fromPreset(
-      EqPreset.vocal,
-      crossfade: const Duration(seconds: 6),
-    );
-    final controller = PlayerController(
-      onSaveDeviceDsp: (deviceId, profile) async {
-        savedDevice = deviceId;
-        savedProfile = profile;
-      },
-      onLoadDeviceDsp: (deviceId) async =>
-          deviceId == 'usb_dac' ? loadedProfile : null,
-    );
-    addTearDown(controller.dispose);
+  test(
+    'sleepTimer, mood filter, device auto-EQ, and playlist co-pilot work',
+    () async {
+      DspProfile? savedProfile;
+      String? savedDevice;
+      final loadedProfile = DspProfile.fromPreset(
+        EqPreset.vocal,
+        crossfade: const Duration(seconds: 6),
+      );
+      final controller = PlayerController(
+        onSaveDeviceDsp: (deviceId, profile) async {
+          savedDevice = deviceId;
+          savedProfile = profile;
+        },
+        onLoadDeviceDsp: (deviceId) async =>
+            deviceId == 'usb_dac' ? loadedProfile : null,
+      );
+      addTearDown(controller.dispose);
 
-    controller.setHomeMoodFilter(MoodFilter.focus);
-    expect(controller.homeMoodFilter, MoodFilter.focus);
+      controller.setHomeMoodFilter(MoodFilter.focus);
+      expect(controller.homeMoodFilter, MoodFilter.focus);
 
-    controller.startSleepTimer(const Duration(minutes: 15));
-    expect(controller.sleepTimerRemaining, isNotNull);
-    controller.cancelSleepTimer();
-    expect(controller.sleepTimerRemaining, isNull);
+      controller.startSleepTimer(const Duration(minutes: 15));
+      expect(controller.sleepTimerRemaining, isNotNull);
+      controller.cancelSleepTimer();
+      expect(controller.sleepTimerRemaining, isNull);
 
-    await controller.setAudioOutputDevice('usb_dac');
-    expect(controller.dspProfile.crossfade, const Duration(seconds: 6));
+      await controller.setAudioOutputDevice('usb_dac');
+      expect(controller.dspProfile.crossfade, const Duration(seconds: 6));
 
-    await controller.setCrossfade(const Duration(seconds: 3));
-    expect(savedDevice, 'usb_dac');
-    expect(savedProfile?.crossfade, const Duration(seconds: 3));
+      await controller.setCrossfade(const Duration(seconds: 3));
+      expect(savedDevice, 'usb_dac');
+      expect(savedProfile?.crossfade, const Duration(seconds: 3));
 
-    final copilot = await controller.suggestBetterPlaylistTracks(
-      PlayerController.demoLibrary.take(2).toList(),
-    );
-    expect(copilot.suggestions, isNotEmpty);
-  });
+      final copilot = await controller.suggestBetterPlaylistTracks(
+        PlayerController.demoLibrary.take(2).toList(),
+      );
+      expect(copilot.suggestions, isNotEmpty);
+    },
+  );
 
   group('library filters', () {
     late List<Track> mixedTracks;
@@ -580,32 +631,49 @@ void main() {
     setUp(() {
       mixedTracks = [
         Track(
-          id: 't1', title: 'Lossless Track', artist: 'Artist A',
-          sourceId: 'local', format: 'FLAC', bitrate: 1411,
-          trackNumber: 1, discNumber: 1, album: 'Album A',
+          id: 't1',
+          title: 'Lossless Track',
+          artist: 'Artist A',
+          sourceId: 'local',
+          format: 'FLAC',
+          bitrate: 1411,
+          trackNumber: 1,
+          discNumber: 1,
+          album: 'Album A',
         ),
         Track(
-          id: 't2', title: 'Lossy Track', artist: 'Artist A',
-          sourceId: 'local', format: 'MP3', bitrate: 320,
-          trackNumber: 2, discNumber: 1, album: 'Album A',
+          id: 't2',
+          title: 'Lossy Track',
+          artist: 'Artist A',
+          sourceId: 'local',
+          format: 'MP3',
+          bitrate: 320,
+          trackNumber: 2,
+          discNumber: 1,
+          album: 'Album A',
         ),
         Track(
-          id: 't3', title: 'Plugin Track', artist: 'Artist B',
-          sourceId: 'opensubsonic', format: 'OPUS', bitrate: 160,
+          id: 't3',
+          title: 'Plugin Track',
+          artist: 'Artist B',
+          sourceId: 'opensubsonic',
+          format: 'OPUS',
+          bitrate: 160,
           album: null,
         ),
         Track(
-          id: 't4', title: 'No Number Track', artist: 'Artist C',
-          sourceId: 'local', format: 'FLAC',
+          id: 't4',
+          title: 'No Number Track',
+          artist: 'Artist C',
+          sourceId: 'local',
+          format: 'FLAC',
           album: 'Album C',
         ),
       ];
     });
 
     test('source filter retains only matching source tracks', () {
-      final controller = PlayerController(
-        libraryTracks: mixedTracks,
-      );
+      final controller = PlayerController(libraryTracks: mixedTracks);
       addTearDown(controller.dispose);
 
       controller.setLibrarySourceFilter('local');
@@ -623,9 +691,7 @@ void main() {
     });
 
     test('format filter retains only matching format tracks', () {
-      final controller = PlayerController(
-        libraryTracks: mixedTracks,
-      );
+      final controller = PlayerController(libraryTracks: mixedTracks);
       addTearDown(controller.dispose);
 
       controller.toggleLibraryFormatFilter('FLAC');
@@ -650,9 +716,7 @@ void main() {
     });
 
     test('lossless only filter retains lossless tracks', () {
-      final controller = PlayerController(
-        libraryTracks: mixedTracks,
-      );
+      final controller = PlayerController(libraryTracks: mixedTracks);
       addTearDown(controller.dispose);
 
       controller.setLibraryLosslessOnly(true);
@@ -667,28 +731,27 @@ void main() {
       expect(controller.sortedLibraryTracks.length, 4);
     });
 
-    test('album complete only filter retains tracks with track/disc numbers', () {
-      final controller = PlayerController(
-        libraryTracks: mixedTracks,
-      );
-      addTearDown(controller.dispose);
+    test(
+      'album complete only filter retains tracks with track/disc numbers',
+      () {
+        final controller = PlayerController(libraryTracks: mixedTracks);
+        addTearDown(controller.dispose);
 
-      controller.setLibraryAlbumCompleteOnly(true);
-      final filtered = controller.sortedLibraryTracks;
-      expect(filtered.length, 2);
-      expect(filtered.any((t) => t.id == 't1'), isTrue);
-      expect(filtered.any((t) => t.id == 't2'), isTrue);
-      expect(filtered.any((t) => t.id == 't3'), isFalse);
-      expect(filtered.any((t) => t.id == 't4'), isFalse);
+        controller.setLibraryAlbumCompleteOnly(true);
+        final filtered = controller.sortedLibraryTracks;
+        expect(filtered.length, 2);
+        expect(filtered.any((t) => t.id == 't1'), isTrue);
+        expect(filtered.any((t) => t.id == 't2'), isTrue);
+        expect(filtered.any((t) => t.id == 't3'), isFalse);
+        expect(filtered.any((t) => t.id == 't4'), isFalse);
 
-      controller.setLibraryAlbumCompleteOnly(false);
-      expect(controller.sortedLibraryTracks.length, 4);
-    });
+        controller.setLibraryAlbumCompleteOnly(false);
+        expect(controller.sortedLibraryTracks.length, 4);
+      },
+    );
 
     test('all filters combined narrow results correctly', () {
-      final controller = PlayerController(
-        libraryTracks: mixedTracks,
-      );
+      final controller = PlayerController(libraryTracks: mixedTracks);
       addTearDown(controller.dispose);
 
       controller.setLibrarySourceFilter('local');
@@ -702,9 +765,7 @@ void main() {
     });
 
     test('clearLibraryFilters resets all filters', () {
-      final controller = PlayerController(
-        libraryTracks: mixedTracks,
-      );
+      final controller = PlayerController(libraryTracks: mixedTracks);
       addTearDown(controller.dispose);
 
       controller.setLibrarySourceFilter('local');
@@ -763,13 +824,28 @@ void main() {
       final controller = PlayerController();
       addTearDown(controller.dispose);
 
-      expect(controller.lyricsProviders.firstWhere((p) => p.name == 'LRCLIB').enabled, isTrue);
+      expect(
+        controller.lyricsProviders
+            .firstWhere((p) => p.name == 'LRCLIB')
+            .enabled,
+        isTrue,
+      );
 
       controller.toggleLyricsProviderEnabled('LRCLIB');
-      expect(controller.lyricsProviders.firstWhere((p) => p.name == 'LRCLIB').enabled, isFalse);
+      expect(
+        controller.lyricsProviders
+            .firstWhere((p) => p.name == 'LRCLIB')
+            .enabled,
+        isFalse,
+      );
 
       controller.toggleLyricsProviderEnabled('LRCLIB');
-      expect(controller.lyricsProviders.firstWhere((p) => p.name == 'LRCLIB').enabled, isTrue);
+      expect(
+        controller.lyricsProviders
+            .firstWhere((p) => p.name == 'LRCLIB')
+            .enabled,
+        isTrue,
+      );
     });
 
     test('reorderLyricsProviders moves provider to new index', () {

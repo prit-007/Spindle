@@ -31,7 +31,9 @@ void main() {
               mainAxisSize: MainAxisSize.min,
               children: [
                 MarqueeText('Short'),
-                MarqueeText('A Very Long Song Title That Definitely Overflows 120px'),
+                MarqueeText(
+                  'A Very Long Song Title That Definitely Overflows 120px',
+                ),
               ],
             ),
           ),
@@ -44,64 +46,57 @@ void main() {
     expect(find.byType(OverflowBox), findsOneWidget);
   });
 
-  testWidgets('All main screens render their GlassSurface hero banners cleanly', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(420, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'All main screens render their GlassSurface hero banners cleanly',
+    (tester) async {
+      tester.view.physicalSize = const Size(420, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    final controller = PlayerController();
-    addTearDown(controller.dispose);
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
 
-    await tester.pumpWidget(
-      _wrap(HomeView(controller: controller, onOpenAlbum: (_, _, [_]) {})),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('home_hero_banner')), findsOneWidget);
+      await tester.pumpWidget(
+        _wrap(HomeView(controller: controller, onOpenAlbum: (_, _, [_]) {})),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('home_hero_banner')), findsOneWidget);
 
-    await tester.pumpWidget(_wrap(LibraryView(controller: controller)));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('library_hero_banner')), findsOneWidget);
+      await tester.pumpWidget(_wrap(LibraryView(controller: controller)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('library_hero_banner')), findsOneWidget);
 
-    await tester.pumpWidget(_wrap(SearchView(controller: controller)));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('search_hero_banner')), findsOneWidget);
+      await tester.pumpWidget(_wrap(SearchView(controller: controller)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('search_hero_banner')), findsOneWidget);
 
-    await tester.pumpWidget(_wrap(PluginsView(controller: controller)));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('plugins_pipeline_banner')), findsOneWidget);
+      await tester.pumpWidget(_wrap(PluginsView(controller: controller)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('plugins_pipeline_banner')), findsOneWidget);
 
-    await tester.pumpWidget(_wrap(SettingsView(controller: controller)));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('settings_hero_banner')), findsOneWidget);
-  });
+      await tester.pumpWidget(_wrap(SettingsView(controller: controller)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('settings_hero_banner')), findsOneWidget);
+    },
+  );
 
-  testWidgets('GlassSurface renders frosted BackdropFilter by default and skips in liteMode', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _wrap(
-        const GlassSurface(
-          child: Text('Frosted'),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byType(BackdropFilter), findsOneWidget);
+  testWidgets(
+    'GlassSurface renders frosted BackdropFilter by default and skips in liteMode',
+    (tester) async {
+      await tester.pumpWidget(
+        _wrap(const GlassSurface(child: Text('Frosted'))),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(BackdropFilter), findsOneWidget);
 
-    await tester.pumpWidget(
-      _wrap(
-        const GlassSurface(
-          liteMode: true,
-          child: Text('Lite'),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byType(BackdropFilter), findsNothing);
-  });
+      await tester.pumpWidget(
+        _wrap(const GlassSurface(liteMode: true, child: Text('Lite'))),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(BackdropFilter), findsNothing);
+    },
+  );
 
   testWidgets(
     'Immersive UI: shell ambient wash, home spotlight play, and focus lyrics toggle',
@@ -110,9 +105,7 @@ void main() {
       addTearDown(controller.dispose);
 
       // 1. AdaptiveShell renders the lightweight global ambient wash.
-      await tester.pumpWidget(
-        _wrap(AdaptiveShell(controller: controller)),
-      );
+      await tester.pumpWidget(_wrap(AdaptiveShell(controller: controller)));
       await tester.pump(const Duration(milliseconds: 200));
       expect(find.byKey(const Key('shell_ambient_wash')), findsOneWidget);
 

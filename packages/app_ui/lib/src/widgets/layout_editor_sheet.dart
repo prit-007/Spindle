@@ -80,10 +80,7 @@ class LayoutEditorSheet extends StatelessWidget {
           const SizedBox(height: 20),
           Text(
             'Toggle to show/hide sections. Up/down arrows reorder.',
-            style: TextStyle(
-              fontSize: 12,
-              color: colors.mutedForeground,
-            ),
+            style: TextStyle(fontSize: 12, color: colors.mutedForeground),
           ),
           const SizedBox(height: 16),
           Expanded(
@@ -96,10 +93,9 @@ class LayoutEditorSheet extends StatelessWidget {
                   index: index,
                   onToggle: (visible) => _setVisible(index, visible),
                   onMoveUp: index > 0 ? () => _move(index, index - 1) : null,
-                  onMoveDown:
-                      index < sections.length - 1
-                          ? () => _move(index, index + 1)
-                          : null,
+                  onMoveDown: index < sections.length - 1
+                      ? () => _move(index, index + 1)
+                      : null,
                 );
               },
             ),
@@ -229,15 +225,9 @@ class _SectionRow extends StatelessWidget {
       ),
       subtitle: Text(
         '${section.visible ? 'Visible' : 'Hidden'} • #${index + 1}',
-        style: TextStyle(
-          fontSize: 11,
-          color: colors.mutedForeground,
-        ),
+        style: TextStyle(fontSize: 11, color: colors.mutedForeground),
       ),
-      suffix: FSwitch(
-        value: section.visible,
-        onChange: onToggle,
-      ),
+      suffix: FSwitch(value: section.visible, onChange: onToggle),
     );
   }
 }

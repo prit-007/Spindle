@@ -39,14 +39,13 @@ final class CacheStats {
     int? artworkCacheBytes,
     int? orphanBytes,
     int? orphanCount,
-  }) =>
-      CacheStats(
-        libraryBytes: libraryBytes ?? this.libraryBytes,
-        streamCacheBytes: streamCacheBytes ?? this.streamCacheBytes,
-        artworkCacheBytes: artworkCacheBytes ?? this.artworkCacheBytes,
-        orphanBytes: orphanBytes ?? this.orphanBytes,
-        orphanCount: orphanCount ?? this.orphanCount,
-      );
+  }) => CacheStats(
+    libraryBytes: libraryBytes ?? this.libraryBytes,
+    streamCacheBytes: streamCacheBytes ?? this.streamCacheBytes,
+    artworkCacheBytes: artworkCacheBytes ?? this.artworkCacheBytes,
+    orphanBytes: orphanBytes ?? this.orphanBytes,
+    orphanCount: orphanCount ?? this.orphanCount,
+  );
 
   @override
   bool operator ==(Object other) =>

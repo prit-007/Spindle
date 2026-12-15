@@ -22,14 +22,26 @@ final class CueTrackEntry {
 final class CueSheetParser {
   const CueSheetParser._();
 
-  static final RegExp _fileRegex = RegExp(r'^FILE\s+"([^"]+)"', caseSensitive: false);
-  static final RegExp _titleRegex = RegExp(r'^TITLE\s+"([^"]+)"', caseSensitive: false);
-  static final RegExp _performerRegex =
-      RegExp(r'^PERFORMER\s+"([^"]+)"', caseSensitive: false);
-  static final RegExp _trackRegex =
-      RegExp(r'^TRACK\s+(\d+)\s+AUDIO', caseSensitive: false);
-  static final RegExp _index01Regex =
-      RegExp(r'^INDEX\s+01\s+(\d+):(\d+):(\d+)', caseSensitive: false);
+  static final RegExp _fileRegex = RegExp(
+    r'^FILE\s+"([^"]+)"',
+    caseSensitive: false,
+  );
+  static final RegExp _titleRegex = RegExp(
+    r'^TITLE\s+"([^"]+)"',
+    caseSensitive: false,
+  );
+  static final RegExp _performerRegex = RegExp(
+    r'^PERFORMER\s+"([^"]+)"',
+    caseSensitive: false,
+  );
+  static final RegExp _trackRegex = RegExp(
+    r'^TRACK\s+(\d+)\s+AUDIO',
+    caseSensitive: false,
+  );
+  static final RegExp _index01Regex = RegExp(
+    r'^INDEX\s+01\s+(\d+):(\d+):(\d+)',
+    caseSensitive: false,
+  );
 
   /// Parses [cueContent] into ordered [CueTrackEntry] items with computed `end` bounds.
   static List<CueTrackEntry> parse(String cueContent) {
@@ -49,7 +61,8 @@ final class CueSheetParser {
         rawEntries.add(
           CueTrackEntry(
             trackNumber: trackNum,
-            title: currentTitle ?? 'Track ${trackNum.toString().padLeft(2, '0')}',
+            title:
+                currentTitle ?? 'Track ${trackNum.toString().padLeft(2, '0')}',
             performer: currentPerformer ?? albumPerformer,
             fileName: currentFile,
             start: trackStart,
@@ -117,7 +130,8 @@ final class CueSheetParser {
           performer: rawEntries[i].performer,
           fileName: rawEntries[i].fileName,
           start: rawEntries[i].start,
-          end: (i + 1 < rawEntries.length &&
+          end:
+              (i + 1 < rawEntries.length &&
                   rawEntries[i + 1].fileName == rawEntries[i].fileName)
               ? rawEntries[i + 1].start
               : null,

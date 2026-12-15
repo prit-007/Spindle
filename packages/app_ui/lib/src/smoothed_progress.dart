@@ -44,6 +44,7 @@ class SmoothedProgress extends ValueNotifier<Duration> {
   final ValueNotifier<Duration> clockListenable;
 
   int _clockIntervalMs = 250;
+
   /// Layout width in pixels used to compute [adaptiveClockIntervalMs].
   final int widthPx;
   Duration _lastClockElapsed = Duration.zero;

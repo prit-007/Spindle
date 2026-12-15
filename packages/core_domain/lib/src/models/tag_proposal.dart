@@ -22,13 +22,13 @@ final class TagProposal {
   final TagProposalStatus status;
 
   TagProposal copyWith({TagProposalStatus? status}) => TagProposal(
-        trackId: trackId,
-        originalTitle: originalTitle,
-        proposedTitle: proposedTitle,
-        originalArtist: originalArtist,
-        proposedArtist: proposedArtist,
-        status: status ?? this.status,
-      );
+    trackId: trackId,
+    originalTitle: originalTitle,
+    proposedTitle: proposedTitle,
+    originalArtist: originalArtist,
+    proposedArtist: proposedArtist,
+    status: status ?? this.status,
+  );
 }
 
 /// Generates non-destructive [TagProposal] entries from messy metadata.
@@ -59,8 +59,6 @@ final class TagProposalGenerator {
     return proposals;
   }
 
-  static String _normalizeArtist(String raw) => raw
-      .replaceAll(_featRe, ', ')
-      .replaceAll(_andRe, ' & ')
-      .trim();
+  static String _normalizeArtist(String raw) =>
+      raw.replaceAll(_featRe, ', ').replaceAll(_andRe, ' & ').trim();
 }

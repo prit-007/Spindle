@@ -122,7 +122,10 @@ void main() {
       expect(restoreSuccess.success, isTrue);
       expect(restoreSuccess.metadata, metadata);
 
-      final restoreFailure = RestoreResult(success: false, error: 'corrupt archive');
+      final restoreFailure = RestoreResult(
+        success: false,
+        error: 'corrupt archive',
+      );
       expect(restoreFailure.success, isFalse);
       expect(restoreFailure.error, 'corrupt archive');
     });

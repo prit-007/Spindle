@@ -34,10 +34,10 @@ final class SmartPlaylistRule {
   final int? intValue;
 
   Map<String, dynamic> toJson() => {
-        'type': type.name,
-        if (stringValue != null) 'stringValue': stringValue,
-        if (intValue != null) 'intValue': intValue,
-      };
+    'type': type.name,
+    if (stringValue != null) 'stringValue': stringValue,
+    if (intValue != null) 'intValue': intValue,
+  };
 }
 
 /// Rule-based playlist evaluated dynamically against the library.
@@ -49,22 +49,24 @@ final class SmartPlaylist {
   });
 
   factory SmartPlaylist.fromJson(Map<String, dynamic> json) => SmartPlaylist(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        rules: (json['rules'] as List? ?? const [])
-            .map((r) => SmartPlaylistRule.fromJson((r as Map).cast<String, dynamic>()))
-            .toList(),
-      );
+    id: json['id'] as String,
+    name: json['name'] as String,
+    rules: (json['rules'] as List? ?? const [])
+        .map(
+          (r) => SmartPlaylistRule.fromJson((r as Map).cast<String, dynamic>()),
+        )
+        .toList(),
+  );
 
   final String id;
   final String name;
   final List<SmartPlaylistRule> rules;
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'rules': [for (final r in rules) r.toJson()],
-      };
+    'id': id,
+    'name': name,
+    'rules': [for (final r in rules) r.toJson()],
+  };
 }
 
 /// Evaluates [SmartPlaylist] rules (combined with logical AND).

@@ -76,7 +76,10 @@ void main() {
     testWidgets('report shows a popup without crashing', (tester) async {
       final logger = AppLogger();
       final navigatorKey = GlobalKey<NavigatorState>();
-      final handler = AppErrorHandler(logger: logger, navigatorKey: navigatorKey);
+      final handler = AppErrorHandler(
+        logger: logger,
+        navigatorKey: navigatorKey,
+      );
       addTearDown(handler.dispose);
 
       await tester.pumpWidget(
@@ -113,7 +116,10 @@ void main() {
     ) async {
       final logger = AppLogger();
       final navigatorKey = GlobalKey<NavigatorState>();
-      final handler = AppErrorHandler(logger: logger, navigatorKey: navigatorKey);
+      final handler = AppErrorHandler(
+        logger: logger,
+        navigatorKey: navigatorKey,
+      );
       addTearDown(handler.dispose);
 
       await tester.pumpWidget(
@@ -130,10 +136,8 @@ void main() {
             },
             home: Builder(
               builder: (context) => TextButton(
-                onPressed: () => handler.report(
-                  context,
-                  error: StateError('boom'),
-                ),
+                onPressed: () =>
+                    handler.report(context, error: StateError('boom')),
                 child: const Text('trigger'),
               ),
             ),
@@ -153,22 +157,25 @@ void main() {
       expect(find.text('Something went wrong'), findsNothing);
     });
 
-    test('runGuarded captures errors that escape the framework handlers', () async {
-      final logger = AppLogger();
-      final handler = AppErrorHandler(logger: logger);
-      addTearDown(handler.dispose);
+    test(
+      'runGuarded captures errors that escape the framework handlers',
+      () async {
+        final logger = AppLogger();
+        final handler = AppErrorHandler(logger: logger);
+        addTearDown(handler.dispose);
 
-      handler.init();
+        handler.init();
 
-      AppErrorHandler.runGuarded(() {
-        Future<void>.microtask(() => throw StateError('zone boom'));
-      });
+        AppErrorHandler.runGuarded(() {
+          Future<void>.microtask(() => throw StateError('zone boom'));
+        });
 
-      await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(Duration.zero);
 
-      expect(logger.count, 1);
-      expect(logger.history.first.message, contains('Uncaught zone error'));
-    });
+        expect(logger.count, 1);
+        expect(logger.history.first.message, contains('Uncaught zone error'));
+      },
+    );
 
     test('runGuarded returns the value produced by its body', () {
       expect(AppErrorHandler.runGuarded(() => 42), 42);

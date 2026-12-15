@@ -25,11 +25,7 @@ import 'package:app_ui/src/window_size_class.dart';
 enum _SecondaryRoute { none, radio, plugins }
 
 class AdaptiveShell extends StatefulWidget {
-  const AdaptiveShell({
-    required this.controller,
-    this.onRootBack,
-    super.key,
-  });
+  const AdaptiveShell({required this.controller, this.onRootBack, super.key});
 
   final PlayerController controller;
   final Future<void> Function()? onRootBack;
@@ -334,10 +330,7 @@ class _AdaptiveShellState extends State<AdaptiveShell>
         onClose: _closeNowPlayingRoute,
       ),
     );
-    await Future.wait<void>([
-      navigator.push(route),
-      route.completed,
-    ]);
+    await Future.wait<void>([navigator.push(route), route.completed]);
     if (!mounted) return;
     _finishNowPlayingClose();
   }
@@ -389,17 +382,16 @@ class _AdaptiveShellState extends State<AdaptiveShell>
                   key: const Key('immersive_shell_header'),
                   title: _currentShellTitle(),
                   controller: widget.controller,
-                  onBack: _openAlbum != null ||
+                  onBack:
+                      _openAlbum != null ||
                           _secondaryRoute != _SecondaryRoute.none
                       ? () => setState(() {
-                            _openAlbum = null;
-                            _secondaryRoute = _SecondaryRoute.none;
-                          })
+                          _openAlbum = null;
+                          _secondaryRoute = _SecondaryRoute.none;
+                        })
                       : null,
                 ),
-              Expanded(
-                child: body,
-              ),
+              Expanded(child: body),
             ],
           ),
         ),
@@ -447,7 +439,8 @@ class _AdaptiveShellState extends State<AdaptiveShell>
         for (var i = 0; i < _destinations.length; i++)
           TickerMode(
             key: Key('shell_tab_ticker_$i'),
-            enabled: i == _index &&
+            enabled:
+                i == _index &&
                 !_nowPlayingOpen &&
                 _openAlbum == null &&
                 _secondaryRoute == _SecondaryRoute.none,
@@ -455,7 +448,8 @@ class _AdaptiveShellState extends State<AdaptiveShell>
                 // Only the visible tab may contribute heroes: two alive tabs
                 // can show the same artwork and would collide on the tag.
                 ? HeroMode(
-                    enabled: i == _index &&
+                    enabled:
+                        i == _index &&
                         _openAlbum == null &&
                         _secondaryRoute == _SecondaryRoute.none,
                     child: _buildTabRoot(i),
@@ -473,14 +467,15 @@ class _AdaptiveShellState extends State<AdaptiveShell>
         tabs,
         TickerMode(
           key: const Key('shell_secondary_ticker'),
-          enabled: _openAlbum == null &&
+          enabled:
+              _openAlbum == null &&
               _secondaryRoute != _SecondaryRoute.none &&
               !_nowPlayingOpen,
           child: switch (_secondaryRoute) {
             _SecondaryRoute.radio => RadioScreen(controller: widget.controller),
             _SecondaryRoute.plugins => PluginsView(
-                controller: widget.controller,
-              ),
+              controller: widget.controller,
+            ),
             _SecondaryRoute.none => const SizedBox.shrink(),
           },
         ),
@@ -552,17 +547,16 @@ class _AdaptiveShellState extends State<AdaptiveShell>
                           key: const Key('immersive_shell_header'),
                           title: _currentShellTitle(),
                           controller: widget.controller,
-                          onBack: _openAlbum != null ||
+                          onBack:
+                              _openAlbum != null ||
                                   _secondaryRoute != _SecondaryRoute.none
                               ? () => setState(() {
-                                    _openAlbum = null;
-                                    _secondaryRoute = _SecondaryRoute.none;
-                                  })
+                                  _openAlbum = null;
+                                  _secondaryRoute = _SecondaryRoute.none;
+                                })
                               : null,
                         ),
-                      Expanded(
-                        child: body,
-                      ),
+                      Expanded(child: body),
                     ],
                   ),
           ),
@@ -601,8 +595,7 @@ class _AdaptiveShellState extends State<AdaptiveShell>
             childPad: false,
             footer: FBottomNavigationBar(
               index: _index,
-              onChange: (index) =>
-                  _openTab(index, _destinations[index].label),
+              onChange: (index) => _openTab(index, _destinations[index].label),
               children: [
                 for (final destination in _destinations)
                   FBottomNavigationBarItem(
@@ -629,7 +622,10 @@ class _AdaptiveShellState extends State<AdaptiveShell>
                     padding: EdgeInsets.fromLTRB(16, 20, 16, 12),
                     child: Text(
                       'Music Player',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                   children: [
@@ -646,7 +642,8 @@ class _AdaptiveShellState extends State<AdaptiveShell>
                           focusNode: _sidebarFocusNodes[index],
                           icon: Icon(destination.icon),
                           label: Text(destination.label),
-                          selected: _index == index &&
+                          selected:
+                              _index == index &&
                               _openAlbum == null &&
                               _secondaryRoute == _SecondaryRoute.none,
                           onPress: () => _openTab(index, destination.label),
@@ -657,8 +654,9 @@ class _AdaptiveShellState extends State<AdaptiveShell>
                       child: GestureDetector(
                         key: const Key('sidebar_sources_toggle'),
                         behavior: HitTestBehavior.opaque,
-                        onTap: () =>
-                            setState(() => _sourcesExpanded = !_sourcesExpanded),
+                        onTap: () => setState(
+                          () => _sourcesExpanded = !_sourcesExpanded,
+                        ),
                         child: Row(
                           children: [
                             Text(
@@ -705,7 +703,8 @@ class _AdaptiveShellState extends State<AdaptiveShell>
                                   ],
                                 )
                               : const Text('Plugins'),
-                          selected: _secondaryRoute == _SecondaryRoute.plugins &&
+                          selected:
+                              _secondaryRoute == _SecondaryRoute.plugins &&
                               _openAlbum == null,
                           onPress: _openPlugins,
                         ),
@@ -751,50 +750,49 @@ class _AdaptiveShellState extends State<AdaptiveShell>
                           key: const Key('sidebar_item_radio'),
                           icon: const Icon(FLucideIcons.radio),
                           label: const Text('Radio'),
-                          selected: _secondaryRoute == _SecondaryRoute.radio &&
+                          selected:
+                              _secondaryRoute == _SecondaryRoute.radio &&
                               _openAlbum == null,
                           onPress: _openRadio,
                         ),
                       ),
-                if (widget.controller.pinnedItems.isNotEmpty) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
-                    child: Text(
-                      'PINNED',
-                      key: const Key('sidebar_pinned_header'),
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.2,
-                        color: context.theme.colors.mutedForeground,
-                      ),
-                    ),
-                  ),
-                  for (final item in widget.controller.pinnedItems)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      child: FSidebarItem(
-                        key: Key('sidebar_pinned_$item'),
-                        icon: const Icon(FLucideIcons.pin, size: 15),
-                        label: Text(
-                          item,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                    if (widget.controller.pinnedItems.isNotEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+                        child: Text(
+                          'PINNED',
+                          key: const Key('sidebar_pinned_header'),
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.2,
+                            color: context.theme.colors.mutedForeground,
+                          ),
                         ),
-                        onPress: () => widget.controller.startRadio(),
                       ),
-                    ),
-                ],
-              ],
-            ),
+                      for (final item in widget.controller.pinnedItems)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          child: FSidebarItem(
+                            key: Key('sidebar_pinned_$item'),
+                            icon: const Icon(FLucideIcons.pin, size: 15),
+                            label: Text(
+                              item,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            onPress: () => widget.controller.startRadio(),
+                          ),
+                        ),
+                    ],
+                  ],
+                ),
               ),
             ),
-            header: FHeader(
-              title: Text(_currentShellTitle()),
-            ),
+            header: FHeader(title: Text(_currentShellTitle())),
             child: content,
           );
 
@@ -817,64 +815,73 @@ class _AdaptiveShellState extends State<AdaptiveShell>
               }
             },
             child: CallbackShortcuts(
-        bindings: <ShortcutActivator, VoidCallback>{
-          const SingleActivator(LogicalKeyboardKey.space): () {
-            if (!isTextInputFocused()) {
-              unawaited(widget.controller.togglePlay());
-            }
-          },
-          const SingleActivator(LogicalKeyboardKey.keyM): () {
-            if (!isTextInputFocused()) {
-              widget.controller.toggleMute();
-            }
-          },
-          const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true): () {
-            if (!isTextInputFocused()) {
-              final target = widget.controller.playback.position -
-                  const Duration(seconds: 5);
-              unawaited(
-                widget.controller.seek(
-                  target.isNegative ? Duration.zero : target,
-                ),
-              );
-            }
-          },
-          const SingleActivator(LogicalKeyboardKey.arrowRight, shift: true): () {
-            if (!isTextInputFocused()) {
-              final duration =
-                  widget.controller.currentTrack?.duration ?? Duration.zero;
-              final target = widget.controller.playback.position +
-                  const Duration(seconds: 5);
-              unawaited(
-                widget.controller.seek(
-                  duration > Duration.zero && target > duration
-                      ? duration
-                      : target,
-                ),
-              );
-            }
-          },
-        },
-        child: Focus(
-          autofocus: true,
-          focusNode: _shellFocusNode,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  RepaintBoundary(
-                    child: TickerMode(
-                      enabled: !_nowPlayingOpen,
-                      child: shellRoot,
+              bindings: <ShortcutActivator, VoidCallback>{
+                const SingleActivator(LogicalKeyboardKey.space): () {
+                  if (!isTextInputFocused()) {
+                    unawaited(widget.controller.togglePlay());
+                  }
+                },
+                const SingleActivator(LogicalKeyboardKey.keyM): () {
+                  if (!isTextInputFocused()) {
+                    widget.controller.toggleMute();
+                  }
+                },
+                const SingleActivator(
+                  LogicalKeyboardKey.arrowLeft,
+                  shift: true,
+                ): () {
+                  if (!isTextInputFocused()) {
+                    final target =
+                        widget.controller.playback.position -
+                        const Duration(seconds: 5);
+                    unawaited(
+                      widget.controller.seek(
+                        target.isNegative ? Duration.zero : target,
+                      ),
+                    );
+                  }
+                },
+                const SingleActivator(
+                  LogicalKeyboardKey.arrowRight,
+                  shift: true,
+                ): () {
+                  if (!isTextInputFocused()) {
+                    final duration =
+                        widget.controller.currentTrack?.duration ??
+                        Duration.zero;
+                    final target =
+                        widget.controller.playback.position +
+                        const Duration(seconds: 5);
+                    unawaited(
+                      widget.controller.seek(
+                        duration > Duration.zero && target > duration
+                            ? duration
+                            : target,
+                      ),
+                    );
+                  }
+                },
+              },
+              child: Focus(
+                autofocus: true,
+                focusNode: _shellFocusNode,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    RepaintBoundary(
+                      child: TickerMode(
+                        enabled: !_nowPlayingOpen,
+                        child: shellRoot,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-        );
-      },
-    ),
-  );
+          );
+        },
+      ),
+    );
   }
 }
 

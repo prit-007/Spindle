@@ -5,12 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 
 Widget _wrap(Widget child) => Directionality(
-      textDirection: TextDirection.ltr,
-      child: FTheme(
-        data: buildStudioDarkTheme(touch: true),
-        child: FToaster(child: child),
-      ),
-    );
+  textDirection: TextDirection.ltr,
+  child: FTheme(
+    data: buildStudioDarkTheme(touch: true),
+    child: FToaster(child: child),
+  ),
+);
 
 void main() {
   testWidgets(
@@ -21,9 +21,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final controller = PlayerController(
-        initialPendingScrobbleCount: 3,
-      );
+      final controller = PlayerController(initialPendingScrobbleCount: 3);
       addTearDown(controller.dispose);
 
       await tester.pumpWidget(_wrap(SettingsView(controller: controller)));
@@ -94,9 +92,7 @@ void main() {
   testWidgets(
     'C2: unsupported bit-perfect output disables toggle and SignalPathPanel shows Bypassed',
     (tester) async {
-      final controller = PlayerController(
-        initialBitPerfectSupported: false,
-      );
+      final controller = PlayerController(initialBitPerfectSupported: false);
       addTearDown(controller.dispose);
 
       await tester.pumpWidget(_wrap(SettingsView(controller: controller)));

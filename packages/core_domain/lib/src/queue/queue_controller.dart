@@ -301,9 +301,7 @@ final class QueueController {
       setQueue(upcoming);
       return;
     }
-    final kept = <Track>[
-      for (var i = 0; i <= _cursor; i++) _tracks[_order[i]],
-    ];
+    final kept = <Track>[for (var i = 0; i <= _cursor; i++) _tracks[_order[i]]];
     final seenIds = <String>{for (final t in kept) t.id};
     for (final t in upcoming) {
       if (seenIds.add(t.id)) {
@@ -337,9 +335,7 @@ final class QueueController {
     if (_tracks.isEmpty || _cursor >= _order.length - 1) {
       return;
     }
-    final kept = <Track>[
-      for (var i = 0; i <= _cursor; i++) _tracks[_order[i]],
-    ];
+    final kept = <Track>[for (var i = 0; i <= _cursor; i++) _tracks[_order[i]]];
     _tracks
       ..clear()
       ..addAll(kept);

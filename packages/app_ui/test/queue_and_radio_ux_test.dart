@@ -76,44 +76,41 @@ void main() {
       await tester.tap(find.text('Queue'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('queue_poster_0')), findsOneWidget);
-      expect(find.byKey(const Key('queue_shuffle_upcoming_btn')), findsOneWidget);
+      expect(
+        find.byKey(const Key('queue_shuffle_upcoming_btn')),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('queue_clear_upcoming_btn')), findsOneWidget);
       expect(find.byKey(const Key('queue_item_more_0')), findsOneWidget);
     },
   );
 
-  testWidgets(
-    'Long-pressing a track in LibraryView opens TrackActionSheet',
-    (tester) async {
-      tester.view.physicalSize = const Size(420, 844);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('Long-pressing a track in LibraryView opens TrackActionSheet', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
-      final controller = PlayerController();
-      addTearDown(controller.dispose);
+    final controller = PlayerController();
+    addTearDown(controller.dispose);
 
-      await tester.pumpWidget(
-        _wrap(
-          LibraryView(
-            controller: controller,
-            onOpenAlbum: (_, _, [_]) {},
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
+    await tester.pumpWidget(
+      _wrap(LibraryView(controller: controller, onOpenAlbum: (_, _, [_]) {})),
+    );
+    await tester.pumpAndSettle();
 
-      final firstTrackTitle = MetadataCleaner.clean(
-        controller.libraryTracks.first.title,
-      );
-      await tester.longPress(find.text(firstTrackTitle).first);
-      await tester.pumpAndSettle();
+    final firstTrackTitle = MetadataCleaner.clean(
+      controller.libraryTracks.first.title,
+    );
+    await tester.longPress(find.text(firstTrackTitle).first);
+    await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('track_action_play_next')), findsOneWidget);
-      expect(find.byKey(const Key('track_action_add_queue')), findsOneWidget);
-      expect(find.byKey(const Key('track_action_go_artist')), findsOneWidget);
-    },
-  );
+    expect(find.byKey(const Key('track_action_play_next')), findsOneWidget);
+    expect(find.byKey(const Key('track_action_add_queue')), findsOneWidget);
+    expect(find.byKey(const Key('track_action_go_artist')), findsOneWidget);
+  });
 
   testWidgets(
     'AdaptiveShell floats MiniPlayer without FHeader box, PluginsView scrolls full page, NowPlayingView adapts to landscape',
@@ -264,10 +261,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(controller.currentTrack!.id, isNot(firstId));
-      expect(
-        controller.currentTrack!.id,
-        controller.libraryTracks[1].id,
-      );
+      expect(controller.currentTrack!.id, controller.libraryTracks[1].id);
     },
   );
 
@@ -373,10 +367,7 @@ void main() {
       expect(
         tester
             .widget<TickerMode>(
-              find.byKey(
-                const Key('shell_tab_ticker_1'),
-                skipOffstage: false,
-              ),
+              find.byKey(const Key('shell_tab_ticker_1'), skipOffstage: false),
             )
             .enabled,
         isFalse,

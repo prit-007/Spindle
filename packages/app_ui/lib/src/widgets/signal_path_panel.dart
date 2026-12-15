@@ -65,10 +65,7 @@ class SignalPathPanel extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         SignalPathGraph(nodes: nodes, accentColor: accent),
-        if (footer != null) ...[
-          const SizedBox(height: 12),
-          footer!,
-        ],
+        if (footer != null) ...[const SizedBox(height: 12), footer!],
       ],
     );
   }

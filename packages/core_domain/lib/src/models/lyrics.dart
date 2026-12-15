@@ -48,10 +48,13 @@ final class LyricLine {
 enum LyricsDisplayMode {
   /// Show only the primary (original) text.
   original,
+
   /// Show only the romanized text.
   romanized,
+
   /// Show only the translated text.
   translated,
+
   /// Show primary text with romanized/translated supplements below.
   withSupplements,
 }

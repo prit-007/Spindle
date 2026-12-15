@@ -56,8 +56,7 @@ final class DriftLyricsRepository implements LyricsRepository {
         );
 
     final text =
-        lyrics.plainText ??
-        lyrics.lines.map((line) => line.text).join('\n');
+        lyrics.plainText ?? lyrics.lines.map((line) => line.text).join('\n');
     if (text.isEmpty) {
       return;
     }

@@ -19,7 +19,9 @@ final class DriftAiStateRepository {
     String? moodContext,
     DateTime? at,
   }) async {
-    await _db.into(_db.interactionEvents).insert(
+    await _db
+        .into(_db.interactionEvents)
+        .insert(
           InteractionEventsCompanion.insert(
             trackId: trackId,
             eventType: eventType,
@@ -43,7 +45,9 @@ final class DriftAiStateRepository {
     Map<String, dynamic> stateJson, {
     required int trainedEventCount,
   }) async {
-    await _db.into(_db.aiModelState).insertOnConflictUpdate(
+    await _db
+        .into(_db.aiModelState)
+        .insertOnConflictUpdate(
           AiModelStateCompanion.insert(
             singletonId: const Value(1),
             stateJson: jsonEncode(stateJson),
@@ -54,9 +58,9 @@ final class DriftAiStateRepository {
   }
 
   Future<Map<String, dynamic>?> loadModelState() async {
-    final row = await (_db.select(_db.aiModelState)
-          ..where((t) => t.singletonId.equals(1)))
-        .getSingleOrNull();
+    final row = await (_db.select(
+      _db.aiModelState,
+    )..where((t) => t.singletonId.equals(1))).getSingleOrNull();
     if (row == null) return null;
     final decoded = jsonDecode(row.stateJson);
     return decoded is Map<String, dynamic> ? decoded : null;

@@ -12,10 +12,7 @@ import 'package:app_ui/src/widgets/stat_chip.dart';
 /// Uses callback functions provided by the composition root to perform
 /// the actual file I/O, keeping `app_ui` independent of `core_data`.
 class BackupRestoreView extends StatefulWidget {
-  const BackupRestoreView({
-    required this.controller,
-    super.key,
-  });
+  const BackupRestoreView({required this.controller, super.key});
 
   final PlayerController controller;
 
@@ -196,10 +193,7 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
         const SizedBox(height: 8),
         Text(
           'Export and import your entire library, settings, and listening history.',
-          style: TextStyle(
-            fontSize: 14,
-            color: colors.mutedForeground,
-          ),
+          style: TextStyle(fontSize: 14, color: colors.mutedForeground),
         ),
         const SizedBox(height: 24),
 
@@ -286,10 +280,7 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
             Text(
               _statsError!,
               key: const Key('backup_stats_error'),
-              style: TextStyle(
-                fontSize: 12,
-                color: colors.destructive,
-              ),
+              style: TextStyle(fontSize: 12, color: colors.destructive),
             ),
           ],
           const SizedBox(height: 24),
@@ -316,15 +307,11 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: (_isSuccess
-                            ? colors.primary
-                            : colors.destructive)
+                    color: (_isSuccess ? colors.primary : colors.destructive)
                         .withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
-                      color: (_isSuccess
-                              ? colors.primary
-                              : colors.destructive)
+                      color: (_isSuccess ? colors.primary : colors.destructive)
                           .withValues(alpha: 0.3),
                     ),
                   ),
@@ -332,9 +319,7 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
                     _statusMessage!,
                     style: TextStyle(
                       fontSize: 13,
-                      color: (_isSuccess
-                              ? colors.primary
-                              : colors.destructive)
+                      color: (_isSuccess ? colors.primary : colors.destructive)
                           .withValues(alpha: 0.8),
                     ),
                   ),
@@ -348,7 +333,9 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
                   variant: FButtonVariant.primary,
                   onPress: _loading ? null : _exportBackup,
                   child: _loading
-                      ? const FCircularProgress(size: FCircularProgressSizeVariant.xs)
+                      ? const FCircularProgress(
+                          size: FCircularProgressSizeVariant.xs,
+                        )
                       : const Text('Export Backup'),
                 ),
               ),
@@ -373,9 +360,7 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
               ),
               const SizedBox(height: 8),
               FTextField(
-                control: FTextFieldControl.managed(
-                  controller: _pathController,
-                ),
+                control: FTextFieldControl.managed(controller: _pathController),
                 hint: '/path/to/backup.mplaybackup',
                 label: const Text('File Path'),
               ),
@@ -390,5 +375,3 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
     return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
   }
 }
-
-

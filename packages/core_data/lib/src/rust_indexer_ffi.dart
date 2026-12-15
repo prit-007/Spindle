@@ -98,58 +98,59 @@ final class RustIndexerFfi implements ThumbnailBackend {
   late final void Function(Pointer<Int8>) _freeString;
 
   // audio_indexer functions
-  late final Pointer<Int8> Function(
-    Pointer<Int8>,
-    int,
-    Pointer<Int8>,
-    int,
-  ) _indexFile;
+  late final Pointer<Int8> Function(Pointer<Int8>, int, Pointer<Int8>, int)
+  _indexFile;
   late final Pointer<Int8> Function(Pointer<Uint8>, int) _computeCoverHash;
-  late final Pointer<Int8> Function(
-    Pointer<Uint8>,
-    int,
-    Pointer<Int8>,
-    int,
-  ) _generateThumbnail;
+  late final Pointer<Int8> Function(Pointer<Uint8>, int, Pointer<Int8>, int)
+  _generateThumbnail;
   late final Pointer<Int8> Function() _supportedExtensions;
   late final Pointer<Int8> Function() _thumbnailSize;
   late final Pointer<Int8> Function() _thumbnailQuality;
 
   /// Bind all native function pointers. Must be called before any other method.
   void bind() {
-    _malloc = _library.lookupFunction<
-        Pointer<Void> Function(Uint64),
-        Pointer<Void> Function(int)>('malloc');
-    _free = _library.lookupFunction<
-        Void Function(Pointer<Void>),
-        void Function(Pointer<Void>)>('free');
-    _freeString = _library.lookupFunction<
-        Void Function(Pointer<Int8>),
-        void Function(Pointer<Int8>)>('audio_indexer_free_string');
-    _indexFile = _library.lookupFunction<
-        Pointer<Int8> Function(Pointer<Int8>, Int, Pointer<Int8>, Int),
-        Pointer<Int8> Function(Pointer<Int8>, int, Pointer<Int8>, int)>(
-      'audio_indexer_index_file',
-    );
-    _computeCoverHash = _library.lookupFunction<
-        Pointer<Int8> Function(Pointer<Uint8>, Int),
-        Pointer<Int8> Function(Pointer<Uint8>, int)>(
-      'audio_indexer_compute_cover_hash',
-    );
-    _generateThumbnail = _library.lookupFunction<
-        Pointer<Int8> Function(Pointer<Uint8>, Int, Pointer<Int8>, Int),
-        Pointer<Int8> Function(Pointer<Uint8>, int, Pointer<Int8>, int)>(
-      'audio_indexer_generate_thumbnail',
-    );
-    _supportedExtensions = _library.lookupFunction<
-        Pointer<Int8> Function(),
-        Pointer<Int8> Function()>('audio_indexer_supported_extensions');
-    _thumbnailSize = _library.lookupFunction<
-        Pointer<Int8> Function(),
-        Pointer<Int8> Function()>('audio_indexer_thumbnail_size');
-    _thumbnailQuality = _library.lookupFunction<
-        Pointer<Int8> Function(),
-        Pointer<Int8> Function()>('audio_indexer_thumbnail_quality');
+    _malloc = _library
+        .lookupFunction<
+          Pointer<Void> Function(Uint64),
+          Pointer<Void> Function(int)
+        >('malloc');
+    _free = _library
+        .lookupFunction<
+          Void Function(Pointer<Void>),
+          void Function(Pointer<Void>)
+        >('free');
+    _freeString = _library
+        .lookupFunction<
+          Void Function(Pointer<Int8>),
+          void Function(Pointer<Int8>)
+        >('audio_indexer_free_string');
+    _indexFile = _library
+        .lookupFunction<
+          Pointer<Int8> Function(Pointer<Int8>, Int, Pointer<Int8>, Int),
+          Pointer<Int8> Function(Pointer<Int8>, int, Pointer<Int8>, int)
+        >('audio_indexer_index_file');
+    _computeCoverHash = _library
+        .lookupFunction<
+          Pointer<Int8> Function(Pointer<Uint8>, Int),
+          Pointer<Int8> Function(Pointer<Uint8>, int)
+        >('audio_indexer_compute_cover_hash');
+    _generateThumbnail = _library
+        .lookupFunction<
+          Pointer<Int8> Function(Pointer<Uint8>, Int, Pointer<Int8>, Int),
+          Pointer<Int8> Function(Pointer<Uint8>, int, Pointer<Int8>, int)
+        >('audio_indexer_generate_thumbnail');
+    _supportedExtensions = _library
+        .lookupFunction<Pointer<Int8> Function(), Pointer<Int8> Function()>(
+          'audio_indexer_supported_extensions',
+        );
+    _thumbnailSize = _library
+        .lookupFunction<Pointer<Int8> Function(), Pointer<Int8> Function()>(
+          'audio_indexer_thumbnail_size',
+        );
+    _thumbnailQuality = _library
+        .lookupFunction<Pointer<Int8> Function(), Pointer<Int8> Function()>(
+          'audio_indexer_thumbnail_quality',
+        );
   }
 
   /// Index a single audio file at [path], generating a 256×256 JPEG thumbnail
@@ -195,10 +196,7 @@ final class RustIndexerFfi implements ThumbnailBackend {
   String? computeCoverHash(Uint8List coverArt) {
     final bytesPtr = _allocateBytes(coverArt);
     try {
-      final resultPtr = _computeCoverHash(
-        bytesPtr,
-        coverArt.length,
-      );
+      final resultPtr = _computeCoverHash(bytesPtr, coverArt.length);
 
       final json = _cStringToDart(resultPtr.cast<Int8>());
       final parsed = _parseFfiJson(json);
@@ -399,9 +397,7 @@ Track _trackFromJson(Map<String, dynamic> json) {
     discNumber: (json['disc_number'] as num?)?.toInt(),
     bitrate: (json['bitrate_kbps'] as num?)?.toInt(),
     sampleRate: (json['sample_rate'] as num?)?.toInt(),
-    duration: Duration(
-      milliseconds: (json['duration_ms'] as num).toInt(),
-    ),
+    duration: Duration(milliseconds: (json['duration_ms'] as num).toInt()),
     format: json['format'] as String?,
     uri: Uri.file(json['path'] as String),
     thumbnailUri: (json['thumbnail_path'] as String?) != null

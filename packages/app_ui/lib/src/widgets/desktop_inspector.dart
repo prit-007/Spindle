@@ -151,9 +151,9 @@ class _DesktopInspectorState extends State<DesktopInspector> {
                   return switch (activeTab) {
                     0 => _lyricsTab(context),
                     1 => UpNextQueueBody(
-                        controller: widget.controller,
-                        onOpenAlbum: widget.onOpenAlbum,
-                      ),
+                      controller: widget.controller,
+                      onOpenAlbum: widget.onOpenAlbum,
+                    ),
                     _ => _infoTab(context),
                   };
                 },
@@ -193,7 +193,9 @@ class _DesktopInspectorState extends State<DesktopInspector> {
                 Icon(
                   icon,
                   size: 13,
-                  color: selected ? colors.primaryForeground : colors.foreground,
+                  color: selected
+                      ? colors.primaryForeground
+                      : colors.foreground,
                 ),
                 const SizedBox(width: 4),
                 Text(
@@ -269,10 +271,7 @@ class _DesktopInspectorState extends State<DesktopInspector> {
     }
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-      child: SignalPathPanel(
-        controller: widget.controller,
-        track: track,
-      ),
+      child: SignalPathPanel(controller: widget.controller, track: track),
     );
   }
 }

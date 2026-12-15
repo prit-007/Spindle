@@ -13,10 +13,7 @@ import 'package:app_ui/src/widgets/listening_stats_share_dialog.dart';
 /// the play history repository (Drift SQLite) or falls back to in-memory
 /// counters.
 class ListeningRewindView extends StatefulWidget {
-  const ListeningRewindView({
-    required this.controller,
-    super.key,
-  });
+  const ListeningRewindView({required this.controller, super.key});
 
   final PlayerController controller;
 
@@ -94,10 +91,7 @@ class _ListeningRewindViewState extends State<ListeningRewindView> {
         const SizedBox(height: 8),
         Text(
           'Your listening habits at a glance.',
-          style: TextStyle(
-            fontSize: 14,
-            color: colors.mutedForeground,
-          ),
+          style: TextStyle(fontSize: 14, color: colors.mutedForeground),
         ),
         const SizedBox(height: 24),
 
@@ -134,10 +128,7 @@ class _ListeningRewindViewState extends State<ListeningRewindView> {
                 const SizedBox(height: 8),
                 Text(
                   'Play some tracks to see your stats here.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: colors.mutedForeground,
-                  ),
+                  style: TextStyle(fontSize: 13, color: colors.mutedForeground),
                   textAlign: TextAlign.center,
                 ),
               ],
@@ -257,10 +248,7 @@ class _SummaryCard extends StatelessWidget {
               children: [
                 Text(
                   label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colors.mutedForeground,
-                  ),
+                  style: TextStyle(fontSize: 12, color: colors.mutedForeground),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -336,10 +324,7 @@ class _StatTile extends StatelessWidget {
                 ),
                 Text(
                   subtitle,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colors.mutedForeground,
-                  ),
+                  style: TextStyle(fontSize: 12, color: colors.mutedForeground),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -362,9 +347,7 @@ class _StatTile extends StatelessWidget {
 
 /// Section header for stats sections.
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({
-    required this.title,
-  });
+  const _SectionHeader({required this.title});
 
   final String title;
 
@@ -373,9 +356,7 @@ class _SectionHeader extends StatelessWidget {
     final colors = context.theme.colors;
     return Row(
       children: [
-        Expanded(
-          child: FDivider(),
-        ),
+        Expanded(child: FDivider()),
         const SizedBox(width: 12),
         Text(
           title,
@@ -386,9 +367,7 @@ class _SectionHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 12),
-        Expanded(
-          child: FDivider(),
-        ),
+        Expanded(child: FDivider()),
       ],
     );
   }
@@ -396,9 +375,7 @@ class _SectionHeader extends StatelessWidget {
 
 /// Simple bar chart showing plays per day.
 class _PlaysPerDayChart extends StatelessWidget {
-  const _PlaysPerDayChart({
-    required this.stats,
-  });
+  const _PlaysPerDayChart({required this.stats});
 
   final ListeningStats stats;
 
@@ -410,13 +387,12 @@ class _PlaysPerDayChart extends StatelessWidget {
     if (entries.isEmpty) {
       return Text(
         'No recent activity.',
-        style: TextStyle(
-          fontSize: 13,
-          color: colors.mutedForeground,
-        ),
+        style: TextStyle(fontSize: 13, color: colors.mutedForeground),
       );
     }
-    final maxCount = entries.map((e) => e.value).reduce((a, b) => a > b ? a : b);
+    final maxCount = entries
+        .map((e) => e.value)
+        .reduce((a, b) => a > b ? a : b);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

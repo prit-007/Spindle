@@ -25,10 +25,7 @@ void main() {
         position: const Duration(seconds: 45),
       ),
     );
-    final restored = QueueController(
-      initialTracks: [t1, t2],
-      initialIndex: 1,
-    );
+    final restored = QueueController(initialTracks: [t1, t2], initialIndex: 1);
     addTearDown(restored.close);
 
     final coordinator = PlaybackCoordinator(

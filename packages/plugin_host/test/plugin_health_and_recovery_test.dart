@@ -57,18 +57,21 @@ final class _CountingPlugin implements MusicProviderPlugin {
 }
 
 void main() {
-  test('PluginHealthCounter tracks per-plugin success/failure without track data', () {
-    final counter = PluginHealthCounter();
-    counter.recordSuccess('subsonic');
-    counter.recordSuccess('subsonic');
-    counter.recordFailure('subsonic', category: FailureCategory.rateLimit);
+  test(
+    'PluginHealthCounter tracks per-plugin success/failure without track data',
+    () {
+      final counter = PluginHealthCounter();
+      counter.recordSuccess('subsonic');
+      counter.recordSuccess('subsonic');
+      counter.recordFailure('subsonic', category: FailureCategory.rateLimit);
 
-    final stats = counter.statsFor('subsonic');
-    expect(stats.successes, 2);
-    expect(stats.failures, 1);
-    expect(stats.lastFailure, FailureCategory.rateLimit);
-    expect(counter.formatSummary(), contains('subsonic: 2 ok / 1 fail'));
-  });
+      final stats = counter.statsFor('subsonic');
+      expect(stats.successes, 2);
+      expect(stats.failures, 1);
+      expect(stats.lastFailure, FailureCategory.rateLimit);
+      expect(counter.formatSummary(), contains('subsonic: 2 ok / 1 fail'));
+    },
+  );
 
   test('PluginHost retries transient primary failure within RecoveryBudget and records health', () async {
     final host = PluginHost();
@@ -138,18 +141,18 @@ void main() {
     expect(backup.resolveCalls, 0);
   });
 
-  test('LocalStreamProxy.seekPrerollStart backs off ~10s for non-zero resume', () {
-    expect(
-      LocalStreamProxy.seekPrerollStart(const Duration(seconds: 42)),
-      const Duration(seconds: 32),
-    );
-    expect(
-      LocalStreamProxy.seekPrerollStart(const Duration(seconds: 5)),
-      Duration.zero,
-    );
-    expect(
-      LocalStreamProxy.seekPrerollStart(Duration.zero),
-      Duration.zero,
-    );
-  });
+  test(
+    'LocalStreamProxy.seekPrerollStart backs off ~10s for non-zero resume',
+    () {
+      expect(
+        LocalStreamProxy.seekPrerollStart(const Duration(seconds: 42)),
+        const Duration(seconds: 32),
+      );
+      expect(
+        LocalStreamProxy.seekPrerollStart(const Duration(seconds: 5)),
+        Duration.zero,
+      );
+      expect(LocalStreamProxy.seekPrerollStart(Duration.zero), Duration.zero);
+    },
+  );
 }

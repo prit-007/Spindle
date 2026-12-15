@@ -8,7 +8,9 @@ import 'plugin_security.dart';
 
 /// OpenSubsonic / Navidrome [MusicProviderPlugin] communicating strictly
 /// through an [AllowlistedHttpClient].
-class OpenSubsonicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
+class OpenSubsonicPlugin
+    with NoLyricsPluginMixin
+    implements MusicProviderPlugin {
   OpenSubsonicPlugin({
     required Uri baseUrl,
     required String username,
@@ -17,52 +19,52 @@ class OpenSubsonicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin
     AllowlistedHttpClient? httpClient,
     this.apiVersion = '1.16.1',
     this.clientName = 'musicplayer',
-  })  : _baseUrl = baseUrl,
-        // ignore: prefer_initializing_formals
-        _username = username,
-        // ignore: prefer_initializing_formals
-        _token = token,
-        // ignore: prefer_initializing_formals
-        _salt = salt,
-        _http = httpClient ??
-            AllowlistedHttpClient(allowedDomains: {baseUrl.host}),
-        manifest = PluginManifest(
-          id: 'opensubsonic',
-          name: 'OpenSubsonic / Navidrome',
-          version: '1.0.0',
-          capabilities: const {
-            PluginCapability.contentResolver,
-            PluginCapability.chartProvider,
-          },
-          allowedDomains: {baseUrl.host},
-          configSchema: const [
-            PluginConfigField(
-              key: 'url',
-              label: 'Server URL',
-              type: PluginFieldType.url,
-              required: true,
-              hint: 'https://music.example.com',
-            ),
-            PluginConfigField(
-              key: 'username',
-              label: 'Username',
-              type: PluginFieldType.text,
-              required: true,
-            ),
-            PluginConfigField(
-              key: 'token',
-              label: 'Token',
-              type: PluginFieldType.secret,
-              required: true,
-            ),
-            PluginConfigField(
-              key: 'salt',
-              label: 'Salt',
-              type: PluginFieldType.secret,
-              required: true,
-            ),
-          ],
-        );
+  }) : _baseUrl = baseUrl,
+       // ignore: prefer_initializing_formals
+       _username = username,
+       // ignore: prefer_initializing_formals
+       _token = token,
+       // ignore: prefer_initializing_formals
+       _salt = salt,
+       _http =
+           httpClient ?? AllowlistedHttpClient(allowedDomains: {baseUrl.host}),
+       manifest = PluginManifest(
+         id: 'opensubsonic',
+         name: 'OpenSubsonic / Navidrome',
+         version: '1.0.0',
+         capabilities: const {
+           PluginCapability.contentResolver,
+           PluginCapability.chartProvider,
+         },
+         allowedDomains: {baseUrl.host},
+         configSchema: const [
+           PluginConfigField(
+             key: 'url',
+             label: 'Server URL',
+             type: PluginFieldType.url,
+             required: true,
+             hint: 'https://music.example.com',
+           ),
+           PluginConfigField(
+             key: 'username',
+             label: 'Username',
+             type: PluginFieldType.text,
+             required: true,
+           ),
+           PluginConfigField(
+             key: 'token',
+             label: 'Token',
+             type: PluginFieldType.secret,
+             required: true,
+           ),
+           PluginConfigField(
+             key: 'salt',
+             label: 'Salt',
+             type: PluginFieldType.secret,
+             required: true,
+           ),
+         ],
+       );
 
   final Uri _baseUrl;
   final String _username;
@@ -119,7 +121,6 @@ class OpenSubsonicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin
     final uri = _endpoint('stream.view', extra: extra);
     return ResolvedStream(url: uri, quality: preferred);
   }
-
 
   @override
   Future<List<Track>> fetchChartOrFeed(String feedId) async {

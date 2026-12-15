@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 /// Fetches and security-validates remote plugin repository catalogs (`repo.json` / `registry.json`).
 final class PluginRepositoryClient {
   PluginRepositoryClient({http.Client? httpClient})
-      : _client = httpClient ?? http.Client();
+    : _client = httpClient ?? http.Client();
 
   final http.Client _client;
 
@@ -86,7 +86,7 @@ final class PluginRepositoryClient {
   }
 
   Future<({PluginRepositoryEntry repo, List<PluginCatalogItem> items})>
-      fetchCatalog(
+  fetchCatalog(
     Uri repoUrl, {
     Map<String, String> installedVersions = const {},
   }) async {
@@ -177,8 +177,7 @@ final class PluginRepositoryClient {
             manifest: manifest,
             description: entry['description']?.toString() ?? '',
             installedVersion: installedVersions[manifest.id],
-            downloadUrl:
-                rawDownload != null ? Uri.tryParse(rawDownload) : null,
+            downloadUrl: rawDownload != null ? Uri.tryParse(rawDownload) : null,
             sha256: entry['sha256']?.toString().trim().toLowerCase(),
           ),
         );
@@ -194,7 +193,8 @@ final class PluginRepositoryClient {
           fileName.endsWith('.zip');
       if (!isBundle && entryType != 'dir') continue;
       final stem = fileName.replaceAll(RegExp(r'\.(sflx|mplug|zip)$'), '');
-      final id = 'ext.${stem.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_')}';
+      final id =
+          'ext.${stem.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_')}';
       final displayName = stem
           .replaceAll(RegExp(r'[-_]+'), ' ')
           .split(' ')

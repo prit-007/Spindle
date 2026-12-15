@@ -127,41 +127,50 @@ void main() {
   });
 
   group('PlayerController accent colors', () {
-    test('samples the thumbnail and shares one color per artwork URI', () async {
-      final sampledPaths = <String>[];
-      final palette = ArtworkPalette(
-        loader: (path) async {
-          sampledPaths.add(path);
-          return 0xFF336699;
-        },
-      );
-      final artwork = Uri.file('/art/album.jpg');
-      final thumbnail = Uri.file('/art/thumbs/album_256.jpg');
-      final controller = PlayerController(
-        tracks: [
-          _track('a', artwork: artwork, thumbnail: thumbnail),
+    test(
+      'samples the thumbnail and shares one color per artwork URI',
+      () async {
+        final sampledPaths = <String>[];
+        final palette = ArtworkPalette(
+          loader: (path) async {
+            sampledPaths.add(path);
+            return 0xFF336699;
+          },
+        );
+        final artwork = Uri.file('/art/album.jpg');
+        final thumbnail = Uri.file('/art/thumbs/album_256.jpg');
+        final controller = PlayerController(
+          tracks: [
+            _track('a', artwork: artwork, thumbnail: thumbnail),
+            _track('b', artwork: artwork, thumbnail: thumbnail),
+          ],
+          artworkPalette: palette,
+        );
+        addTearDown(controller.dispose);
+
+        // First call returns the fallback while the isolate decode runs.
+        expect(controller.activeAccentColor(_fallback), _fallback);
+        await pumpEventQueue();
+
+        expect(sampledPaths, [thumbnail.toFilePath()]);
+        expect(
+          controller.activeAccentColor(_fallback),
+          const Color(0xFF336699),
+        );
+
+        // A different track with the same cover reuses the cached color and
+        // never decodes the same artwork twice.
+        await controller.playTrack(
           _track('b', artwork: artwork, thumbnail: thumbnail),
-        ],
-        artworkPalette: palette,
-      );
-      addTearDown(controller.dispose);
-
-      // First call returns the fallback while the isolate decode runs.
-      expect(controller.activeAccentColor(_fallback), _fallback);
-      await pumpEventQueue();
-
-      expect(sampledPaths, [thumbnail.toFilePath()]);
-      expect(controller.activeAccentColor(_fallback), const Color(0xFF336699));
-
-      // A different track with the same cover reuses the cached color and
-      // never decodes the same artwork twice.
-      await controller.playTrack(
-        _track('b', artwork: artwork, thumbnail: thumbnail),
-      );
-      expect(controller.currentTrack?.id, 'b');
-      expect(controller.activeAccentColor(_fallback), const Color(0xFF336699));
-      await pumpEventQueue();
-      expect(sampledPaths, hasLength(1));
-    });
+        );
+        expect(controller.currentTrack?.id, 'b');
+        expect(
+          controller.activeAccentColor(_fallback),
+          const Color(0xFF336699),
+        );
+        await pumpEventQueue();
+        expect(sampledPaths, hasLength(1));
+      },
+    );
   });
 }

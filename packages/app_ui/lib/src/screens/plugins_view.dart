@@ -81,10 +81,7 @@ class _PluginsViewState extends State<PluginsView> {
                           ),
                         ),
                         const SizedBox(width: 20),
-                        SizedBox(
-                          width: 340,
-                          child: _failoverPanel(context),
-                        ),
+                        SizedBox(width: 340, child: _failoverPanel(context)),
                       ],
                     ),
                   )
@@ -129,96 +126,99 @@ class _PluginsViewState extends State<PluginsView> {
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'SOURCES & EXTENSIONS',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.4,
-                color: colors.primary,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              'Plugins',
-              style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.w800,
-                color: colors.foreground,
-              ),
-            ),
-          ],
-        ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: colors.secondary.withValues(alpha: 0.72),
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: colors.border),
-              ),
-              child: Text(
-                '$enabledCount Active • $repoCount Repos',
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'SOURCES & EXTENSIONS',
                 style: TextStyle(
                   fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: colors.foreground,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.4,
+                  color: colors.primary,
                 ),
               ),
-            ),
-            FButton(
-              size: FButtonSizeVariant.sm,
-              mainAxisSize: MainAxisSize.min,
-              variant: FButtonVariant.outline,
-              prefix: _isCheckingUpdates
-                  ? const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: FCircularProgress(),
-                    )
-                  : const Icon(FLucideIcons.refreshCw, size: 15),
-              onPress: _isCheckingUpdates
-                  ? null
-                  : () async {
-                      widget.controller.logger.info(
-                        'Plugins: checking updates across '
-                        '${controller.pluginRepositories.length} repository(ies)',
-                      );
-                      setState(() => _isCheckingUpdates = true);
-                      for (final repo in controller.pluginRepositories) {
-                        await controller.addPluginRepository(
-                          repo.url.toString(),
+              const SizedBox(height: 2),
+              Text(
+                'Plugins',
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: colors.foreground,
+                ),
+              ),
+            ],
+          ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.secondary.withValues(alpha: 0.72),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: colors.border),
+                ),
+                child: Text(
+                  '$enabledCount Active • $repoCount Repos',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: colors.foreground,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              FButton(
+                size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.min,
+                variant: FButtonVariant.outline,
+                prefix: _isCheckingUpdates
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: FCircularProgress(),
+                      )
+                    : const Icon(FLucideIcons.refreshCw, size: 15),
+                onPress: _isCheckingUpdates
+                    ? null
+                    : () async {
+                        widget.controller.logger.info(
+                          'Plugins: checking updates across '
+                          '${controller.pluginRepositories.length} repository(ies)',
                         );
-                      }
-                      if (mounted) {
-                        setState(() => _isCheckingUpdates = false);
-                      }
-                      widget.controller.logger.info(
-                        'Plugins: update check finished',
-                      );
-                    },
-              child: const Text('Check Updates'),
-            ),
-            FButton(
-              key: const Key('add_repo_button'),
-              size: FButtonSizeVariant.sm,
-              mainAxisSize: MainAxisSize.min,
-              variant: FButtonVariant.primary,
-              prefix: const Icon(FLucideIcons.plus, size: 15),
-              onPress: () => _showAddRepoDialog(context),
-              child: const Text('Add Repo'),
-            ),
-          ],
-        ),
-      ],
+                        setState(() => _isCheckingUpdates = true);
+                        for (final repo in controller.pluginRepositories) {
+                          await controller.addPluginRepository(
+                            repo.url.toString(),
+                          );
+                        }
+                        if (mounted) {
+                          setState(() => _isCheckingUpdates = false);
+                        }
+                        widget.controller.logger.info(
+                          'Plugins: update check finished',
+                        );
+                      },
+                child: const Text('Check Updates'),
+              ),
+              FButton(
+                key: const Key('add_repo_button'),
+                size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.min,
+                variant: FButtonVariant.primary,
+                prefix: const Icon(FLucideIcons.plus, size: 15),
+                onPress: () => _showAddRepoDialog(context),
+                child: const Text('Add Repo'),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -256,10 +256,12 @@ class _PluginsViewState extends State<PluginsView> {
 
   Widget _installedTab(BuildContext context, {bool embedded = false}) {
     final all = controller.plugins;
-    final builtIn =
-        all.where((e) => !e.manifest.isExternal).toList(growable: false);
-    final external =
-        all.where((e) => e.manifest.isExternal).toList(growable: false);
+    final builtIn = all
+        .where((e) => !e.manifest.isExternal)
+        .toList(growable: false);
+    final external = all
+        .where((e) => e.manifest.isExternal)
+        .toList(growable: false);
     final twoCols = MediaQuery.sizeOf(context).width >= 600;
 
     return ListView(
@@ -331,7 +333,9 @@ class _PluginsViewState extends State<PluginsView> {
           FAlert(
             icon: const Icon(FLucideIcons.hardDrive),
             title: const Text('No built-in sources registered'),
-            subtitle: const Text('Built-in local and protocol plugins appear here.'),
+            subtitle: const Text(
+              'Built-in local and protocol plugins appear here.',
+            ),
           )
         else
           _pluginGrid(context, builtIn, twoCols: twoCols),
@@ -377,11 +381,8 @@ class _PluginsViewState extends State<PluginsView> {
         mainAxisExtent: 164,
       ),
       itemCount: entries.length,
-      itemBuilder: (context, index) => _pluginCard(
-        context,
-        entries[index].manifest,
-        entries[index].enabled,
-      ),
+      itemBuilder: (context, index) =>
+          _pluginCard(context, entries[index].manifest, entries[index].enabled),
     );
   }
 
@@ -414,157 +415,165 @@ class _PluginsViewState extends State<PluginsView> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-          Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: colors.muted,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  _iconForPlugin(manifest.id),
-                  size: 18,
-                  color: enabled ? colors.primary : colors.mutedForeground,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      manifest.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      'v${manifest.version} • ${manifest.author}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: colors.mutedForeground,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (isCoreLocal)
-                FBadge(
-                  variant: FBadgeVariant.secondary,
-                  child: const Text(
-                    'CORE',
-                    style: TextStyle(fontSize: 10, height: 1.1),
-                  ),
-                )
-              else
-                FSwitch(
-                  key: Key('plugin_switch_${manifest.id}'),
-                  value: enabled,
-                  onChange: (val) => controller.togglePlugin(manifest.id, val),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 26,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
+            Row(
               children: [
-                if (manifest.isExternal)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: FBadge(
-                      variant: FBadgeVariant.secondary,
-                      child: const Text(
-                        'SANDBOX',
-                        style: TextStyle(fontSize: 10, height: 1.1),
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: colors.muted,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    _iconForPlugin(manifest.id),
+                    size: 18,
+                    color: enabled ? colors.primary : colors.mutedForeground,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        manifest.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        'v${manifest.version} • ${manifest.author}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: colors.mutedForeground,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (isCoreLocal)
+                  FBadge(
+                    variant: FBadgeVariant.secondary,
+                    child: const Text(
+                      'CORE',
+                      style: TextStyle(fontSize: 10, height: 1.1),
+                    ),
+                  )
+                else
+                  FSwitch(
+                    key: Key('plugin_switch_${manifest.id}'),
+                    value: enabled,
+                    onChange: (val) =>
+                        controller.togglePlugin(manifest.id, val),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 26,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  if (manifest.isExternal)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: FBadge(
+                        variant: FBadgeVariant.secondary,
+                        child: const Text(
+                          'SANDBOX',
+                          style: TextStyle(fontSize: 10, height: 1.1),
+                        ),
                       ),
                     ),
+                  for (final cap in manifest.capabilities.take(3))
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: FBadge(
+                        variant: FBadgeVariant.outline,
+                        child: Text(
+                          _capLabel(cap),
+                          style: const TextStyle(fontSize: 11, height: 1.1),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: statusColor,
+                    shape: BoxShape.circle,
                   ),
-                for (final cap in manifest.capabilities.take(3))
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: FBadge(
-                      variant: FBadgeVariant.outline,
-                      child: Text(
-                        _capLabel(cap),
-                        style: const TextStyle(fontSize: 11, height: 1.1),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  statusLabel,
+                  style: TextStyle(fontSize: 11, color: colors.mutedForeground),
+                ),
+                const Spacer(),
+                if (manifest.configSchema.isNotEmpty)
+                  FButton(
+                    key: Key('configure_plugin_${manifest.id}'),
+                    size: FButtonSizeVariant.xs,
+                    mainAxisSize: MainAxisSize.min,
+                    variant: FButtonVariant.outline,
+                    prefix: const Icon(
+                      FLucideIcons.slidersHorizontal,
+                      size: 13,
+                    ),
+                    onPress: () => _openConfigDrawer(context, manifest),
+                    child: const Text('Configure'),
+                  ),
+                if (manifest.isExternal)
+                  FPopoverMenu(
+                    menu: [
+                      FItemGroup(
+                        children: [
+                          FItem(
+                            prefix: const Icon(
+                              FLucideIcons.shieldCheck,
+                              size: 14,
+                            ),
+                            title: const Text('Permissions & Domains'),
+                            onPress: () => _showAllowlistDialog(
+                              context,
+                              manifest,
+                              readOnly: true,
+                            ),
+                          ),
+                          FItem(
+                            prefix: const Icon(FLucideIcons.trash2, size: 14),
+                            title: const Text('Uninstall'),
+                            onPress: () =>
+                                controller.uninstallPlugin(manifest.id),
+                          ),
+                        ],
+                      ),
+                    ],
+                    builder: (context, popover, _) => FButton.icon(
+                      variant: FButtonVariant.ghost,
+                      size: FButtonSizeVariant.xs,
+                      onPress: popover.toggle,
+                      child: const Icon(
+                        FLucideIcons.ellipsisVertical,
+                        size: 14,
                       ),
                     ),
                   ),
               ],
             ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: statusColor,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                statusLabel,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: colors.mutedForeground,
-                ),
-              ),
-              const Spacer(),
-              if (manifest.configSchema.isNotEmpty)
-                FButton(
-                  key: Key('configure_plugin_${manifest.id}'),
-                  size: FButtonSizeVariant.xs,
-                  mainAxisSize: MainAxisSize.min,
-                  variant: FButtonVariant.outline,
-                  prefix: const Icon(FLucideIcons.slidersHorizontal, size: 13),
-                  onPress: () => _openConfigDrawer(context, manifest),
-                  child: const Text('Configure'),
-                ),
-              if (manifest.isExternal)
-                FPopoverMenu(
-                  menu: [
-                    FItemGroup(
-                      children: [
-                        FItem(
-                          prefix: const Icon(FLucideIcons.shieldCheck, size: 14),
-                          title: const Text('Permissions & Domains'),
-                          onPress: () => _showAllowlistDialog(
-                            context,
-                            manifest,
-                            readOnly: true,
-                          ),
-                        ),
-                        FItem(
-                          prefix: const Icon(FLucideIcons.trash2, size: 14),
-                          title: const Text('Uninstall'),
-                          onPress: () => controller.uninstallPlugin(manifest.id),
-                        ),
-                      ],
-                    ),
-                  ],
-                  builder: (context, popover, _) => FButton.icon(
-                    variant: FButtonVariant.ghost,
-                    size: FButtonSizeVariant.xs,
-                    onPress: popover.toggle,
-                    child: const Icon(FLucideIcons.ellipsisVertical, size: 14),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
+          ],
+        ),
       ),
     );
   }
@@ -573,16 +582,18 @@ class _PluginsViewState extends State<PluginsView> {
     final colors = context.theme.colors;
     final repos = controller.pluginRepositories;
     final q = _catalogQuery.text.trim().toLowerCase();
-    final filteredCatalog = controller.catalogPlugins.where((item) {
-      final matchesCap =
-          _capabilityFilter == null ||
-          item.manifest.capabilities.contains(_capabilityFilter);
-      final matchesText =
-          q.isEmpty ||
-          item.manifest.name.toLowerCase().contains(q) ||
-          item.description.toLowerCase().contains(q);
-      return matchesCap && matchesText;
-    }).toList(growable: false);
+    final filteredCatalog = controller.catalogPlugins
+        .where((item) {
+          final matchesCap =
+              _capabilityFilter == null ||
+              item.manifest.capabilities.contains(_capabilityFilter);
+          final matchesText =
+              q.isEmpty ||
+              item.manifest.name.toLowerCase().contains(q) ||
+              item.description.toLowerCase().contains(q);
+          return matchesCap && matchesText;
+        })
+        .toList(growable: false);
 
     return ListView(
       shrinkWrap: embedded,
@@ -652,7 +663,9 @@ class _PluginsViewState extends State<PluginsView> {
           control: FTextFieldControl.managed(
             controller: _catalogQuery,
             onChange: (value) {
-              widget.controller.logger.info('Plugin catalog: search "${value.text}"');
+              widget.controller.logger.info(
+                'Plugin catalog: search "${value.text}"',
+              );
               setState(() {});
             },
           ),
@@ -812,27 +825,27 @@ class _PluginsViewState extends State<PluginsView> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                      const Expanded(
-                        child: Text(
-                          'Automatic fallback',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
+                    const Expanded(
+                      child: Text(
+                        'Automatic fallback',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                      FSwitch(
-                        key: const Key('smart_replace_switch'),
-                        value: controller.smartReplaceEnabled,
-                        onChange: controller.toggleSmartReplace,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'If a source fails, try the next one in your priority order.',
-                    style: TextStyle(fontSize: 12, color: colors.mutedForeground),
-                  ),
+                    ),
+                    FSwitch(
+                      key: const Key('smart_replace_switch'),
+                      value: controller.smartReplaceEnabled,
+                      onChange: controller.toggleSmartReplace,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'If a source fails, try the next one in your priority order.',
+                  style: TextStyle(fontSize: 12, color: colors.mutedForeground),
+                ),
               ],
             ),
           ),
@@ -867,7 +880,10 @@ class _PluginsViewState extends State<PluginsView> {
                         ),
                         suffix: ReorderableDragStartListener(
                           index: index,
-                          child: const Icon(FLucideIcons.gripVertical, size: 16),
+                          child: const Icon(
+                            FLucideIcons.gripVertical,
+                            size: 16,
+                          ),
                         ),
                       ),
                     );
@@ -974,8 +990,8 @@ class _PluginsViewState extends State<PluginsView> {
                         hasWildcardDomain
                             ? 'Wildcard domains are rejected for security.'
                             : manifest.allowedDomains.isEmpty
-                                ? 'No external network domains declared.'
-                                : 'This plugin can connect to: ${manifest.allowedDomains.join(', ')}.',
+                            ? 'No external network domains declared.'
+                            : 'This plugin can connect to: ${manifest.allowedDomains.join(', ')}.',
                       ),
                     ),
                     if (repositoryUrl != null && repositoryUrl.isNotEmpty) ...[
@@ -1048,7 +1064,8 @@ class _PluginsViewState extends State<PluginsView> {
       if (!mounted) return;
       setState(() {
         _statusIsError = false;
-        _statusMessage = 'Installed ${item.manifest.name}. Ready in Installed tab.';
+        _statusMessage =
+            'Installed ${item.manifest.name}. Ready in Installed tab.';
       });
     } on Object catch (e) {
       if (!mounted) return;
@@ -1066,9 +1083,7 @@ class _PluginsViewState extends State<PluginsView> {
           ? FAlertVariant.destructive
           : FAlertVariant.primary,
       icon: Icon(
-        _statusIsError
-            ? FLucideIcons.triangleAlert
-            : FLucideIcons.circleCheck,
+        _statusIsError ? FLucideIcons.triangleAlert : FLucideIcons.circleCheck,
       ),
       title: Text(_statusMessage ?? ''),
       subtitle: Align(
@@ -1124,8 +1139,7 @@ class _PluginsViewState extends State<PluginsView> {
                         control: FTextFieldControl.managed(
                           controller: urlController,
                         ),
-                        hint:
-                            'https://github.com/mornyeapp/Mornye-Extension/tree/main/extensions',
+                        hint: 'https://github.com/mornyeapp/Mornye-Extension/tree/main/extensions',
                         label: const Text('Repository URL'),
                       ),
                       if (errorMsg != null) ...[
@@ -1167,8 +1181,7 @@ class _PluginsViewState extends State<PluginsView> {
                                         !parsed.hasScheme ||
                                         parsed.host.isEmpty) {
                                       setDialogState(() {
-                                        errorMsg =
-                                            'Please enter a valid https:// repository URL.';
+                                        errorMsg = 'Please enter a valid https:// repository URL.';
                                       });
                                       return;
                                     }
@@ -1220,22 +1233,22 @@ class _PluginsViewState extends State<PluginsView> {
   }
 
   Widget _groupTitle(BuildContext context, String text) => Text(
-        text,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 1.2,
-          color: context.theme.colors.mutedForeground,
-        ),
-      );
+    text,
+    style: TextStyle(
+      fontSize: 11,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 1.2,
+      color: context.theme.colors.mutedForeground,
+    ),
+  );
 
   IconData _iconForPlugin(String id) => switch (id) {
-        'local' => FLucideIcons.hardDrive,
-        'opensubsonic' || 'jellyfin' => FLucideIcons.server,
-        'radio_browser' => FLucideIcons.radio,
-        'webdav' => FLucideIcons.cloud,
-        _ => FLucideIcons.disc3,
-      };
+    'local' => FLucideIcons.hardDrive,
+    'opensubsonic' || 'jellyfin' => FLucideIcons.server,
+    'radio_browser' => FLucideIcons.radio,
+    'webdav' => FLucideIcons.cloud,
+    _ => FLucideIcons.disc3,
+  };
 
   String _capLabel(PluginCapability cap) => capabilityLabel(cap);
 }
@@ -1361,7 +1374,10 @@ class _PluginConfigDrawerState extends State<_PluginConfigDrawer> {
                       }
                     },
                     child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
                       child: Center(
                         child: Text(
                           'Test Connection',
@@ -1379,7 +1395,10 @@ class _PluginConfigDrawerState extends State<_PluginConfigDrawer> {
                     variant: FButtonVariant.primary,
                     onPress: () => widget.onSave(_values),
                     child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
                       child: Center(
                         child: Text(
                           'Save & Enable',
@@ -1416,20 +1435,20 @@ class _PluginConfigDrawerState extends State<_PluginConfigDrawer> {
           obscureText: isSecret && !revealed,
           suffixBuilder: isSecret
               ? (context, style, variants) => FButton.icon(
-                    variant: FButtonVariant.ghost,
-                    size: FButtonSizeVariant.xs,
-                    onPress: () => setState(() {
-                      if (revealed) {
-                        _revealedSecrets.remove(field.key);
-                      } else {
-                        _revealedSecrets.add(field.key);
-                      }
-                    }),
-                    child: Icon(
-                      revealed ? FLucideIcons.eyeOff : FLucideIcons.eye,
-                      size: 14,
-                    ),
-                  )
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.xs,
+                  onPress: () => setState(() {
+                    if (revealed) {
+                      _revealedSecrets.remove(field.key);
+                    } else {
+                      _revealedSecrets.add(field.key);
+                    }
+                  }),
+                  child: Icon(
+                    revealed ? FLucideIcons.eyeOff : FLucideIcons.eye,
+                    size: 14,
+                  ),
+                )
               : null,
         );
       case PluginFieldType.toggle:

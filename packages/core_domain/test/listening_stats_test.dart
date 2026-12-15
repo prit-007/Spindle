@@ -69,11 +69,31 @@ void main() {
       final now = DateTime(2026, 6, 15, 12, 0, 0);
 
       final entries = [
-        PlayHistoryEntry(trackId: 'a', playedAt: now, durationPlayed: Duration.zero),
-        PlayHistoryEntry(trackId: 'b', playedAt: now, durationPlayed: Duration.zero),
-        PlayHistoryEntry(trackId: 'a', playedAt: now, durationPlayed: Duration.zero),
-        PlayHistoryEntry(trackId: 'a', playedAt: now, durationPlayed: Duration.zero),
-        PlayHistoryEntry(trackId: 'c', playedAt: now, durationPlayed: Duration.zero),
+        PlayHistoryEntry(
+          trackId: 'a',
+          playedAt: now,
+          durationPlayed: Duration.zero,
+        ),
+        PlayHistoryEntry(
+          trackId: 'b',
+          playedAt: now,
+          durationPlayed: Duration.zero,
+        ),
+        PlayHistoryEntry(
+          trackId: 'a',
+          playedAt: now,
+          durationPlayed: Duration.zero,
+        ),
+        PlayHistoryEntry(
+          trackId: 'a',
+          playedAt: now,
+          durationPlayed: Duration.zero,
+        ),
+        PlayHistoryEntry(
+          trackId: 'c',
+          playedAt: now,
+          durationPlayed: Duration.zero,
+        ),
       ];
 
       final stats = ListeningStats.fromEntries(

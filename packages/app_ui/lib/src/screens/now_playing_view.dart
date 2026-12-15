@@ -106,6 +106,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
   Offset? _doubleTapPos;
   final int _edgeSeekMultiplier = 1;
   Timer? _edgeSeekTimer;
+
   /// Drag-to-dismiss offset. Using a [ValueNotifier] means drag frames
   /// repaint only the Transform/ClipRRect subtree — the entire screen tree
   /// is NOT rebuilt every frame during the drag gesture.
@@ -121,7 +122,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
   bool _loadingCopilot = false;
   bool _immersiveLyrics = false;
   bool _mobileLyricsOpen = false;
-double _lyricsTextSize = 1.0;
+  double _lyricsTextSize = 1.0;
 
   /// Shared scrub position so lyrics + clocks track the finger live while the
   /// waveform seekbar is dragged, without mutating controller playback state.
@@ -178,7 +179,8 @@ double _lyricsTextSize = 1.0;
       return;
     }
     final phase = WidgetsBinding.instance.schedulerPhase;
-    final building = phase == SchedulerPhase.persistentCallbacks ||
+    final building =
+        phase == SchedulerPhase.persistentCallbacks ||
         phase == SchedulerPhase.midFrameMicrotasks;
     if (building) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -322,8 +324,8 @@ double _lyricsTextSize = 1.0;
         isLandscape;
     final artSize = wide
         ? math
-            .min(math.min(width * 0.32, size.height * 0.46), 400.0)
-            .clamp(112.0, 400.0)
+              .min(math.min(width * 0.32, size.height * 0.46), 400.0)
+              .clamp(112.0, 400.0)
         : math.min(width * 0.78, 330.0);
     // dragFraction/dragScale/dragRadius are computed inside the
     // ValueListenableBuilder below so drag frames repaint only the
@@ -347,7 +349,8 @@ double _lyricsTextSize = 1.0;
                             child: ListenableBuilder(
                               listenable: controller,
                               builder: (context, _) {
-                                final current = controller.currentTrack ?? track;
+                                final current =
+                                    controller.currentTrack ?? track;
                                 return _trackHero(
                                   context,
                                   current,
@@ -379,10 +382,7 @@ double _lyricsTextSize = 1.0;
                   ),
                 ),
                 SizedBox(width: shortLandscape ? 16 : 28),
-                Expanded(
-                  flex: 56,
-                  child: _lyricsAndQueueTabs(context),
-                ),
+                Expanded(flex: 56, child: _lyricsAndQueueTabs(context)),
               ],
             ),
           )
@@ -391,96 +391,102 @@ double _lyricsTextSize = 1.0;
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-              Expanded(
-                child: _mobileLyricsOpen
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 6),
-                            child: Row(
-                              children: [
-                                TrackArtwork(
-                                  uri: controller.resolvedThumbnailUri(track) ??
-                                      controller.resolvedArtworkUri(track),
-                                  size: 40,
-                                  borderRadius: 8,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        MetadataCleaner.clean(track.title),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: context.theme.colors.foreground,
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                      Text(
-                                        MetadataCleaner.clean(track.artist),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: context
-                                              .theme.colors.mutedForeground,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                    ],
+                Expanded(
+                  child: _mobileLyricsOpen
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: Row(
+                                children: [
+                                  TrackArtwork(
+                                    uri:
+                                        controller.resolvedThumbnailUri(
+                                          track,
+                                        ) ??
+                                        controller.resolvedArtworkUri(track),
+                                    size: 40,
+                                    borderRadius: 8,
                                   ),
-                                ),
-                                FButton.icon(
-                                  key: const Key('close_bottom_sheet'),
-                                  variant: FButtonVariant.ghost,
-                                  size: FButtonSizeVariant.sm,
-                                  onPress: () => setState(
-                                    () => _mobileLyricsOpen = false,
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          MetadataCleaner.clean(track.title),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color:
+                                                context.theme.colors.foreground,
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                        Text(
+                                          MetadataCleaner.clean(track.artist),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: context
+                                                .theme
+                                                .colors
+                                                .mutedForeground,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                  child: const Icon(FLucideIcons.x, size: 16),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Expanded(child: _lyricsPanel(context)),
-                        ],
-                      )
-                    : LayoutBuilder(
-                        builder: (context, stageConstraints) {
-                          final stageArt = math
-                              .min(
-                                stageConstraints.maxWidth * 0.84,
-                                math.max(
-                                  120.0,
-                                  stageConstraints.maxHeight - 86.0,
-                                ),
-                              )
-                              .clamp(120.0, 330.0);
-                          return Center(
-                            child: SingleChildScrollView(
-                              child: ListenableBuilder(
-                                listenable: controller,
-                                builder: (context, _) {
-                                  final current =
-                                      controller.currentTrack ?? track;
-                                  return _trackHero(
-                                    context,
-                                    current,
-                                    artSize: stageArt,
-                                  );
-                                },
+                                  FButton.icon(
+                                    key: const Key('close_bottom_sheet'),
+                                    variant: FButtonVariant.ghost,
+                                    size: FButtonSizeVariant.sm,
+                                    onPress: () => setState(
+                                      () => _mobileLyricsOpen = false,
+                                    ),
+                                    child: const Icon(FLucideIcons.x, size: 16),
+                                  ),
+                                ],
                               ),
                             ),
-                          );
-                        },
-                      ),
-              ),
+                            Expanded(child: _lyricsPanel(context)),
+                          ],
+                        )
+                      : LayoutBuilder(
+                          builder: (context, stageConstraints) {
+                            final stageArt = math
+                                .min(
+                                  stageConstraints.maxWidth * 0.84,
+                                  math.max(
+                                    120.0,
+                                    stageConstraints.maxHeight - 86.0,
+                                  ),
+                                )
+                                .clamp(120.0, 330.0);
+                            return Center(
+                              child: SingleChildScrollView(
+                                child: ListenableBuilder(
+                                  listenable: controller,
+                                  builder: (context, _) {
+                                    final current =
+                                        controller.currentTrack ?? track;
+                                    return _trackHero(
+                                      context,
+                                      current,
+                                      artSize: stageArt,
+                                    );
+                                  },
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
                 const SizedBox(height: 10),
                 ListenableBuilder(
                   listenable: Listenable.merge([
@@ -544,40 +550,40 @@ double _lyricsTextSize = 1.0;
         child: (!wide && onClose != null)
             ? GestureDetector(
                 onVerticalDragUpdate: (details) {
-                    _dragOffsetY.value =
-                        (_dragOffsetY.value + details.delta.dy).clamp(0.0, size.height);
-                  },
-                  onVerticalDragEnd: (details) {
-                    final velocity = details.primaryVelocity ?? 0;
-                    if (_dragOffsetY.value > size.height * 0.28 || velocity > 650) {
-                      _dragOffsetY.value = 0;
-                      onClose?.call();
-                    } else {
-                      _dragOffsetY.value = 0;
-                    }
-                  },
-                  onVerticalDragCancel: () => _dragOffsetY.value = 0,
+                  _dragOffsetY.value = (_dragOffsetY.value + details.delta.dy)
+                      .clamp(0.0, size.height);
+                },
+                onVerticalDragEnd: (details) {
+                  final velocity = details.primaryVelocity ?? 0;
+                  if (_dragOffsetY.value > size.height * 0.28 ||
+                      velocity > 650) {
+                    _dragOffsetY.value = 0;
+                    onClose?.call();
+                  } else {
+                    _dragOffsetY.value = 0;
+                  }
+                },
+                onVerticalDragCancel: () => _dragOffsetY.value = 0,
                 child: ValueListenableBuilder<double>(
-                    valueListenable: _dragOffsetY,
-                    builder: (context, offset, _) {
-                      final dragFraction =
-                          size.height > 0
-                              ? (offset / size.height).clamp(0.0, 1.0)
-                              : 0.0;
-                      final dragScale = 1.0 - (dragFraction * 0.04);
-                      final dragRadius = dragFraction * 24.0;
-                      return Transform.translate(
-                        offset: Offset(0, offset * 0.45),
-                        child: Transform.scale(
-                          scale: dragScale,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(dragRadius),
-                            child: surface,
-                          ),
+                  valueListenable: _dragOffsetY,
+                  builder: (context, offset, _) {
+                    final dragFraction = size.height > 0
+                        ? (offset / size.height).clamp(0.0, 1.0)
+                        : 0.0;
+                    final dragScale = 1.0 - (dragFraction * 0.04);
+                    final dragRadius = dragFraction * 24.0;
+                    return Transform.translate(
+                      offset: Offset(0, offset * 0.45),
+                      child: Transform.scale(
+                        scale: dragScale,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(dragRadius),
+                          child: surface,
                         ),
-                      );
-                    },
-                  ),
+                      ),
+                    );
+                  },
+                ),
               )
             : surface,
       ),
@@ -622,12 +628,15 @@ double _lyricsTextSize = 1.0;
                 GestureDetector(
                   key: const Key('now_playing_album_tap'),
                   behavior: HitTestBehavior.opaque,
-                  onTap: track.album != null &&
+                  onTap:
+                      track.album != null &&
                           track.album!.trim().isNotEmpty &&
                           widget.onOpenAlbum != null
                       ? () {
                           final albumTitle = track.album!.trim();
-                          final albumTracks = controller.tracksForAlbum(albumTitle);
+                          final albumTracks = controller.tracksForAlbum(
+                            albumTitle,
+                          );
                           widget.onOpenAlbum!(
                             albumTitle,
                             albumTracks.isEmpty ? [track] : albumTracks,
@@ -697,8 +706,9 @@ double _lyricsTextSize = 1.0;
     final tint = NowPlayingPalette.resolveTint(
       controller.activeAccentColor(colors.primary),
     );
-    final queueTracks =
-        controller.queue.tracks.isEmpty ? <Track>[track] : controller.queue.tracks;
+    final queueTracks = controller.queue.tracks.isEmpty
+        ? <Track>[track]
+        : controller.queue.tracks;
     final activeIdx = controller.queue.currentIndex.clamp(
       0,
       queueTracks.length - 1,
@@ -740,10 +750,7 @@ double _lyricsTextSize = 1.0;
                   // inherit opacity into the artwork/shimmer contents, which
                   // logs `SetInheritedOpacity ... CanAcceptOpacity returns
                   // false` and adds a full-page saveLayer per drag frame.
-                  return Transform.scale(
-                    scale: pageScale,
-                    child: child,
-                  );
+                  return Transform.scale(scale: pageScale, child: child);
                 },
                 child: Center(
                   child: GestureDetector(
@@ -781,16 +788,16 @@ double _lyricsTextSize = 1.0;
                       builder: (context, child) {
                         final breathe =
                             (isCurrentPage &&
-                                    !liteMode &&
-                                    !disableAnimations &&
-                                    isPlaying &&
-                                    controller.breathingArtworkEnabled)
-                                ? 1.0 +
-                                    0.012 *
-                                        Curves.easeInOutSine.transform(
-                                          _breatheController.value,
-                                        )
-                                : 1.0;
+                                !liteMode &&
+                                !disableAnimations &&
+                                isPlaying &&
+                                controller.breathingArtworkEnabled)
+                            ? 1.0 +
+                                  0.012 *
+                                      Curves.easeInOutSine.transform(
+                                        _breatheController.value,
+                                      )
+                            : 1.0;
                         return Transform.scale(scale: breathe, child: child);
                       },
                       child: AnimatedContainer(
@@ -824,8 +831,12 @@ double _lyricsTextSize = 1.0;
                                 ),
                                 sourceId: track.sourceId,
                                 trackId: track.id,
-                                artworkUri: controller.resolvedArtworkUri(track),
-                                thumbnailUri: controller.resolvedThumbnailUri(track),
+                                artworkUri: controller.resolvedArtworkUri(
+                                  track,
+                                ),
+                                thumbnailUri: controller.resolvedThumbnailUri(
+                                  track,
+                                ),
                                 size: artSize,
                                 isPlaying: isPlaying,
                                 accentColor: tint,
@@ -833,7 +844,9 @@ double _lyricsTextSize = 1.0;
                                 spectrumBuilder: (context) => GlassSurface(
                                   key: ValueKey('viz:${track.id}'),
                                   borderRadius: BorderRadius.circular(22),
-                                  liteMode: liteMode || !controller.animatedBackgroundEnabled,
+                                  liteMode:
+                                      liteMode ||
+                                      !controller.animatedBackgroundEnabled,
                                   accentBorderColor: tint,
                                   padding: const EdgeInsets.all(20),
                                   child: Column(
@@ -862,8 +875,8 @@ double _lyricsTextSize = 1.0;
                                                   'Spectrum disabled in Motion settings',
                                                   style: TextStyle(
                                                     fontSize: 12,
-                                                    color: colors
-                                                        .mutedForeground,
+                                                    color:
+                                                        colors.mutedForeground,
                                                   ),
                                                 ),
                                               ),
@@ -874,27 +887,31 @@ double _lyricsTextSize = 1.0;
                                 deckBuilder: (context) => GlassSurface(
                                   key: ValueKey('deck:${track.id}'),
                                   borderRadius: BorderRadius.circular(22),
-                                  liteMode: liteMode || !controller.animatedBackgroundEnabled,
+                                  liteMode:
+                                      liteMode ||
+                                      !controller.animatedBackgroundEnabled,
                                   accentBorderColor: tint,
                                   padding: const EdgeInsets.all(14),
                                   child: RetroDeckWidget(
-                                    isCassette: controller.themePreset ==
+                                    isCassette:
+                                        controller.themePreset ==
                                         PlayerThemePreset.walkmanRetro,
                                     isPlaying: isPlaying,
-                                    progress:
-                                        track.duration.inMilliseconds > 0
-                                            ? (controller.playback.position
-                                                            .inMilliseconds /
-                                                        track.duration
-                                                            .inMilliseconds)
-                                                    .clamp(0.0, 1.0)
-                                            : 0.0,
+                                    progress: track.duration.inMilliseconds > 0
+                                        ? (controller
+                                                      .playback
+                                                      .position
+                                                      .inMilliseconds /
+                                                  track.duration.inMilliseconds)
+                                              .clamp(0.0, 1.0)
+                                        : 0.0,
                                     accentColor: tint,
                                     title: track.title,
                                   ),
                                 ),
                                 onJumpSeconds: (seconds) {
-                                  final playbackPos = controller.playback.position;
+                                  final playbackPos =
+                                      controller.playback.position;
                                   if (seconds < 0) {
                                     final step = 15 * _edgeSeekMultiplier;
                                     final target =
@@ -936,27 +953,26 @@ double _lyricsTextSize = 1.0;
             MarqueeText(
               MetadataCleaner.clean(track.title),
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-              ),
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 4),
             GestureDetector(
               key: const Key('now_playing_artist_tap'),
               behavior: HitTestBehavior.opaque,
               onTap: () {
-                final primaryArtist = MultiArtistParser.parse(
-                  MetadataCleaner.clean(track.artist),
-                ).firstOrNull ??
+                final primaryArtist =
+                    MultiArtistParser.parse(MetadataCleaner.clean(track.artist))
+                        .firstOrNull ??
                     MetadataCleaner.clean(track.artist);
                 final lower = primaryArtist.toLowerCase();
-                final artistTracks = controller.libraryTracks.where((t) {
-                  final parsed = MultiArtistParser.parse(
-                    MetadataCleaner.clean(t.artist),
-                  );
-                  return parsed.any((a) => a.toLowerCase() == lower);
-                }).toList(growable: false);
+                final artistTracks = controller.libraryTracks
+                    .where((t) {
+                      final parsed = MultiArtistParser.parse(
+                        MetadataCleaner.clean(t.artist),
+                      );
+                      return parsed.any((a) => a.toLowerCase() == lower);
+                    })
+                    .toList(growable: false);
                 Navigator.of(context).push(
                   PageRouteBuilder<void>(
                     pageBuilder: (_, _, _) => ArtistView(
@@ -1227,22 +1243,28 @@ double _lyricsTextSize = 1.0;
                     vertical: _immersiveLyrics ? 6 : 0,
                   ),
                   child: ListenableBuilder(
-                    listenable: Listenable.merge([_lyricsPosition, _seekPreview]),
+                    listenable: Listenable.merge([
+                      _lyricsPosition,
+                      _seekPreview,
+                    ]),
                     builder: (context, _) => LyricsView(
                       lyrics: controller.currentLyrics,
                       position: _seekPreview.value ?? _lyricsPosition.value,
                       isLoading: isLoading,
-                    offset: controller.lyricOffset,
-                    onNudgeOffset: controller.nudgeLyricOffset,
-                    onResetOffset: controller.resetLyricOffset,
-                    onSeekToLine: controller.seek,
-                    onFetchOnline: controller.refreshLyrics,
-                    onSearchOnline: (title, artist) async {
-                      await controller.searchLyricsOnline(title, artist: artist);
-                    },
-                    initialTitle: controller.currentTrack?.title,
-                    initialArtist: controller.currentTrack?.artist,
-                    logger: controller.logger,
+                      offset: controller.lyricOffset,
+                      onNudgeOffset: controller.nudgeLyricOffset,
+                      onResetOffset: controller.resetLyricOffset,
+                      onSeekToLine: controller.seek,
+                      onFetchOnline: controller.refreshLyrics,
+                      onSearchOnline: (title, artist) async {
+                        await controller.searchLyricsOnline(
+                          title,
+                          artist: artist,
+                        );
+                      },
+                      initialTitle: controller.currentTrack?.title,
+                      initialArtist: controller.currentTrack?.artist,
+                      logger: controller.logger,
                       displayMode: controller.lyricsDisplayMode,
                       textSize: _lyricsTextSize,
                       onDisplayModeChanged: controller.setLyricsDisplayMode,
@@ -1320,8 +1342,7 @@ double _lyricsTextSize = 1.0;
   Widget _lyricsAndQueueTabs(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final tabBodyHeight =
-            math.max(160.0, constraints.maxHeight - 64.0);
+        final tabBodyHeight = math.max(160.0, constraints.maxHeight - 64.0);
         return FTabs(
           key: const ValueKey('now_playing_tabs'),
           children: [
@@ -1384,7 +1405,9 @@ double _lyricsTextSize = 1.0;
                                           fontWeight: FontWeight.w700,
                                           letterSpacing: 1.1,
                                           color: context
-                                              .theme.colors.mutedForeground,
+                                              .theme
+                                              .colors
+                                              .mutedForeground,
                                         ),
                                       ),
                                     ),
@@ -1463,8 +1486,8 @@ double _lyricsTextSize = 1.0;
         ),
       );
     }
-    final remainingTracks = queue.currentIndex >= 0 &&
-            queue.currentIndex < queue.tracks.length
+    final remainingTracks =
+        queue.currentIndex >= 0 && queue.currentIndex < queue.tracks.length
         ? queue.tracks.sublist(queue.currentIndex)
         : queue.tracks;
     final remainingDuration = remainingTracks.fold<Duration>(
@@ -1545,7 +1568,11 @@ double _lyricsTextSize = 1.0;
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(FLucideIcons.sparkles, size: 13, color: colors.primary),
+                    Icon(
+                      FLucideIcons.sparkles,
+                      size: 13,
+                      color: colors.primary,
+                    ),
                     const SizedBox(width: 6),
                     Text(
                       _loadingCopilot
@@ -1699,7 +1726,9 @@ double _lyricsTextSize = 1.0;
                                   color: colors.primary.withValues(alpha: 0.12),
                                   borderRadius: BorderRadius.circular(14),
                                   border: Border.all(
-                                    color: colors.primary.withValues(alpha: 0.35),
+                                    color: colors.primary.withValues(
+                                      alpha: 0.35,
+                                    ),
                                   ),
                                 )
                               : null,
@@ -1713,7 +1742,9 @@ double _lyricsTextSize = 1.0;
                                       color: colors.primary,
                                       fontWeight: FontWeight.w700,
                                     )
-                                  : const TextStyle(fontWeight: FontWeight.w600),
+                                  : const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
                             ),
                             subtitle: Text(
                               '${MetadataCleaner.clean(item.artist)} • ${_formatDuration(item.duration)}',
@@ -1723,10 +1754,14 @@ double _lyricsTextSize = 1.0;
                             prefix: TrackArtwork(
                               key: Key('queue_poster_$index'),
                               uri: controller.resolvedArtworkUri(item),
-                    thumbnailUri: controller.resolvedThumbnailUri(item),
+                              thumbnailUri: controller.resolvedThumbnailUri(
+                                item,
+                              ),
                               size: 44,
                               borderRadius: 10,
-                              icon: active ? FLucideIcons.volume2 : FLucideIcons.disc3,
+                              icon: active
+                                  ? FLucideIcons.volume2
+                                  : FLucideIcons.disc3,
                               active: active,
                               colorSeed: item.album ?? item.artist,
                             ),
@@ -1779,7 +1814,9 @@ double _lyricsTextSize = 1.0;
                                 ReorderableDragStartListener(
                                   index: index,
                                   child: Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                    ),
                                     child: Icon(
                                       FLucideIcons.gripVertical,
                                       size: 16,
@@ -1791,7 +1828,8 @@ double _lyricsTextSize = 1.0;
                                   key: Key('remove_queue_$index'),
                                   variant: FButtonVariant.ghost,
                                   size: FButtonSizeVariant.xs,
-                                  onPress: () => _removeQueueWithUndo(index, item),
+                                  onPress: () =>
+                                      _removeQueueWithUndo(index, item),
                                   child: const Icon(FLucideIcons.x, size: 14),
                                 ),
                               ],
@@ -1813,7 +1851,10 @@ double _lyricsTextSize = 1.0;
             child: FCard(
               key: const Key('queue_undo_bar'),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 child: Row(
                   children: [
                     Expanded(
@@ -1866,11 +1907,7 @@ double _lyricsTextSize = 1.0;
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            FLucideIcons.music2,
-            size: 64,
-            color: colors.mutedForeground,
-          ),
+          Icon(FLucideIcons.music2, size: 64, color: colors.mutedForeground),
           if (!controller.onlineArtworkConsent && size >= 140) ...[
             const SizedBox(height: 12),
             FButton(
@@ -1897,13 +1934,13 @@ double _lyricsTextSize = 1.0;
       if (hasEq) 'EQ (${dsp.eqBands.length}-band)',
       if (dsp.loudnessNormalization) 'Loudness normalize',
       if (dsp.limiter) 'Limiter',
-      if (dsp.crossfade > Duration.zero) 'Crossfade ${dsp.crossfade.inSeconds}s',
+      if (dsp.crossfade > Duration.zero)
+        'Crossfade ${dsp.crossfade.inSeconds}s',
     ];
     final signalStages = <({String stage, String detail})>[
       (stage: 'SOURCE', detail: dapBadge ?? track.sourceId.toUpperCase()),
       const (stage: 'DECODE', detail: 'mpv • native pipeline'),
-      if (dspStages.isNotEmpty)
-        (stage: 'DSP', detail: dspStages.join(' → ')),
+      if (dspStages.isNotEmpty) (stage: 'DSP', detail: dspStages.join(' → ')),
       (
         stage: 'OUTPUT',
         detail: controller.audioOutputDevice ?? 'System default',
@@ -1920,7 +1957,8 @@ double _lyricsTextSize = 1.0;
           'Disc / Track',
           '${track.discNumber ?? ''}/${track.trackNumber ?? ''}'.trim(),
         ),
-      if (track.bitrate != null) _row(context, 'Bitrate', '${track.bitrate} kbps'),
+      if (track.bitrate != null)
+        _row(context, 'Bitrate', '${track.bitrate} kbps'),
       if (track.sampleRate != null)
         _row(context, 'Sample rate', '${track.sampleRate} Hz'),
       if (track.format != null) _row(context, 'Format', track.format!),
@@ -2169,11 +2207,12 @@ double _lyricsTextSize = 1.0;
                     key: const Key('timestamp_speed_chip'),
                     onTap: () {
                       const speeds = [1.0, 1.25, 1.5, 2.0, 0.75];
-                      final next = speeds[(speeds.indexOf(
-                                controller.dspProfile.playbackSpeed,
-                              ) +
-                              1) %
-                          speeds.length];
+                      final next =
+                          speeds[(speeds.indexOf(
+                                    controller.dspProfile.playbackSpeed,
+                                  ) +
+                                  1) %
+                              speeds.length];
                       controller.setPlaybackSpeed(next);
                     },
                     child: Container(
@@ -2200,7 +2239,8 @@ double _lyricsTextSize = 1.0;
                     key: const Key('duration_toggle'),
                     onTap: track.isLiveStream
                         ? null
-                        : () => setState(() => _showRemaining = !_showRemaining),
+                        : () =>
+                              setState(() => _showRemaining = !_showRemaining),
                     child: AnimatedBuilder(
                       animation: Listenable.merge([
                         _smoothedProgress.clockListenable,
@@ -2240,8 +2280,9 @@ double _lyricsTextSize = 1.0;
                       _TransportIconButton(
                         key: const Key('shuffle_button'),
                         size: auxSize,
-                        semanticLabel:
-                            shuffleActive ? 'Shuffle on' : 'Shuffle off',
+                        semanticLabel: shuffleActive
+                            ? 'Shuffle on'
+                            : 'Shuffle off',
                         tint: accent,
                         onTap: () {
                           controller.logger.info(
@@ -2252,8 +2293,9 @@ double _lyricsTextSize = 1.0;
                         icon: Icon(
                           FLucideIcons.shuffle,
                           size: auxIconSize,
-                          color:
-                              shuffleActive ? accent : colors.mutedForeground,
+                          color: shuffleActive
+                              ? accent
+                              : colors.mutedForeground,
                         ),
                       ),
                       if (shuffleActive)
@@ -2320,7 +2362,9 @@ double _lyricsTextSize = 1.0;
                           decoration: BoxDecoration(
                             color: accent,
                             borderRadius: BorderRadius.circular(
-                              playback.isPlaying ? playSize / 2 : playSize * 0.28,
+                              playback.isPlaying
+                                  ? playSize / 2
+                                  : playSize * 0.28,
                             ),
                             boxShadow: [
                               BoxShadow(
@@ -2416,11 +2460,10 @@ double _lyricsTextSize = 1.0;
           variant: FButtonVariant.outline,
           onPress: () {
             const speeds = [1.0, 1.25, 1.5, 2.0, 0.75];
-            final next = speeds[(speeds.indexOf(
-                      controller.dspProfile.playbackSpeed,
-                    ) +
-                    1) %
-                speeds.length];
+            final next =
+                speeds[(speeds.indexOf(controller.dspProfile.playbackSpeed) +
+                        1) %
+                    speeds.length];
             controller.setPlaybackSpeed(next);
           },
           child: Text(

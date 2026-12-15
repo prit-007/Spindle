@@ -11,25 +11,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 
 void main() {
-  testWidgets('TrackArtwork enables gaplessPlayback for file and network URIs', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      FTheme(
-        data: buildStudioDarkTheme(touch: true),
-        child: Directionality(
-          textDirection: TextDirection.ltr,
-          child: TrackArtwork(
-            uri: Uri.parse('file:///tmp/nonexistent_cover.png'),
-            size: 64,
+  testWidgets(
+    'TrackArtwork enables gaplessPlayback for file and network URIs',
+    (tester) async {
+      await tester.pumpWidget(
+        FTheme(
+          data: buildStudioDarkTheme(touch: true),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: TrackArtwork(
+              uri: Uri.parse('file:///tmp/nonexistent_cover.png'),
+              size: 64,
+            ),
           ),
         ),
-      ),
-    );
+      );
 
-    final image = tester.widget<Image>(find.byType(Image));
-    expect(image.gaplessPlayback, isTrue);
-  });
+      final image = tester.widget<Image>(find.byType(Image));
+      expect(image.gaplessPlayback, isTrue);
+    },
+  );
 
   testWidgets(
     'NowPlayingView play/pause button morphs corner radius between rounded square and circle',
@@ -149,19 +150,17 @@ void main() {
     );
 
     CustomPaint paintWidget() => tester.widget<CustomPaint>(
-          find.byWidgetPredicate(
-            (w) => w is CustomPaint && w.painter is MeshBackdropPainter,
-          ),
-        );
+      find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is MeshBackdropPainter,
+      ),
+    );
 
-    final initialPhase =
-        (paintWidget().painter! as MeshBackdropPainter).phase;
+    final initialPhase = (paintWidget().painter! as MeshBackdropPainter).phase;
 
     preview.begin(const Duration(minutes: 1));
     await tester.pump();
 
-    final scrubbedPhase =
-        (paintWidget().painter! as MeshBackdropPainter).phase;
+    final scrubbedPhase = (paintWidget().painter! as MeshBackdropPainter).phase;
     expect(scrubbedPhase, greaterThan(initialPhase));
   });
 
@@ -181,13 +180,15 @@ void main() {
       ),
     );
 
-    final painter = tester
-        .widget<CustomPaint>(
-          find.byWidgetPredicate(
-            (w) => w is CustomPaint && w.painter is WaveformPainter,
-          ),
-        )
-        .painter! as WaveformPainter;
+    final painter =
+        tester
+                .widget<CustomPaint>(
+                  find.byWidgetPredicate(
+                    (w) => w is CustomPaint && w.painter is WaveformPainter,
+                  ),
+                )
+                .painter!
+            as WaveformPainter;
     expect(painter.bufferedFraction, 0.75);
   });
 }

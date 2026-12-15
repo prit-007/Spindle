@@ -15,22 +15,21 @@ Track track({
   int? sampleRate,
   String? format,
   String sourceId = 'local',
-}) =>
-    Track(
-      id: id,
-      title: title,
-      artist: artist,
-      composer: composer,
-      genre: genre,
-      year: year,
-      trackNumber: trackNumber,
-      discNumber: discNumber,
-      bitrate: bitrate,
-      sampleRate: sampleRate,
-      format: format,
-      sourceId: sourceId,
-      uri: Uri.file('/music/$id.flac'),
-    );
+}) => Track(
+  id: id,
+  title: title,
+  artist: artist,
+  composer: composer,
+  genre: genre,
+  year: year,
+  trackNumber: trackNumber,
+  discNumber: discNumber,
+  bitrate: bitrate,
+  sampleRate: sampleRate,
+  format: format,
+  sourceId: sourceId,
+  uri: Uri.file('/music/$id.flac'),
+);
 
 void main() {
   group('Track', () {

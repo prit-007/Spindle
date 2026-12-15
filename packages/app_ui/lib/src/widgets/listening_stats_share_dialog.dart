@@ -49,7 +49,8 @@ class ListeningStatsShareDialog extends StatelessWidget {
 
   /// Captures the card as a PNG and shares it via the system share sheet.
   Future<void> _exportPng(BuildContext context) async {
-    final boundary = _cardKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+    final boundary =
+        _cardKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
     if (boundary == null) return;
 
     final image = await boundary.toImage(pixelRatio: 3.0);
@@ -68,7 +69,8 @@ class ListeningStatsShareDialog extends StatelessWidget {
     await SharePlus.instance.share(
       ShareParams(
         files: [xFile],
-        text: 'My Listening Rewind: ${stats.totalPlays} plays, ${stats.totalHours.toStringAsFixed(1)} hours, ${stats.uniqueTracks} tracks.',
+        text:
+            'My Listening Rewind: ${stats.totalPlays} plays, ${stats.totalHours.toStringAsFixed(1)} hours, ${stats.uniqueTracks} tracks.',
       ),
     );
   }
@@ -97,10 +99,7 @@ class ListeningStatsShareDialog extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               'Shared from the music player',
-              style: TextStyle(
-                fontSize: 13,
-                color: colors.mutedForeground,
-              ),
+              style: TextStyle(fontSize: 13, color: colors.mutedForeground),
             ),
             const SizedBox(height: 20),
 
@@ -108,7 +107,8 @@ class ListeningStatsShareDialog extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: StatChip(dense: true,
+                  child: StatChip(
+                    dense: true,
                     label: 'Plays',
                     value: '${stats.totalPlays}',
                     icon: FLucideIcons.playCircle,
@@ -116,7 +116,8 @@ class ListeningStatsShareDialog extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: StatChip(dense: true,
+                  child: StatChip(
+                    dense: true,
                     label: 'Time',
                     value: '${stats.totalHours.toStringAsFixed(1)} h',
                     icon: FLucideIcons.clock,
@@ -124,7 +125,8 @@ class ListeningStatsShareDialog extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: StatChip(dense: true,
+                  child: StatChip(
+                    dense: true,
                     label: 'Tracks',
                     value: '${stats.uniqueTracks}',
                     icon: FLucideIcons.music,
@@ -218,7 +220,10 @@ class ListeningStatsShareDialog extends StatelessWidget {
                         mimeType: 'text/csv',
                       );
                       await SharePlus.instance.share(
-                        ShareParams(files: [xFile], text: 'Listening Stats CSV'),
+                        ShareParams(
+                          files: [xFile],
+                          text: 'Listening Stats CSV',
+                        ),
                       );
                     },
                     child: const Text('Export CSV'),
@@ -232,4 +237,3 @@ class ListeningStatsShareDialog extends StatelessWidget {
     );
   }
 }
-

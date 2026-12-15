@@ -24,39 +24,39 @@ class SectionMorphRoute<T> extends PageRouteBuilder<T> {
     required this.destinationBuilder,
     this.reducedMotion = false,
   }) : super(
-          opaque: true,
-          barrierDismissible: false,
-          maintainState: true,
-          transitionDuration: reducedMotion
-              ? const Duration(milliseconds: 140)
-              : const Duration(milliseconds: 360),
-          reverseTransitionDuration: reducedMotion
-              ? const Duration(milliseconds: 120)
-              : const Duration(milliseconds: 300),
-          pageBuilder: (context, animation, secondaryAnimation) =>
-              destinationBuilder(context),
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            final curved = CurvedAnimation(
-              parent: animation,
-              curve: Curves.easeOutCubic,
-              reverseCurve: Curves.easeInCubic,
-            );
+         opaque: true,
+         barrierDismissible: false,
+         maintainState: true,
+         transitionDuration: reducedMotion
+             ? const Duration(milliseconds: 140)
+             : const Duration(milliseconds: 360),
+         reverseTransitionDuration: reducedMotion
+             ? const Duration(milliseconds: 120)
+             : const Duration(milliseconds: 300),
+         pageBuilder: (context, animation, secondaryAnimation) =>
+             destinationBuilder(context),
+         transitionsBuilder: (context, animation, secondaryAnimation, child) {
+           final curved = CurvedAnimation(
+             parent: animation,
+             curve: Curves.easeOutCubic,
+             reverseCurve: Curves.easeInCubic,
+           );
 
-            return FadeTransition(
-              opacity: curved,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(0.0, 0.06),
-                  end: Offset.zero,
-                ).animate(curved),
-                child: ColoredBox(
-                  color: FTheme.of(context).colors.background,
-                  child: child,
-                ),
-              ),
-            );
-          },
-        );
+           return FadeTransition(
+             opacity: curved,
+             child: SlideTransition(
+               position: Tween<Offset>(
+                 begin: const Offset(0.0, 0.06),
+                 end: Offset.zero,
+               ).animate(curved),
+               child: ColoredBox(
+                 color: FTheme.of(context).colors.background,
+                 child: child,
+               ),
+             ),
+           );
+         },
+       );
 
   final bool reducedMotion;
   final WidgetBuilder destinationBuilder;

@@ -21,17 +21,18 @@ void main() {
       String? capturedCountry;
       int? capturedBitrate;
       final controller = PlayerController(
-        onScanRadioStations: ({
-          String? genre,
-          String? country,
-          int? bitrate,
-          int limit = 25,
-        }) async {
-          capturedGenre = genre;
-          capturedCountry = country;
-          capturedBitrate = bitrate;
-          return const [];
-        },
+        onScanRadioStations:
+            ({
+              String? genre,
+              String? country,
+              int? bitrate,
+              int limit = 25,
+            }) async {
+              capturedGenre = genre;
+              capturedCountry = country;
+              capturedBitrate = bitrate;
+              return const [];
+            },
       );
       addTearDown(controller.dispose);
 
@@ -56,21 +57,23 @@ void main() {
     },
   );
 
-  testWidgets('blank filter values are normalized to null before scanning',
-      (tester) async {
+  testWidgets('blank filter values are normalized to null before scanning', (
+    tester,
+  ) async {
     String? capturedGenre;
     int? capturedBitrate;
     final controller = PlayerController(
-      onScanRadioStations: ({
-        String? genre,
-        String? country,
-        int? bitrate,
-        int limit = 25,
-      }) async {
-        capturedGenre = genre;
-        capturedBitrate = bitrate;
-        return const [];
-      },
+      onScanRadioStations:
+          ({
+            String? genre,
+            String? country,
+            int? bitrate,
+            int limit = 25,
+          }) async {
+            capturedGenre = genre;
+            capturedBitrate = bitrate;
+            return const [];
+          },
     );
     addTearDown(controller.dispose);
 
@@ -90,17 +93,19 @@ void main() {
     expect(capturedBitrate, isNull);
   });
 
-  testWidgets('scan failure surfaces an error message in the UI',
-      (tester) async {
+  testWidgets('scan failure surfaces an error message in the UI', (
+    tester,
+  ) async {
     final controller = PlayerController(
-      onScanRadioStations: ({
-        String? genre,
-        String? country,
-        int? bitrate,
-        int limit = 25,
-      }) async {
-        throw Exception('radio directory unreachable');
-      },
+      onScanRadioStations:
+          ({
+            String? genre,
+            String? country,
+            int? bitrate,
+            int limit = 25,
+          }) async {
+            throw Exception('radio directory unreachable');
+          },
     );
     addTearDown(controller.dispose);
 

@@ -4,18 +4,18 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 List<Track> _queueTracks(int count) => [
-      for (var i = 0; i < count; i++)
-        Track(
-          id: 't$i',
-          title: 'Song $i',
-          artist: 'Artist $i',
-          album: 'Album ${i % 3}',
-          duration: const Duration(minutes: 3),
-          uri: Uri.parse('file:///song_$i.flac'),
-          format: 'flac',
-          sampleRate: 48000,
-        ),
-    ];
+  for (var i = 0; i < count; i++)
+    Track(
+      id: 't$i',
+      title: 'Song $i',
+      artist: 'Artist $i',
+      album: 'Album ${i % 3}',
+      duration: const Duration(minutes: 3),
+      uri: Uri.parse('file:///song_$i.flac'),
+      format: 'flac',
+      sampleRate: 48000,
+    ),
+];
 
 void main() {
   testWidgets(
@@ -27,7 +27,10 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       final tracks = _queueTracks(15);
-      final controller = PlayerController(tracks: tracks, libraryTracks: tracks);
+      final controller = PlayerController(
+        tracks: tracks,
+        libraryTracks: tracks,
+      );
       addTearDown(controller.dispose);
       await controller.playTracks(tracks, startIndex: 0);
 
@@ -83,7 +86,10 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       final tracks = _queueTracks(12);
-      final controller = PlayerController(tracks: tracks, libraryTracks: tracks);
+      final controller = PlayerController(
+        tracks: tracks,
+        libraryTracks: tracks,
+      );
       addTearDown(controller.dispose);
       await controller.playTracks(tracks, startIndex: 0);
 

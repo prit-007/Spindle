@@ -7,10 +7,11 @@ class AllowlistedHttpClient extends http.BaseClient {
   AllowlistedHttpClient({
     required Set<String> allowedDomains,
     http.Client? inner,
-  })  : _allowedDomains =
-            allowedDomains.map((d) => d.trim().toLowerCase()).toSet(),
-        _inner = inner ?? http.Client(),
-        _ownsInner = inner == null;
+  }) : _allowedDomains = allowedDomains
+           .map((d) => d.trim().toLowerCase())
+           .toSet(),
+       _inner = inner ?? http.Client(),
+       _ownsInner = inner == null;
 
   final Set<String> _allowedDomains;
   final http.Client _inner;

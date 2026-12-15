@@ -132,7 +132,9 @@ Future<void> main() async {
   // serialization never block the UI thread during playback/navigation.
   final database = AppDatabase(NativeDatabase.createInBackground(dbFile));
   final artworkCacheDir = Directory('${supportDir.path}/cache/artwork');
-  final thumbnailCache = ThumbnailCache(Directory('${artworkCacheDir.path}/thumbs'));
+  final thumbnailCache = ThumbnailCache(
+    Directory('${artworkCacheDir.path}/thumbs'),
+  );
   // Thumbnail backfill decodes every missing cover, so it never runs inline
   // during cold start. It fires shortly after the first frame and after scans.
   final artworkBackfill = ArtworkBackfillScheduler(
@@ -826,7 +828,8 @@ Future<void> _initializeBackground({
     debugPrint('Restored queue checkpoint: $restored');
 
     if (!restored) {
-      final hasUsableLibrary = controller.libraryTracks.isNotEmpty &&
+      final hasUsableLibrary =
+          controller.libraryTracks.isNotEmpty &&
           controller.libraryTracks.any(
             (t) => t.uri != null && !t.uri!.path.startsWith('/demo/'),
           );
@@ -838,9 +841,11 @@ Future<void> _initializeBackground({
     } else {
       final q = coordinator.queue.snapshot.tracks;
       final invalid =
-          q.isEmpty || q.any((t) => t.uri == null || t.uri!.path.startsWith('/demo/'));
+          q.isEmpty ||
+          q.any((t) => t.uri == null || t.uri!.path.startsWith('/demo/'));
       if (invalid) {
-        final hasUsableLibrary = controller.libraryTracks.isNotEmpty &&
+        final hasUsableLibrary =
+            controller.libraryTracks.isNotEmpty &&
             controller.libraryTracks.any(
               (t) => t.uri != null && !t.uri!.path.startsWith('/demo/'),
             );
@@ -863,7 +868,8 @@ Future<void> _initializeBackground({
   } catch (error) {
     debugPrint('Queue restore failed, resetting to library tracks: $error');
     await coordinator.queueRepository.clear();
-    final hasUsableLibrary = controller.libraryTracks.isNotEmpty &&
+    final hasUsableLibrary =
+        controller.libraryTracks.isNotEmpty &&
         controller.libraryTracks.any(
           (t) => t.uri != null && !t.uri!.path.startsWith('/demo/'),
         );
@@ -920,9 +926,7 @@ Future<void> _scanDeviceAndSync({
       final service = RustIndexerService(
         ffi: ffi,
         libraryRepository: libraryRepository,
-        thumbDir: Directory(
-          '${(await _thumbnailCacheDir()).path}/thumbs',
-        ),
+        thumbDir: Directory('${(await _thumbnailCacheDir()).path}/thumbs'),
       );
 
       final scanRoot = await _defaultScanRoot();
@@ -952,7 +956,9 @@ Future<void> _scanDeviceAndSync({
       }
       return;
     } catch (error) {
-      debugPrint('Rust indexer scan failed, falling back to Dart scanner: $error');
+      debugPrint(
+        'Rust indexer scan failed, falling back to Dart scanner: $error',
+      );
     }
   }
 

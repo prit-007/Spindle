@@ -47,9 +47,12 @@ void main() {
     final dir = await Directory.systemTemp.createTemp('dup_test_');
     addTearDown(() => dir.delete(recursive: true));
 
-    final f1 = File('${dir.path}/a.flac')..writeAsBytesSync(List.filled(128, 1));
-    final f2 = File('${dir.path}/b.flac')..writeAsBytesSync(List.filled(128, 1));
-    final f3 = File('${dir.path}/c.flac')..writeAsBytesSync(List.filled(128, 2));
+    final f1 = File('${dir.path}/a.flac')
+      ..writeAsBytesSync(List.filled(128, 1));
+    final f2 = File('${dir.path}/b.flac')
+      ..writeAsBytesSync(List.filled(128, 1));
+    final f3 = File('${dir.path}/c.flac')
+      ..writeAsBytesSync(List.filled(128, 2));
 
     final tracks = [
       Track(
@@ -98,9 +101,13 @@ void main() {
     addTearDown(db1.close);
     final lib1 = DriftLibraryRepository(db1);
     final pl1 = DriftPlaylistRepository(db1);
-    await lib1.upsertTracks([sampleTrack('b1', title: 'Song One', artist: 'Art')]);
+    await lib1.upsertTracks([
+      sampleTrack('b1', title: 'Song One', artist: 'Art'),
+    ]);
     final created = await pl1.createPlaylist('Roadtrip');
-    await pl1.setTracks(created.id, [sampleTrack('b1', title: 'Song One', artist: 'Art')]);
+    await pl1.setTracks(created.id, [
+      sampleTrack('b1', title: 'Song One', artist: 'Art'),
+    ]);
 
     final backupPath = '${dir.path}/test.mplaybackup';
     final backupRepo1 = BackupRepository(db1);

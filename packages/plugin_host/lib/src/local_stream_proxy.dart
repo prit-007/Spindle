@@ -104,8 +104,7 @@ class LocalStreamProxy {
     if (rangeHeader != null && rangeHeader.startsWith('bytes=')) {
       final spec = rangeHeader.substring('bytes='.length).split('-');
       final parsedStart = int.tryParse(spec[0].trim());
-      final parsedEnd =
-          spec.length > 1 ? int.tryParse(spec[1].trim()) : null;
+      final parsedEnd = spec.length > 1 ? int.tryParse(spec[1].trim()) : null;
       if (parsedStart != null) {
         start = parsedStart.clamp(0, total > 0 ? total - 1 : 0);
         end = parsedEnd != null
@@ -128,8 +127,7 @@ class LocalStreamProxy {
 
     final endExclusive = end + 1;
     final bytes = await source.readRange(start, endExclusive);
-    response.statusCode =
-        isPartial ? HttpStatus.partialContent : HttpStatus.ok;
+    response.statusCode = isPartial ? HttpStatus.partialContent : HttpStatus.ok;
     if (isPartial) {
       response.headers.set(
         HttpHeaders.contentRangeHeader,

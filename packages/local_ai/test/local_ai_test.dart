@@ -38,8 +38,14 @@ void main() {
     final eScores = scorer.score(energetic);
     final cScores = scorer.score(calm);
 
-    expect(eScores[MoodFilter.energy]!, greaterThan(cScores[MoodFilter.energy]!));
-    expect(cScores[MoodFilter.lateNight]!, greaterThan(eScores[MoodFilter.lateNight]!));
+    expect(
+      eScores[MoodFilter.energy]!,
+      greaterThan(cScores[MoodFilter.energy]!),
+    );
+    expect(
+      cScores[MoodFilter.lateNight]!,
+      greaterThan(eScores[MoodFilter.lateNight]!),
+    );
 
     final before = scorer.score(calm)[MoodFilter.focus]!;
     scorer.calibrate(calm, MoodFilter.focus, positive: true);
@@ -104,9 +110,7 @@ void main() {
       'c1': 0.80,
       'd1': 0.75,
     };
-    final embeddings = {
-      for (final t in candidates) t.id: _vec(tempo: 0.5),
-    };
+    final embeddings = {for (final t in candidates) t.id: _vec(tempo: 0.5)};
 
     final curated = curator.rerankMmr(
       candidates: candidates,
@@ -120,7 +124,12 @@ void main() {
     expect(curated[2].artist, isNot('Artist A'));
 
     final similar = curator.similarTracks(
-      seed: const Track(id: 'seed', title: 'Seed', artist: 'X', genre: 'Ambient'),
+      seed: const Track(
+        id: 'seed',
+        title: 'Seed',
+        artist: 'X',
+        genre: 'Ambient',
+      ),
       libraryCandidates: [
         const Track(id: 'm1', title: 'M1', artist: 'Y', genre: 'Ambient'),
         const Track(id: 'm2', title: 'M2', artist: 'Z', genre: 'Metal'),

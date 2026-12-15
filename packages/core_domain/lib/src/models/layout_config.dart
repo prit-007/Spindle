@@ -26,13 +26,12 @@ final class LayoutSectionConfig {
     String? label,
     bool? visible,
     int? order,
-  }) =>
-      LayoutSectionConfig(
-        id: id ?? this.id,
-        label: label ?? this.label,
-        visible: visible ?? this.visible,
-        order: order ?? this.order,
-      );
+  }) => LayoutSectionConfig(
+    id: id ?? this.id,
+    label: label ?? this.label,
+    visible: visible ?? this.visible,
+    order: order ?? this.order,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -169,29 +168,30 @@ final class LayoutConfig {
 
   /// Serializes to JSON for Drift persistence.
   Map<String, dynamic> toJson() => {
-        'homeSections': homeSections.map(
-          (key, value) => MapEntry(key, <String, dynamic>{
-            'id': value.id,
-            'label': value.label,
-            'visible': value.visible,
-            'order': value.order,
-          }),
-        ),
-        'librarySections': librarySections.map(
-          (key, value) => MapEntry(key, <String, dynamic>{
-            'id': value.id,
-            'label': value.label,
-            'visible': value.visible,
-            'order': value.order,
-          }),
-        ),
-      };
+    'homeSections': homeSections.map(
+      (key, value) => MapEntry(key, <String, dynamic>{
+        'id': value.id,
+        'label': value.label,
+        'visible': value.visible,
+        'order': value.order,
+      }),
+    ),
+    'librarySections': librarySections.map(
+      (key, value) => MapEntry(key, <String, dynamic>{
+        'id': value.id,
+        'label': value.label,
+        'visible': value.visible,
+        'order': value.order,
+      }),
+    ),
+  };
 
   /// Deserializes from JSON, merging with defaults for missing sections.
   factory LayoutConfig.fromJson(Map<String, dynamic> json) {
     final defaults = LayoutConfig.defaults();
     final homeMap = <String, LayoutSectionConfig>{};
-    final homeJson = (json['homeSections'] as Map<String, dynamic>? ?? <String, dynamic>{});
+    final homeJson =
+        (json['homeSections'] as Map<String, dynamic>? ?? <String, dynamic>{});
     homeJson.forEach((key, value) {
       if (value is Map<String, dynamic>) {
         homeMap[key] = LayoutSectionConfig(
@@ -210,7 +210,9 @@ final class LayoutConfig {
     }
 
     final libraryMap = <String, LayoutSectionConfig>{};
-    final libraryJson = (json['librarySections'] as Map<String, dynamic>? ?? <String, dynamic>{});
+    final libraryJson =
+        (json['librarySections'] as Map<String, dynamic>? ??
+        <String, dynamic>{});
     libraryJson.forEach((key, value) {
       if (value is Map<String, dynamic>) {
         libraryMap[key] = LayoutSectionConfig(
@@ -227,25 +229,18 @@ final class LayoutConfig {
       libraryMap.putIfAbsent(entry.key, () => entry.value);
     }
 
-    return LayoutConfig(
-      homeSections: homeMap,
-      librarySections: libraryMap,
-    );
+    return LayoutConfig(homeSections: homeMap, librarySections: libraryMap);
   }
 
   /// Returns home sections sorted by order, filtered to visible only.
   List<LayoutSectionConfig> get visibleHomeSections {
-    return homeSections.values
-        .where((s) => s.visible)
-        .toList()
+    return homeSections.values.where((s) => s.visible).toList()
       ..sort((a, b) => a.order.compareTo(b.order));
   }
 
   /// Returns library sections sorted by order, filtered to visible only.
   List<LayoutSectionConfig> get visibleLibrarySections {
-    return librarySections.values
-        .where((s) => s.visible)
-        .toList()
+    return librarySections.values.where((s) => s.visible).toList()
       ..sort((a, b) => a.order.compareTo(b.order));
   }
 
@@ -278,9 +273,8 @@ final class LayoutConfig {
   LayoutConfig copyWith({
     Map<String, LayoutSectionConfig>? homeSections,
     Map<String, LayoutSectionConfig>? librarySections,
-  }) =>
-      LayoutConfig(
-        homeSections: homeSections ?? this.homeSections,
-        librarySections: librarySections ?? this.librarySections,
-      );
+  }) => LayoutConfig(
+    homeSections: homeSections ?? this.homeSections,
+    librarySections: librarySections ?? this.librarySections,
+  );
 }

@@ -8,13 +8,18 @@ import 'plugin_security.dart';
 
 /// ListenBrainz [MusicProviderPlugin] for scrobbling queued plays and fetching
 /// user Weekly Exploration / Loved playlists.
-class ListenBrainzPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
+class ListenBrainzPlugin
+    with NoLyricsPluginMixin
+    implements MusicProviderPlugin {
   ListenBrainzPlugin({
     required this.userToken,
     this.username = '',
     AllowlistedHttpClient? httpClient,
-  }) : _http = httpClient ??
-            AllowlistedHttpClient(allowedDomains: const {'api.listenbrainz.org'});
+  }) : _http =
+           httpClient ??
+           AllowlistedHttpClient(
+             allowedDomains: const {'api.listenbrainz.org'},
+           );
 
   final String userToken;
   final String username;
@@ -76,7 +81,6 @@ class ListenBrainzPlugin with NoLyricsPluginMixin implements MusicProviderPlugin
       'ListenBrainz is a scrobbler/importer and does not host audio streams.',
     );
   }
-
 
   @override
   Future<List<Track>> fetchChartOrFeed(String feedId) async => const [];

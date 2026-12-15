@@ -114,7 +114,10 @@ class AlbumView extends StatelessWidget {
                                   FButton(
                                     size: FButtonSizeVariant.sm,
                                     mainAxisSize: MainAxisSize.min,
-                                    prefix: const Icon(FLucideIcons.play, size: 16),
+                                    prefix: const Icon(
+                                      FLucideIcons.play,
+                                      size: 16,
+                                    ),
                                     onPress: () {
                                       controller.logger.info(
                                         'Album: play "$albumTitle"',

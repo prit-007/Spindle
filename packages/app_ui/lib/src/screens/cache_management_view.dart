@@ -10,10 +10,7 @@ import 'package:app_ui/src/widgets/glass_surface.dart';
 /// Uses callback functions provided by the composition root to perform the
 /// actual file I/O, keeping `app_ui` independent of `core_data` and `dart:io`.
 class CacheManagementView extends StatefulWidget {
-  const CacheManagementView({
-    required this.controller,
-    super.key,
-  });
+  const CacheManagementView({required this.controller, super.key});
 
   final PlayerController controller;
 
@@ -227,10 +224,7 @@ class _CacheManagementViewState extends State<CacheManagementView> {
         const SizedBox(height: 8),
         Text(
           'Analyze storage usage and selectively clear caches to free disk space.',
-          style: TextStyle(
-            fontSize: 13,
-            color: colors.mutedForeground,
-          ),
+          style: TextStyle(fontSize: 13, color: colors.mutedForeground),
         ),
         const SizedBox(height: 16),
 
@@ -314,7 +308,8 @@ class _CacheManagementViewState extends State<CacheManagementView> {
                 const SizedBox(height: 10),
                 _StatRow(
                   label: 'Orphaned Files',
-                  value: '${_formatBytes(_stats!.orphanBytes)} (${_stats!.orphanCount} files)',
+                  value:
+                      '${_formatBytes(_stats!.orphanBytes)} (${_stats!.orphanCount} files)',
                   color: colors.destructive,
                 ),
                 Container(
@@ -365,26 +360,22 @@ class _CacheManagementViewState extends State<CacheManagementView> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: (_isSuccess
-                              ? colors.primary
-                              : colors.destructive)
+                      color: (_isSuccess ? colors.primary : colors.destructive)
                           .withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: (_isSuccess
-                              ? colors.primary
-                              : colors.destructive)
-                          .withValues(alpha: 0.3),
+                        color:
+                            (_isSuccess ? colors.primary : colors.destructive)
+                                .withValues(alpha: 0.3),
                       ),
                     ),
                     child: Text(
                       _statusMessage!,
                       style: TextStyle(
                         fontSize: 13,
-                        color: (_isSuccess
-                                ? colors.primary
-                                : colors.destructive)
-                            .withValues(alpha: 0.8),
+                        color:
+                            (_isSuccess ? colors.primary : colors.destructive)
+                                .withValues(alpha: 0.8),
                       ),
                     ),
                   ),
@@ -463,10 +454,7 @@ class _CacheManagementViewState extends State<CacheManagementView> {
                 const SizedBox(height: 8),
                 Text(
                   'Cache analysis callbacks are not configured.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colors.mutedForeground,
-                  ),
+                  style: TextStyle(fontSize: 12, color: colors.mutedForeground),
                 ),
               ],
             ),

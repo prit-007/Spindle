@@ -31,7 +31,9 @@ class _FixTagsReviewViewState extends State<FixTagsReviewView> {
 
   void _reject(int index) {
     setState(() {
-      _items[index] = _items[index].copyWith(status: TagProposalStatus.rejected);
+      _items[index] = _items[index].copyWith(
+        status: TagProposalStatus.rejected,
+      );
     });
   }
 
@@ -92,7 +94,9 @@ class _FixTagsReviewViewState extends State<FixTagsReviewView> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Before: ${entry.value.originalTitle} — ${entry.value.originalArtist}'),
+                      Text(
+                        'Before: ${entry.value.originalTitle} — ${entry.value.originalArtist}',
+                      ),
                       const SizedBox(height: 4),
                       Text(
                         'After: ${entry.value.proposedTitle} — ${entry.value.proposedArtist}',

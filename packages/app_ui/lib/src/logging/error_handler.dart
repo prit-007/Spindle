@@ -13,10 +13,7 @@ import 'package:app_ui/src/logging/app_logger.dart';
 /// through [AppLogger], shows a non-dismissive popup, and redirects to the
 /// Logs page — without crashing or closing the app.
 final class AppErrorHandler {
-  AppErrorHandler({
-    required this.logger,
-    this.navigatorKey,
-  });
+  AppErrorHandler({required this.logger, this.navigatorKey});
 
   final AppLogger logger;
   final GlobalKey<NavigatorState>? navigatorKey;
@@ -63,7 +60,8 @@ final class AppErrorHandler {
 
     FlutterError.onError = (FlutterErrorDetails details) {
       if (_shouldSuppressDuplicate(details.exception)) return;
-      final message = 'Uncaught Flutter error'
+      final message =
+          'Uncaught Flutter error'
           '${details.library != null ? ' in ${details.library}' : ''}';
       logger.handle(details.exception, details.stack, message);
       _showPopupAndNavigate(details.exception, details.stack, message);
@@ -109,17 +107,14 @@ final class AppErrorHandler {
   /// enclosing zone rather than being swallowed.
   static T? runGuarded<T>(T Function() body) {
     final parentZone = Zone.current;
-    return runZonedGuarded<T>(
-      body,
-      (Object error, StackTrace stack) {
-        final handler = _zoneHandler;
-        if (handler != null) {
-          handler(error, stack);
-        } else {
-          parentZone.handleUncaughtError(error, stack);
-        }
-      },
-    );
+    return runZonedGuarded<T>(body, (Object error, StackTrace stack) {
+      final handler = _zoneHandler;
+      if (handler != null) {
+        handler(error, stack);
+      } else {
+        parentZone.handleUncaughtError(error, stack);
+      }
+    });
   }
 
   /// Restore the global handlers that were in place before [init] ran.
@@ -219,10 +214,7 @@ class _ErrorPopup extends StatelessWidget {
                         color: colors.error.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(
-                        FLucideIcons.circleAlert,
-                        size: 20,
-                      ),
+                      child: const Icon(FLucideIcons.circleAlert, size: 20),
                     ),
                     const SizedBox(width: 12),
                     Expanded(

@@ -21,7 +21,9 @@ void main() {
       anyOf('wal', 'memory'),
     );
 
-    final foreignKeys = await db.customSelect('PRAGMA foreign_keys').getSingle();
+    final foreignKeys = await db
+        .customSelect('PRAGMA foreign_keys')
+        .getSingle();
     expect(foreignKeys.data.values.single, 1);
   });
 

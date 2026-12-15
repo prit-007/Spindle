@@ -19,7 +19,10 @@ void main() {
     });
 
     test('masks sensitive key/value pairs', () {
-      expect(redactSecrets('api_key=abcdef123456'), isNot(contains('abcdef123456')));
+      expect(
+        redactSecrets('api_key=abcdef123456'),
+        isNot(contains('abcdef123456')),
+      );
       expect(
         redactSecrets('{"password": "hunter2"}'),
         isNot(contains('hunter2')),
@@ -62,7 +65,10 @@ void main() {
 
     test('fast-paths short and separator-free strings unchanged', () {
       expect(redactSecrets('ok'), 'ok');
-      expect(redactSecrets('tokenvaluewithoutseparator'), 'tokenvaluewithoutseparator');
+      expect(
+        redactSecrets('tokenvaluewithoutseparator'),
+        'tokenvaluewithoutseparator',
+      );
     });
   });
 

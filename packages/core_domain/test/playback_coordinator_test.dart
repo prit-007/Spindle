@@ -231,43 +231,50 @@ void main() {
     await expectLater(coordinator.playAt(0), throwsA(isA<StateError>()));
   });
 
-  test('self-heals zero duration from engine snapshot without skipping', () async {
-    final library = FakeLibraryRepository();
-    final c = PlaybackCoordinator(
-      engine: engine,
-      queueRepository: repository,
-      libraryRepository: library,
-      queue: QueueController(),
-      persistInterval: const Duration(milliseconds: 20),
-    );
-    c.queue.restore([
-      Track(
-        id: 'vbr',
-        title: 'VBR',
-        artist: 'A',
-        uri: Uri.file('/music/vbr.mp3'),
-        duration: Duration.zero,
-      ),
-    ]);
+  test(
+    'self-heals zero duration from engine snapshot without skipping',
+    () async {
+      final library = FakeLibraryRepository();
+      final c = PlaybackCoordinator(
+        engine: engine,
+        queueRepository: repository,
+        libraryRepository: library,
+        queue: QueueController(),
+        persistInterval: const Duration(milliseconds: 20),
+      );
+      c.queue.restore([
+        Track(
+          id: 'vbr',
+          title: 'VBR',
+          artist: 'A',
+          uri: Uri.file('/music/vbr.mp3'),
+          duration: Duration.zero,
+        ),
+      ]);
 
-    // Engine reports real duration after probing (track was "0:00" in DB).
-    engine.emit(
-      const PlaybackSnapshot(
-        trackId: 'vbr',
-        status: PlaybackStatus.playing,
-        position: Duration(seconds: 1),
-        duration: Duration(minutes: 3, seconds: 44),
-      ),
-    );
-    await Future<void>.delayed(Duration.zero);
+      // Engine reports real duration after probing (track was "0:00" in DB).
+      engine.emit(
+        const PlaybackSnapshot(
+          trackId: 'vbr',
+          status: PlaybackStatus.playing,
+          position: Duration(seconds: 1),
+          duration: Duration(minutes: 3, seconds: 44),
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
 
-    expect(c.queue.snapshot.currentTrack?.duration,
-        const Duration(minutes: 3, seconds: 44));
-    expect(library.updatedDurations['vbr'],
-        const Duration(minutes: 3, seconds: 44));
-    expect(c.skipGuardTripped, isFalse);
-    await c.dispose();
-  });
+      expect(
+        c.queue.snapshot.currentTrack?.duration,
+        const Duration(minutes: 3, seconds: 44),
+      );
+      expect(
+        library.updatedDurations['vbr'],
+        const Duration(minutes: 3, seconds: 44),
+      );
+      expect(c.skipGuardTripped, isFalse);
+      await c.dispose();
+    },
+  );
 
   group('source-agnostic queue + EQ pipeline (local + remote)', () {
     test('local and remote tracks load with correct isRemote flags', () async {
@@ -288,14 +295,8 @@ void main() {
 
       await coordinator.playAt(0);
 
-      expect(
-        engine.loadedItems.map((i) => i.trackId),
-        ['local-1', 'sub-1'],
-      );
-      expect(
-        engine.loadedItems.map((i) => i.isRemote),
-        [false, true],
-      );
+      expect(engine.loadedItems.map((i) => i.trackId), ['local-1', 'sub-1']);
+      expect(engine.loadedItems.map((i) => i.isRemote), [false, true]);
       expect(engine.loadedIndex, 0);
       expect(engine.played, 1);
 
@@ -339,24 +340,27 @@ void main() {
       );
     });
 
-    test('stream source item carries remote flag and a resolvable URI', () async {
-      final remote = Track(
-        id: 'sub-1',
-        title: 'Neon',
-        artist: 'Aurora',
-        sourceId: 'opensubsonic',
-        uri: Uri.parse('https://navidrome.local/rest/stream.view?id=s1'),
-      );
-      queue.restore([remote]);
+    test(
+      'stream source item carries remote flag and a resolvable URI',
+      () async {
+        final remote = Track(
+          id: 'sub-1',
+          title: 'Neon',
+          artist: 'Aurora',
+          sourceId: 'opensubsonic',
+          uri: Uri.parse('https://navidrome.local/rest/stream.view?id=s1'),
+        );
+        queue.restore([remote]);
 
-      await coordinator.playAt(0);
+        await coordinator.playAt(0);
 
-      final item = engine.loadedItems.single;
-      expect(item.trackId, 'sub-1');
-      expect(item.isRemote, isTrue);
-      expect(item.uri.scheme, 'https');
-      expect(item.uri.host, 'navidrome.local');
-    });
+        final item = engine.loadedItems.single;
+        expect(item.trackId, 'sub-1');
+        expect(item.isRemote, isTrue);
+        expect(item.uri.scheme, 'https');
+        expect(item.uri.host, 'navidrome.local');
+      },
+    );
   });
 
   group('lyrics', () {
@@ -384,10 +388,7 @@ void main() {
       final heard = <LyricsPayload?>[];
       final sub = coordinator.lyrics.listen(heard.add);
       engine.emit(
-        const PlaybackSnapshot(
-          trackId: 'a',
-          status: PlaybackStatus.playing,
-        ),
+        const PlaybackSnapshot(trackId: 'a', status: PlaybackStatus.playing),
       );
       await Future<void>.delayed(Duration.zero);
 
@@ -415,10 +416,7 @@ void main() {
 
       queue.restore([track('a')]);
       engine.emit(
-        const PlaybackSnapshot(
-          trackId: 'a',
-          status: PlaybackStatus.playing,
-        ),
+        const PlaybackSnapshot(trackId: 'a', status: PlaybackStatus.playing),
       );
       await Future<void>.delayed(Duration.zero);
 
@@ -452,10 +450,7 @@ void main() {
 
       queue.restore([track('a')]);
       engine.emit(
-        const PlaybackSnapshot(
-          trackId: 'a',
-          status: PlaybackStatus.playing,
-        ),
+        const PlaybackSnapshot(trackId: 'a', status: PlaybackStatus.playing),
       );
       await Future<void>.delayed(Duration.zero);
       expect(fetchCalls, 1);
@@ -475,10 +470,7 @@ void main() {
 
       queue.restore([track('a')]);
       engine.emit(
-        const PlaybackSnapshot(
-          trackId: 'a',
-          status: PlaybackStatus.playing,
-        ),
+        const PlaybackSnapshot(trackId: 'a', status: PlaybackStatus.playing),
       );
       await Future<void>.delayed(Duration.zero);
 
@@ -500,61 +492,76 @@ void main() {
         artist: 'Artist',
         sourceId: 'community.jiosaavn',
         uri: Uri.parse('https://aac.saavncdn.com/track.aac'),
-        streamHeaders: const {'User-Agent': 'MusicPlayer/1.0', 'Referer': 'https://www.jiosaavn.com'},
+        streamHeaders: const {
+          'User-Agent': 'MusicPlayer/1.0',
+          'Referer': 'https://www.jiosaavn.com',
+        },
       );
       queue.restore([remoteTrack]);
       await coordinator.playAt(0);
-      expect(engine.loadedItems.single.headers['User-Agent'], 'MusicPlayer/1.0');
-      expect(engine.loadedItems.single.headers['Referer'], 'https://www.jiosaavn.com');
-      await coordinator.dispose();
-    });
-
-    test('recovers expired/403 remote stream at last position via trackRefresher', () async {
-      final engine = FakeAudioEngine();
-      final queue = QueueController();
-      final coordinator = PlaybackCoordinator(
-        engine: engine,
-        queueRepository: FakeQueueRepository(),
-        queue: queue,
-        trackRefresher: (failed) async => Track(
-          id: failed.id,
-          title: failed.title,
-          artist: failed.artist,
-          sourceId: 'backup.audio',
-          uri: Uri.parse('https://backup.cdn.test/fresh.opus'),
-          streamHeaders: const {'Authorization': 'Bearer fresh'},
-        ),
-      );
-      final remoteTrack = Track(
-        id: 'r2',
-        title: 'Expiring Stream',
-        artist: 'Artist',
-        sourceId: 'primary.audio',
-        uri: Uri.parse('https://primary.cdn.test/expired.opus'),
-      );
-      queue.restore([remoteTrack]);
-      await coordinator.playAt(0);
-      final playedBeforeError = engine.played;
-
-      engine.emit(
-        const PlaybackSnapshot(
-          trackId: 'r2',
-          status: PlaybackStatus.error,
-          position: Duration(seconds: 42),
-          error: 'HTTP 403 Forbidden',
-        ),
-      );
-      await Future<void>.delayed(Duration.zero);
-
       expect(
-        engine.loadedItems.single.uri,
-        Uri.parse('https://backup.cdn.test/fresh.opus'),
+        engine.loadedItems.single.headers['User-Agent'],
+        'MusicPlayer/1.0',
       );
-      expect(engine.loadedItems.single.headers['Authorization'], 'Bearer fresh');
-      expect(engine.loadedStartAt, const Duration(seconds: 42));
-      expect(engine.played, playedBeforeError + 1);
+      expect(
+        engine.loadedItems.single.headers['Referer'],
+        'https://www.jiosaavn.com',
+      );
       await coordinator.dispose();
     });
+
+    test(
+      'recovers expired/403 remote stream at last position via trackRefresher',
+      () async {
+        final engine = FakeAudioEngine();
+        final queue = QueueController();
+        final coordinator = PlaybackCoordinator(
+          engine: engine,
+          queueRepository: FakeQueueRepository(),
+          queue: queue,
+          trackRefresher: (failed) async => Track(
+            id: failed.id,
+            title: failed.title,
+            artist: failed.artist,
+            sourceId: 'backup.audio',
+            uri: Uri.parse('https://backup.cdn.test/fresh.opus'),
+            streamHeaders: const {'Authorization': 'Bearer fresh'},
+          ),
+        );
+        final remoteTrack = Track(
+          id: 'r2',
+          title: 'Expiring Stream',
+          artist: 'Artist',
+          sourceId: 'primary.audio',
+          uri: Uri.parse('https://primary.cdn.test/expired.opus'),
+        );
+        queue.restore([remoteTrack]);
+        await coordinator.playAt(0);
+        final playedBeforeError = engine.played;
+
+        engine.emit(
+          const PlaybackSnapshot(
+            trackId: 'r2',
+            status: PlaybackStatus.error,
+            position: Duration(seconds: 42),
+            error: 'HTTP 403 Forbidden',
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        expect(
+          engine.loadedItems.single.uri,
+          Uri.parse('https://backup.cdn.test/fresh.opus'),
+        );
+        expect(
+          engine.loadedItems.single.headers['Authorization'],
+          'Bearer fresh',
+        );
+        expect(engine.loadedStartAt, const Duration(seconds: 42));
+        expect(engine.played, playedBeforeError + 1);
+        await coordinator.dispose();
+      },
+    );
 
     group('sleep timer', () {
       test('startSleepTimer creates a timed plan with remaining time', () {
@@ -617,29 +624,35 @@ void main() {
         expect(coordinator.sleepTimerPlan, isNull);
       });
 
-      test('does not pause on completed when no sleep timer is armed', () async {
-        engine.emit(
-          const PlaybackSnapshot(
-            trackId: 'track-1',
-            status: PlaybackStatus.completed,
-            position: Duration(seconds: 120),
-          ),
-        );
-        await Future<void>.delayed(Duration.zero);
+      test(
+        'does not pause on completed when no sleep timer is armed',
+        () async {
+          engine.emit(
+            const PlaybackSnapshot(
+              trackId: 'track-1',
+              status: PlaybackStatus.completed,
+              position: Duration(seconds: 120),
+            ),
+          );
+          await Future<void>.delayed(Duration.zero);
 
-        expect(engine.paused, 0);
-      });
+          expect(engine.paused, 0);
+        },
+      );
 
-      test('startSleepTimer while playing pauses engine when timer elapses', () async {
-        // Use a very short duration so it elapses on the first timer tick.
-        coordinator.startSleepTimer(const Duration(milliseconds: 50));
+      test(
+        'startSleepTimer while playing pauses engine when timer elapses',
+        () async {
+          // Use a very short duration so it elapses on the first timer tick.
+          coordinator.startSleepTimer(const Duration(milliseconds: 50));
 
-        // Wait for the 1-second periodic timer to tick and detect elapsed.
-        await Future<void>.delayed(const Duration(seconds: 2));
+          // Wait for the 1-second periodic timer to tick and detect elapsed.
+          await Future<void>.delayed(const Duration(seconds: 2));
 
-        expect(engine.paused, 1);
-        expect(coordinator.sleepTimerPlan, isNull);
-      });
+          expect(engine.paused, 1);
+          expect(coordinator.sleepTimerPlan, isNull);
+        },
+      );
     });
   });
 }

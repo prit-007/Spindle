@@ -37,11 +37,11 @@ final class MpvAudioEngine implements AudioEngine {
     MpvPlayer Function()? playerBFactory,
     Duration throttleInterval = const Duration(milliseconds: 50),
     this.gaplessEnabled = true,
-  })  : _deckA = playerA,
-        _deckB = playerB,
-        _createDeckB = playerBFactory ?? MpvKitPlayer.new,
-        _throttler = SnapshotThrottler(interval: throttleInterval),
-        _current = const PlaybackSnapshot.idle() {
+  }) : _deckA = playerA,
+       _deckB = playerB,
+       _createDeckB = playerBFactory ?? MpvKitPlayer.new,
+       _throttler = SnapshotThrottler(interval: throttleInterval),
+       _current = const PlaybackSnapshot.idle() {
     _subscriptionA = _deckA.snapshots.listen(
       (snapshot) => _onPlayerSnapshot(snapshot, deck: 'A'),
       onError: (error) => _onPlayerError(error, deck: 'A'),
@@ -120,10 +120,7 @@ final class MpvAudioEngine implements AudioEngine {
   ///
   /// The standby deck (when it exists) is paused so a skip never leaves two
   /// decoders producing audio at once.
-  Future<void> _loadIndex(
-    int index, {
-    Duration startAt = Duration.zero,
-  }) async {
+  Future<void> _loadIndex(int index, {Duration startAt = Duration.zero}) async {
     _cancelCrossfade();
     _queueIndex = index;
     _activeIsA = true;
@@ -214,7 +211,8 @@ final class MpvAudioEngine implements AudioEngine {
       return;
     }
     final nextIndex = _queueIndex + 1;
-    final canCrossfade = gaplessEnabled &&
+    final canCrossfade =
+        gaplessEnabled &&
         _crossfadeDuration > Duration.zero &&
         _deckB != null &&
         _standbyPreparedIndex == nextIndex;
@@ -395,26 +393,27 @@ final class MpvAudioEngine implements AudioEngine {
   Future<void> _crossfadeToStandby() async {
     const steps = 20;
     final totalMs = _crossfadeDuration.inMilliseconds;
-    final stepDuration = totalMs <= 0 ? 1 : (totalMs / steps).round().clamp(1, totalMs);
+    final stepDuration = totalMs <= 0
+        ? 1
+        : (totalMs / steps).round().clamp(1, totalMs);
 
     _cancelCrossfade();
     final completer = Completer<void>();
 
     _applyCrossfadeVolumes();
 
-    _crossfadeTimer = Timer.periodic(
-      Duration(milliseconds: stepDuration),
-      (timer) {
-        _crossfadeProgress += 1.0 / steps;
-        if (_crossfadeProgress >= 1.0) {
-          _completeCrossfade();
-          timer.cancel();
-          completer.complete();
-          return;
-        }
-        _applyCrossfadeVolumes();
-      },
-    );
+    _crossfadeTimer = Timer.periodic(Duration(milliseconds: stepDuration), (
+      timer,
+    ) {
+      _crossfadeProgress += 1.0 / steps;
+      if (_crossfadeProgress >= 1.0) {
+        _completeCrossfade();
+        timer.cancel();
+        completer.complete();
+        return;
+      }
+      _applyCrossfadeVolumes();
+    });
 
     return completer.future;
   }
@@ -450,7 +449,8 @@ final class MpvAudioEngine implements AudioEngine {
 
   void _onPlayerSnapshot(MpvPlayerSnapshot snapshot, {required String deck}) {
     // Only the active deck drives the public state stream.
-    final isActive = (_activeIsA && deck == 'A') || (!_activeIsA && deck == 'B');
+    final isActive =
+        (_activeIsA && deck == 'A') || (!_activeIsA && deck == 'B');
     if (!isActive) {
       return;
     }
@@ -458,10 +458,10 @@ final class MpvAudioEngine implements AudioEngine {
     // Guard: treat bogus completed@0/0 as loading, never as end-of-file.
     final guardedStatus =
         snapshot.phase == MpvPlaybackPhase.completed &&
-                snapshot.duration <= Duration.zero &&
-                snapshot.position <= Duration.zero
-            ? MpvPlaybackPhase.loading
-            : snapshot.phase;
+            snapshot.duration <= Duration.zero &&
+            snapshot.position <= Duration.zero
+        ? MpvPlaybackPhase.loading
+        : snapshot.phase;
 
     final status = snapshot.error != null
         ? PlaybackStatus.error
@@ -488,7 +488,8 @@ final class MpvAudioEngine implements AudioEngine {
     // When a crossfade is already running, it will handle the transition.
     // Do not auto-advance here; PlaybackCoordinator/QueueController decide
     // next-track behavior (repeat modes, end of queue).
-    if (guardedStatus == MpvPlaybackPhase.completed && _crossfadeTimer != null) {
+    if (guardedStatus == MpvPlaybackPhase.completed &&
+        _crossfadeTimer != null) {
       return;
     }
 
@@ -515,20 +516,20 @@ final class MpvAudioEngine implements AudioEngine {
   /// Stable textual identity of a compiled DSP chain, used to skip redundant
   /// native re-application when nothing changed.
   String _chainSignature(DspChain chain) => [
-        chain.playbackSpeed,
-        for (final effect in chain.effects) _effectSignature(effect),
-      ].join('|');
+    chain.playbackSpeed,
+    for (final effect in chain.effects) _effectSignature(effect),
+  ].join('|');
 
   String _effectSignature(MpvEffect effect) => switch (effect) {
-        MpvEqEffect(:final frequencyHz, :final gainDb, :final q) =>
-          'eq:$frequencyHz:$gainDb:$q',
-        MpvLoudnormEffect(
-          :final integratedLufs,
-          :final truePeakDb,
-          :final loudnessRangeLu,
-        ) =>
-          'loudnorm:$integratedLufs:$truePeakDb:$loudnessRangeLu',
-        MpvLimiterEffect(:final limit) => 'limiter:$limit',
-        MpvRawEffect(:final entry) => 'raw:$entry',
-      };
+    MpvEqEffect(:final frequencyHz, :final gainDb, :final q) =>
+      'eq:$frequencyHz:$gainDb:$q',
+    MpvLoudnormEffect(
+      :final integratedLufs,
+      :final truePeakDb,
+      :final loudnessRangeLu,
+    ) =>
+      'loudnorm:$integratedLufs:$truePeakDb:$loudnessRangeLu',
+    MpvLimiterEffect(:final limit) => 'limiter:$limit',
+    MpvRawEffect(:final entry) => 'raw:$entry',
+  };
 }

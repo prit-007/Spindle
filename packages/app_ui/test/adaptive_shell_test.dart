@@ -41,7 +41,9 @@ void main() {
     expect(find.byType(SettingsView, skipOffstage: false), findsOneWidget);
   });
 
-  testWidgets('switching tabs preserves the previous tab state', (tester) async {
+  testWidgets('switching tabs preserves the previous tab state', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);

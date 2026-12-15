@@ -6,26 +6,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 
 Track _track(String id, String title, {String artist = 'Artist'}) => Track(
-      id: id,
-      sourceId: 'local',
-      title: title,
-      artist: artist,
-      album: 'Album',
-      duration: const Duration(minutes: 3),
-      uri: Uri.file('/music/$id.flac'),
-      format: 'flac',
-    );
+  id: id,
+  sourceId: 'local',
+  title: title,
+  artist: artist,
+  album: 'Album',
+  duration: const Duration(minutes: 3),
+  uri: Uri.file('/music/$id.flac'),
+  format: 'flac',
+);
 
 Widget _wrap(Widget child) => Directionality(
-      textDirection: TextDirection.ltr,
-      child: FTheme(
-        data: buildStudioDarkTheme(touch: true),
-        child: SizedBox.expand(child: child),
-      ),
-    );
+  textDirection: TextDirection.ltr,
+  child: FTheme(
+    data: buildStudioDarkTheme(touch: true),
+    child: SizedBox.expand(child: child),
+  ),
+);
 
 void main() {
-  testWidgets('playback position ticks do not rebuild HomeView body', (tester) async {
+  testWidgets('playback position ticks do not rebuild HomeView body', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -56,7 +58,10 @@ void main() {
             // Mini player is the only widget that should react to position ticks.
             SizedBox(
               height: 120,
-              child: MiniPlayer(controller: controller, onOpenNowPlaying: (_) {}),
+              child: MiniPlayer(
+                controller: controller,
+                onOpenNowPlaying: (_) {},
+              ),
             ),
           ],
         ),
@@ -77,7 +82,9 @@ void main() {
     expect(homeBuilds, equals(initialBuilds));
   });
 
-  testWidgets('multi-viewport layout sweep produces no overflow errors', (tester) async {
+  testWidgets('multi-viewport layout sweep produces no overflow errors', (
+    tester,
+  ) async {
     const viewports = <Size>[
       Size(320, 568),
       Size(390, 844),
@@ -85,7 +92,8 @@ void main() {
       Size(1440, 900),
     ];
 
-    final longTitle = 'बहुत लंबा गाना शीर्षक Very Long Song Title That Should Ellipsize';
+    final longTitle =
+        'बहुत लंबा गाना शीर्षक Very Long Song Title That Should Ellipsize';
     final controller = PlayerController(
       tracks: [
         _track('1', longTitle, artist: 'A.R. Rahman / ए. आर. रहमान'),
@@ -100,21 +108,41 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(_wrap(HomeView(controller: controller, onOpenAlbum: (_, _, [_]) {})));
+      await tester.pumpWidget(
+        _wrap(HomeView(controller: controller, onOpenAlbum: (_, _, [_]) {})),
+      );
       await tester.pump();
-      expect(tester.takeException(), isNull, reason: 'HomeView overflow at $size');
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: 'HomeView overflow at $size',
+      );
 
-      await tester.pumpWidget(_wrap(LibraryView(controller: controller, onOpenAlbum: (_, _, [_]) {})));
+      await tester.pumpWidget(
+        _wrap(LibraryView(controller: controller, onOpenAlbum: (_, _, [_]) {})),
+      );
       await tester.pump();
-      expect(tester.takeException(), isNull, reason: 'LibraryView overflow at $size');
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: 'LibraryView overflow at $size',
+      );
 
       await tester.pumpWidget(_wrap(PluginsView(controller: controller)));
       await tester.pump();
-      expect(tester.takeException(), isNull, reason: 'PluginsView overflow at $size');
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: 'PluginsView overflow at $size',
+      );
 
       await tester.pumpWidget(_wrap(NowPlayingView(controller: controller)));
       await tester.pump();
-      expect(tester.takeException(), isNull, reason: 'NowPlayingView overflow at $size');
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: 'NowPlayingView overflow at $size',
+      );
     }
   });
 }

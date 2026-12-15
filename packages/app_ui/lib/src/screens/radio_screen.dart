@@ -18,10 +18,7 @@ import 'package:app_ui/src/widgets/track_artwork.dart';
 /// plugin callbacks, with genre/country/bitrate filtering and one-tap add to
 /// library.
 class RadioScreen extends StatefulWidget {
-  const RadioScreen({
-    required this.controller,
-    super.key,
-  });
+  const RadioScreen({required this.controller, super.key});
 
   final PlayerController controller;
 
@@ -75,10 +72,7 @@ class _RadioScreenState extends State<RadioScreen> {
             const SizedBox(height: 8),
             Text(
               'Stream live radio from your configured stations.',
-              style: TextStyle(
-                fontSize: 13,
-                color: colors.mutedForeground,
-              ),
+              style: TextStyle(fontSize: 13, color: colors.mutedForeground),
             ),
             const SizedBox(height: 16),
 
@@ -114,10 +108,7 @@ class _RadioScreenState extends State<RadioScreen> {
               Text(
                 _scanError!,
                 key: const Key('radio_scan_error'),
-                style: TextStyle(
-                  fontSize: 12,
-                  color: colors.destructive,
-                ),
+                style: TextStyle(fontSize: 12, color: colors.destructive),
               ),
             ],
             const SizedBox(height: 16),
@@ -132,11 +123,13 @@ class _RadioScreenState extends State<RadioScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              ...scanned.map((track) => _ScanStationTile(
-                controller: widget.controller,
-                track: track,
-                isPlaying: isCurrentLive && currentTrack.id == track.id,
-              )),
+              ...scanned.map(
+                (track) => _ScanStationTile(
+                  controller: widget.controller,
+                  track: track,
+                  isPlaying: isCurrentLive && currentTrack.id == track.id,
+                ),
+              ),
               const SizedBox(height: 16),
             ],
 
@@ -183,12 +176,13 @@ class _RadioScreenState extends State<RadioScreen> {
                 ),
               )
             else
-              ...liveTracks.map((track) => _StationTile(
-                controller: widget.controller,
-                track: track,
-                isPlaying: isCurrentLive &&
-                    currentTrack.id == track.id,
-              )),
+              ...liveTracks.map(
+                (track) => _StationTile(
+                  controller: widget.controller,
+                  track: track,
+                  isPlaying: isCurrentLive && currentTrack.id == track.id,
+                ),
+              ),
 
             const SizedBox(height: 24),
 
@@ -470,10 +464,7 @@ class _ScanStationTile extends StatelessWidget {
               track.artist,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                color: colors.mutedForeground,
-              ),
+              style: TextStyle(fontSize: 12, color: colors.mutedForeground),
             )
           : null,
       suffix: Row(
@@ -491,7 +482,9 @@ class _ScanStationTile extends StatelessWidget {
           const SizedBox(width: 8),
           FButton.icon(
             size: FButtonSizeVariant.xs,
-            variant: isPlaying ? FButtonVariant.destructive : FButtonVariant.ghost,
+            variant: isPlaying
+                ? FButtonVariant.destructive
+                : FButtonVariant.ghost,
             onPress: () {
               if (isPlaying) {
                 unawaited(controller.togglePlay());
@@ -525,10 +518,7 @@ class _ScanStationTile extends StatelessWidget {
 
 /// Card showing the currently playing live stream.
 class _CurrentStreamCard extends StatelessWidget {
-  const _CurrentStreamCard({
-    required this.controller,
-    required this.track,
-  });
+  const _CurrentStreamCard({required this.controller, required this.track});
 
   final PlayerController controller;
   final Track track;
@@ -536,8 +526,8 @@ class _CurrentStreamCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
-    final isPlaying = controller.isPlaying &&
-        controller.currentTrack?.id == track.id;
+    final isPlaying =
+        controller.isPlaying && controller.currentTrack?.id == track.id;
 
     return GlassSurface(
       borderRadius: BorderRadius.circular(16),
@@ -594,7 +584,9 @@ class _CurrentStreamCard extends StatelessWidget {
               FButton(
                 key: const Key('radio_play_pause_btn'),
                 size: FButtonSizeVariant.sm,
-                variant: isPlaying ? FButtonVariant.destructive : FButtonVariant.primary,
+                variant: isPlaying
+                    ? FButtonVariant.destructive
+                    : FButtonVariant.primary,
                 onPress: () {
                   if (isPlaying) {
                     unawaited(controller.togglePlay());
@@ -606,7 +598,9 @@ class _CurrentStreamCard extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      isPlaying ? FLucideIcons.stopCircle : FLucideIcons.playCircle,
+                      isPlaying
+                          ? FLucideIcons.stopCircle
+                          : FLucideIcons.playCircle,
                       size: 14,
                     ),
                     const SizedBox(width: 6),
@@ -635,12 +629,14 @@ class _CurrentStreamCard extends StatelessWidget {
                 ),
               if (track.sampleRate != null)
                 _StreamInfoChip(
-                  label: '${(track.sampleRate! / 1000).toStringAsFixed(track.sampleRate! % 1000 == 0 ? 0 : 1)} kHz',
+                  label:
+                      '${(track.sampleRate! / 1000).toStringAsFixed(track.sampleRate! % 1000 == 0 ? 0 : 1)} kHz',
                   color: colors.primary,
                 ),
               if (track.duration > Duration.zero)
                 _StreamInfoChip(
-                  label: '${track.duration.inMinutes}:${track.duration.inSeconds.remainder(60).toString().padLeft(2, '0')}',
+                  label:
+                      '${track.duration.inMinutes}:${track.duration.inSeconds.remainder(60).toString().padLeft(2, '0')}',
                   color: colors.primary,
                 ),
             ],
@@ -653,10 +649,7 @@ class _CurrentStreamCard extends StatelessWidget {
 
 /// Small info chip for stream metadata.
 class _StreamInfoChip extends StatelessWidget {
-  const _StreamInfoChip({
-    required this.label,
-    required this.color,
-  });
+  const _StreamInfoChip({required this.label, required this.color});
 
   final String label;
   final Color color;
@@ -668,9 +661,7 @@ class _StreamInfoChip extends StatelessWidget {
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: color.withValues(alpha: 0.3),
-        ),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
       child: Text(
         label,
@@ -725,10 +716,7 @@ class _StationTile extends StatelessWidget {
               track.artist,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                color: colors.mutedForeground,
-              ),
+              style: TextStyle(fontSize: 12, color: colors.mutedForeground),
             )
           : null,
       suffix: Row(
@@ -746,7 +734,9 @@ class _StationTile extends StatelessWidget {
           const SizedBox(width: 8),
           FButton.icon(
             size: FButtonSizeVariant.xs,
-            variant: isPlaying ? FButtonVariant.destructive : FButtonVariant.ghost,
+            variant: isPlaying
+                ? FButtonVariant.destructive
+                : FButtonVariant.ghost,
             onPress: () {
               if (isPlaying) {
                 unawaited(controller.togglePlay());

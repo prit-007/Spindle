@@ -16,8 +16,7 @@ void main() {
           'resultCount': 1,
           'results': [
             {
-              'artworkUrl100':
-                  'https://is1-ssl.mzstatic.com/image/thumb/Music/v4/100x100bb.jpg',
+              'artworkUrl100': 'https://is1-ssl.mzstatic.com/image/thumb/Music/v4/100x100bb.jpg',
             },
           ],
         }),

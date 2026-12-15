@@ -13,10 +13,7 @@ final class PlaylistCopilotResult {
 /// Stage 3: Maximal Marginal Relevance (MMR) diversity reranker and
 /// Playlist AI Co-Pilot.
 final class PlaylistCurator {
-  const PlaylistCurator({
-    this.lambda = 0.76,
-    this.minArtistSpacing = 3,
-  });
+  const PlaylistCurator({this.lambda = 0.76, this.minArtistSpacing = 3});
 
   final double lambda;
   final int minArtistSpacing;
@@ -39,8 +36,12 @@ final class PlaylistCurator {
       for (var i = 0; i < pool.length; i++) {
         final cand = pool[i];
         final artistKey = cand.artist.trim().toLowerCase();
-        final violatesSpacing = recentArtists.contains(artistKey) &&
-            pool.any((other) => !recentArtists.contains(other.artist.trim().toLowerCase()));
+        final violatesSpacing =
+            recentArtists.contains(artistKey) &&
+            pool.any(
+              (other) =>
+                  !recentArtists.contains(other.artist.trim().toLowerCase()),
+            );
         if (violatesSpacing) continue;
 
         final relevance = affinityScores[cand.id] ?? 0.5;

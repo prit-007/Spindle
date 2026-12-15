@@ -15,10 +15,7 @@ typedef EmbeddedLyricsReader = Future<String?> Function(Track track);
 /// 4. LRCLIB `/api/get` (`±2s`)
 /// 5. LRCLIB `/api/v2/search` & `/api/search`
 final class LyricsWaterfall {
-  LyricsWaterfall({
-    required this._lrclibClient,
-    this.embeddedLyricsReader,
-  });
+  LyricsWaterfall({required this._lrclibClient, this.embeddedLyricsReader});
 
   final LrclibClient _lrclibClient;
   final EmbeddedLyricsReader? embeddedLyricsReader;
@@ -154,7 +151,9 @@ final class LyricsWaterfall {
     for (var i = 0; i < matches.length; i++) {
       final m = matches[i];
       final start = _parseTimestamp(m);
-      final textEnd = i + 1 < matches.length ? matches[i + 1].start : body.length;
+      final textEnd = i + 1 < matches.length
+          ? matches[i + 1].start
+          : body.length;
       final wordText = body.substring(m.end, textEnd).trim();
       if (wordText.isEmpty) {
         continue;

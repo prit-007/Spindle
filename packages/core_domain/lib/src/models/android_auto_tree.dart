@@ -44,13 +44,11 @@ final class AndroidAutoBrowseTree {
     final albums = <String>{
       for (final t in libraryTracks)
         if ((t.album ?? '').trim().isNotEmpty) t.album!.trim(),
-    }.toList()
-      ..sort();
+    }.toList()..sort();
     final artists = <String>{
       for (final t in libraryTracks)
         if (t.artist.trim().isNotEmpty) t.artist.trim(),
-    }.toList()
-      ..sort();
+    }.toList()..sort();
 
     return BrowseNode(
       id: 'root',
@@ -77,11 +75,7 @@ final class AndroidAutoBrowseTree {
           isBrowsable: true,
           children: [
             for (final album in albums.take(50))
-              BrowseNode(
-                id: 'album:$album',
-                title: album,
-                isPlayable: true,
-              ),
+              BrowseNode(id: 'album:$album', title: album, isPlayable: true),
           ],
         ),
         BrowseNode(
@@ -90,11 +84,7 @@ final class AndroidAutoBrowseTree {
           isBrowsable: true,
           children: [
             for (final artist in artists.take(50))
-              BrowseNode(
-                id: 'artist:$artist',
-                title: artist,
-                isPlayable: true,
-              ),
+              BrowseNode(id: 'artist:$artist', title: artist, isPlayable: true),
           ],
         ),
         BrowseNode(

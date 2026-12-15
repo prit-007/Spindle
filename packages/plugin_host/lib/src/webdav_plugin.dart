@@ -14,43 +14,43 @@ class WebDavPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     required String username,
     required String password,
     AllowlistedHttpClient? httpClient,
-  })  : _baseUrl = baseUrl,
-        _authHeader =
-            'Basic ${base64Encode(utf8.encode('$username:$password'))}',
-        _http = httpClient ??
-            AllowlistedHttpClient(allowedDomains: {baseUrl.host}),
-        manifest = PluginManifest(
-          id: 'webdav',
-          name: 'WebDAV / Nextcloud',
-          version: '1.0.0',
-          author: 'Studio Core',
-          capabilities: const {
-            PluginCapability.contentResolver,
-            PluginCapability.contentImporter,
-          },
-          allowedDomains: {baseUrl.host},
-          configSchema: const [
-            PluginConfigField(
-              key: 'url',
-              label: 'WebDAV Root URL',
-              type: PluginFieldType.url,
-              required: true,
-              hint: 'https://cloud.example.com/remote.php/dav/files/user/Music',
-            ),
-            PluginConfigField(
-              key: 'username',
-              label: 'Username',
-              type: PluginFieldType.text,
-              required: true,
-            ),
-            PluginConfigField(
-              key: 'password',
-              label: 'App Password',
-              type: PluginFieldType.secret,
-              required: true,
-            ),
-          ],
-        );
+  }) : _baseUrl = baseUrl,
+       _authHeader =
+           'Basic ${base64Encode(utf8.encode('$username:$password'))}',
+       _http =
+           httpClient ?? AllowlistedHttpClient(allowedDomains: {baseUrl.host}),
+       manifest = PluginManifest(
+         id: 'webdav',
+         name: 'WebDAV / Nextcloud',
+         version: '1.0.0',
+         author: 'Studio Core',
+         capabilities: const {
+           PluginCapability.contentResolver,
+           PluginCapability.contentImporter,
+         },
+         allowedDomains: {baseUrl.host},
+         configSchema: const [
+           PluginConfigField(
+             key: 'url',
+             label: 'WebDAV Root URL',
+             type: PluginFieldType.url,
+             required: true,
+             hint: 'https://cloud.example.com/remote.php/dav/files/user/Music',
+           ),
+           PluginConfigField(
+             key: 'username',
+             label: 'Username',
+             type: PluginFieldType.text,
+             required: true,
+           ),
+           PluginConfigField(
+             key: 'password',
+             label: 'App Password',
+             type: PluginFieldType.secret,
+             required: true,
+           ),
+         ],
+       );
 
   final Uri _baseUrl;
   final String _authHeader;
@@ -78,17 +78,19 @@ class WebDavPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     final q = query.trim().toLowerCase();
     return decoded
         .whereType<Map<String, dynamic>>()
-        .map((row) => Track(
-              id: row['path']?.toString() ?? row['id']?.toString() ?? '',
-              sourceId: manifest.id,
-              title: row['title']?.toString() ?? 'Unknown',
-              artist: row['artist']?.toString() ?? 'WebDAV',
-              album: row['album']?.toString(),
-              format: row['format']?.toString(),
-              duration: Duration(
-                seconds: (row['durationSeconds'] as num?)?.toInt() ?? 0,
-              ),
-            ))
+        .map(
+          (row) => Track(
+            id: row['path']?.toString() ?? row['id']?.toString() ?? '',
+            sourceId: manifest.id,
+            title: row['title']?.toString() ?? 'Unknown',
+            artist: row['artist']?.toString() ?? 'WebDAV',
+            album: row['album']?.toString(),
+            format: row['format']?.toString(),
+            duration: Duration(
+              seconds: (row['durationSeconds'] as num?)?.toInt() ?? 0,
+            ),
+          ),
+        )
         .where(
           (t) =>
               q.isEmpty ||
@@ -104,8 +106,9 @@ class WebDavPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     String providerTrackId, {
     AudioQuality preferred = AudioQuality.high,
   }) async {
-    final cleanPath =
-        providerTrackId.startsWith('/') ? providerTrackId.substring(1) : providerTrackId;
+    final cleanPath = providerTrackId.startsWith('/')
+        ? providerTrackId.substring(1)
+        : providerTrackId;
     final streamUrl = _baseUrl.replace(
       path: _baseUrl.path.endsWith('/')
           ? '${_baseUrl.path}$cleanPath'
@@ -117,7 +120,6 @@ class WebDavPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
       quality: preferred,
     );
   }
-
 
   @override
   Future<List<Track>> fetchChartOrFeed(String feedId) =>

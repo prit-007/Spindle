@@ -40,8 +40,9 @@ class _DuplicateReviewViewState extends State<DuplicateReviewView> {
 
   @override
   Widget build(BuildContext context) {
-    final activeGroups =
-        widget.groups.where((g) => !_resolvedShas.contains(g.sha256)).toList();
+    final activeGroups = widget.groups
+        .where((g) => !_resolvedShas.contains(g.sha256))
+        .toList();
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -87,12 +88,14 @@ class _DuplicateReviewViewState extends State<DuplicateReviewView> {
                                   ],
                                 ),
                               ),
-                              if (widget.onOpenFolder != null && track.uri != null)
+                              if (widget.onOpenFolder != null &&
+                                  track.uri != null)
                                 FButton(
                                   size: FButtonSizeVariant.xs,
                                   variant: FButtonVariant.ghost,
                                   mainAxisSize: MainAxisSize.min,
-                                  onPress: () => widget.onOpenFolder!(track.uri!),
+                                  onPress: () =>
+                                      widget.onOpenFolder!(track.uri!),
                                   child: const Text('Open in folder'),
                                 ),
                               const SizedBox(width: 6),
@@ -101,7 +104,9 @@ class _DuplicateReviewViewState extends State<DuplicateReviewView> {
                                 size: FButtonSizeVariant.xs,
                                 mainAxisSize: MainAxisSize.min,
                                 onPress: () {
-                                  setState(() => _resolvedShas.add(group.sha256));
+                                  setState(
+                                    () => _resolvedShas.add(group.sha256),
+                                  );
                                   widget.onKeepOnlyTrack(group, track);
                                 },
                                 child: const Text('Keep this one'),

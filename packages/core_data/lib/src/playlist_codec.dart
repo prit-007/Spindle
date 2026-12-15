@@ -133,8 +133,10 @@ final class PlaylistCodec {
     }
 
     final tracks = <Track>[];
-    final trackBlocks = RegExp(r'<track>(.*?)</track>', dotAll: true)
-        .allMatches(xml);
+    final trackBlocks = RegExp(
+      r'<track>(.*?)</track>',
+      dotAll: true,
+    ).allMatches(xml);
     for (final m in trackBlocks) {
       final block = m.group(1)!;
       final loc = tagValue(block, 'location') ?? '';
@@ -153,7 +155,8 @@ final class PlaylistCodec {
       tracks.add(
         Track(
           id: uri.toString(),
-          title: tagValue(block, 'title') ?? p.basenameWithoutExtension(uri.path),
+          title:
+              tagValue(block, 'title') ?? p.basenameWithoutExtension(uri.path),
           artist: tagValue(block, 'creator') ?? 'Unknown Artist',
           album: tagValue(block, 'album'),
           duration: durMs > 0 ? Duration(milliseconds: durMs) : Duration.zero,

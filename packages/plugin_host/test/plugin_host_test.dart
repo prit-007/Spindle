@@ -131,7 +131,9 @@ void main() {
             duration: Duration(minutes: 4, seconds: 1),
           ),
         ],
-        stream: ResolvedStream(url: Uri.parse('https://backup.example/nd.flac')),
+        stream: ResolvedStream(
+          url: Uri.parse('https://backup.example/nd.flac'),
+        ),
       ),
     );
 
@@ -201,25 +203,31 @@ void main() {
     expect(stream.url.toString(), contains('/v1/tracks/aud-1/stream'));
   });
 
-  test('InternetArchivePlugin searches public audio and builds stream URLs', () async {
-    final client = AllowlistedHttpClient(
-      allowedDomains: {'archive.org'},
-      inner: MockClient((req) async {
-        expect(req.url.host, 'archive.org');
-        return http.Response(
-          '{"response":{"docs":[{"identifier":"gd77-05-08","title":"Cornell 77","creator":"Grateful Dead"}]}}',
-          200,
-        );
-      }),
-    );
+  test(
+    'InternetArchivePlugin searches public audio and builds stream URLs',
+    () async {
+      final client = AllowlistedHttpClient(
+        allowedDomains: {'archive.org'},
+        inner: MockClient((req) async {
+          expect(req.url.host, 'archive.org');
+          return http.Response(
+            '{"response":{"docs":[{"identifier":"gd77-05-08","title":"Cornell 77","creator":"Grateful Dead"}]}}',
+            200,
+          );
+        }),
+      );
 
-    final plugin = InternetArchivePlugin(httpClient: client);
-    final results = await plugin.searchTracks('Cornell');
-    expect(results, hasLength(1));
-    expect(results.first.sourceId, 'internet_archive');
-    expect(results.first.title, 'Cornell 77');
+      final plugin = InternetArchivePlugin(httpClient: client);
+      final results = await plugin.searchTracks('Cornell');
+      expect(results, hasLength(1));
+      expect(results.first.sourceId, 'internet_archive');
+      expect(results.first.title, 'Cornell 77');
 
-    final stream = await plugin.resolveStream('gd77-05-08');
-    expect(stream.url.toString(), contains('archive.org/download/gd77-05-08'));
-  });
+      final stream = await plugin.resolveStream('gd77-05-08');
+      expect(
+        stream.url.toString(),
+        contains('archive.org/download/gd77-05-08'),
+      );
+    },
+  );
 }

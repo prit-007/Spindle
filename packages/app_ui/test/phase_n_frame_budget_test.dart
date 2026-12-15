@@ -39,7 +39,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.fling(find.byType(CustomScrollView).first, const Offset(0, -1200), 1500);
+      await tester.fling(
+        find.byType(CustomScrollView).first,
+        const Offset(0, -1200),
+        1500,
+      );
       await tester.pumpAndSettle();
 
       await tester.pumpWidget(

@@ -39,14 +39,13 @@ final class Playlist {
     List<Track>? tracks,
     DateTime? createdAt,
     DateTime? updatedAt,
-  }) =>
-      Playlist(
-        id: id ?? this.id,
-        name: name ?? this.name,
-        tracks: tracks ?? this.tracks,
-        createdAt: createdAt ?? this.createdAt,
-        updatedAt: updatedAt ?? this.updatedAt,
-      );
+  }) => Playlist(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    tracks: tracks ?? this.tracks,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -60,13 +59,8 @@ final class Playlist {
           updatedAt == other.updatedAt;
 
   @override
-  int get hashCode => Object.hash(
-        id,
-        name,
-        Object.hashAll(tracks),
-        createdAt,
-        updatedAt,
-      );
+  int get hashCode =>
+      Object.hash(id, name, Object.hashAll(tracks), createdAt, updatedAt);
 
   @override
   String toString() => 'Playlist($id, $name, ${tracks.length} tracks)';

@@ -22,8 +22,14 @@ void main() {
         p.remaining(start.add(const Duration(seconds: 20))),
         const Duration(seconds: 10),
       );
-      expect(p.remaining(start.add(const Duration(seconds: 30))), Duration.zero);
-      expect(p.remaining(start.add(const Duration(seconds: 45))), Duration.zero);
+      expect(
+        p.remaining(start.add(const Duration(seconds: 30))),
+        Duration.zero,
+      );
+      expect(
+        p.remaining(start.add(const Duration(seconds: 45))),
+        Duration.zero,
+      );
     });
 
     test('hasElapsed flips at the fire time', () {
@@ -34,14 +40,13 @@ void main() {
 
     test('does not attenuate before the fade window', () {
       expect(plan().volumeFactor(start), 1.0);
-      expect(
-        plan().volumeFactor(start.add(const Duration(seconds: 15))),
-        1.0,
-      );
+      expect(plan().volumeFactor(start.add(const Duration(seconds: 15))), 1.0);
     });
 
     test('attenuates logarithmically through the fade window', () {
-      final factor = plan().volumeFactor(start.add(const Duration(seconds: 20)));
+      final factor = plan().volumeFactor(
+        start.add(const Duration(seconds: 20)),
+      );
       expect(factor, closeTo(0.1, 1e-6));
     });
 
@@ -54,7 +59,8 @@ void main() {
     test('fade is monotonically non-increasing across the window', () {
       final p = plan();
       final samples = [
-        for (var s = 15; s <= 30; s++) p.volumeFactor(start.add(Duration(seconds: s))),
+        for (var s = 15; s <= 30; s++)
+          p.volumeFactor(start.add(Duration(seconds: s))),
       ];
       for (var i = 1; i < samples.length; i++) {
         expect(samples[i], lessThanOrEqualTo(samples[i - 1]));

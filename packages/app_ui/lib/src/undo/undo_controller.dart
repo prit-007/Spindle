@@ -4,11 +4,7 @@ import 'package:flutter/foundation.dart';
 
 /// A single pending undoable action with a 4-second expiry window.
 final class UndoEntry {
-  UndoEntry({
-    required this.label,
-    required this.undo,
-    required this.createdAt,
-  });
+  UndoEntry({required this.label, required this.undo, required this.createdAt});
 
   final String label;
   final FutureOr<void> Function() undo;
@@ -49,11 +45,7 @@ final class UndoController extends ChangeNotifier {
     required FutureOr<void> Function() undo,
   }) {
     _timer?.cancel();
-    _current = UndoEntry(
-      label: label,
-      undo: undo,
-      createdAt: _clock!(),
-    );
+    _current = UndoEntry(label: label, undo: undo, createdAt: _clock!());
     _timer = Timer(window, () {
       _clear(notify: true);
     });

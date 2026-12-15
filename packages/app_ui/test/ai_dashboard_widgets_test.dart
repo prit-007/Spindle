@@ -19,10 +19,7 @@ void main() {
               values: [12, 24, 18, 42, 30, 55],
               accentColor: Color(0xFF009688),
             ),
-            ListeningSparkline(
-              values: [],
-              accentColor: Color(0xFF009688),
-            ),
+            ListeningSparkline(values: [], accentColor: Color(0xFF009688)),
           ],
         ),
       ),
@@ -131,9 +128,7 @@ void main() {
     controller.cancelSleepTimer();
   });
 
-  testWidgets('NowPlayingView Sleep pill and AI Co-Pilot work', (
-    tester,
-  ) async {
+  testWidgets('NowPlayingView Sleep pill and AI Co-Pilot work', (tester) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);

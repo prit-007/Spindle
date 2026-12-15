@@ -39,7 +39,10 @@ void main() {
         id: 'sp_empty',
         name: 'Jazz Only',
         rules: [
-          SmartPlaylistRule(type: SmartPlaylistRuleType.genreEquals, stringValue: 'Jazz'),
+          SmartPlaylistRule(
+            type: SmartPlaylistRuleType.genreEquals,
+            stringValue: 'Jazz',
+          ),
         ],
       );
 
@@ -53,8 +56,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('smart_playlist_empty_state')), findsOneWidget);
-      expect(find.byKey(const Key('smart_playlist_edit_rules_btn')), findsOneWidget);
+      expect(
+        find.byKey(const Key('smart_playlist_empty_state')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('smart_playlist_edit_rules_btn')),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byKey(const Key('smart_playlist_create_btn')));
       await tester.pumpAndSettle();
@@ -71,7 +80,8 @@ void main() {
     (tester) async {
       final dir = Directory.systemTemp.createTempSync('fix_tags_');
       addTearDown(() => dir.deleteSync(recursive: true));
-      final audioFile = File('${dir.path}/song.mp3')..writeAsStringSync('ORIGINAL_BYTES');
+      final audioFile = File('${dir.path}/song.mp3')
+        ..writeAsStringSync('ORIGINAL_BYTES');
 
       final accepted = <TagProposal>[];
       final proposals = [
@@ -129,8 +139,20 @@ void main() {
               DuplicateReviewGroup(
                 sha256: 'abc',
                 tracks: [
-                  Track(id: 'd1', title: 'A', artist: 'Art', duration: Duration.zero, uri: f1.uri),
-                  Track(id: 'd2', title: 'B', artist: 'Art', duration: Duration.zero, uri: f2.uri),
+                  Track(
+                    id: 'd1',
+                    title: 'A',
+                    artist: 'Art',
+                    duration: Duration.zero,
+                    uri: f1.uri,
+                  ),
+                  Track(
+                    id: 'd2',
+                    title: 'B',
+                    artist: 'Art',
+                    duration: Duration.zero,
+                    uri: f2.uri,
+                  ),
                 ],
               ),
             ],
@@ -166,68 +188,75 @@ void main() {
     expect(find.text('Using album profile'), findsOneWidget);
   });
 
-  testWidgets('M7: CommandPaletteDialog supports empty recents, > commands, and @ entities', (
-    tester,
-  ) async {
-    final controller = PlayerController(
-      libraryTracks: const [
-        Track(
-          id: 'c1',
-          title: 'Starlight',
-          artist: 'Muse',
-          album: 'Black Holes',
-          duration: Duration(minutes: 4),
-        ),
-      ],
-    );
-    addTearDown(controller.dispose);
+  testWidgets(
+    'M7: CommandPaletteDialog supports empty recents, > commands, and @ entities',
+    (tester) async {
+      final controller = PlayerController(
+        libraryTracks: const [
+          Track(
+            id: 'c1',
+            title: 'Starlight',
+            artist: 'Muse',
+            album: 'Black Holes',
+            duration: Duration(minutes: 4),
+          ),
+        ],
+      );
+      addTearDown(controller.dispose);
 
-    await tester.pumpWidget(_wrap(CommandPaletteDialog(controller: controller)));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        _wrap(CommandPaletteDialog(controller: controller)),
+      );
+      await tester.pumpAndSettle();
 
-    // '>' routes to commands only (no Starlight track)
-    await tester.enterText(find.byType(FTextField).first, '> Play');
-    await tester.pumpAndSettle();
-    expect(find.text('Starlight'), findsNothing);
+      // '>' routes to commands only (no Starlight track)
+      await tester.enterText(find.byType(FTextField).first, '> Play');
+      await tester.pumpAndSettle();
+      expect(find.text('Starlight'), findsNothing);
 
-    // '@' routes to artists/albums only (no commands)
-    await tester.enterText(find.byType(FTextField).first, '@Muse');
-    await tester.pumpAndSettle();
-    expect(find.text('Starlight'), findsOneWidget);
-    expect(find.text('Start AI Radio'), findsNothing);
-  });
+      // '@' routes to artists/albums only (no commands)
+      await tester.enterText(find.byType(FTextField).first, '@Muse');
+      await tester.pumpAndSettle();
+      expect(find.text('Starlight'), findsOneWidget);
+      expect(find.text('Start AI Radio'), findsNothing);
+    },
+  );
 
-  testWidgets('M9: TrackActionSheet opens Sleep timer picker with End of track', (
-    tester,
-  ) async {
-    final controller = PlayerController();
-    addTearDown(controller.dispose);
+  testWidgets(
+    'M9: TrackActionSheet opens Sleep timer picker with End of track',
+    (tester) async {
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
 
-    await tester.pumpWidget(
-      _wrap(
-        Builder(
-          builder: (ctx) => FButton(
-            key: const Key('open_sheet_btn'),
-            onPress: () => showTrackActionSheet(
-              ctx,
-              controller: controller,
-              track: controller.libraryTracks.first,
+      await tester.pumpWidget(
+        _wrap(
+          Builder(
+            builder: (ctx) => FButton(
+              key: const Key('open_sheet_btn'),
+              onPress: () => showTrackActionSheet(
+                ctx,
+                controller: controller,
+                track: controller.libraryTracks.first,
+              ),
+              child: const Text('Actions'),
             ),
-            child: const Text('Actions'),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('open_sheet_btn')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('track_action_sleep')));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('open_sheet_btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('track_action_sleep')));
+      await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('sleep_end_of_track_option')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('sleep_end_of_track_option')));
-    await tester.pumpAndSettle();
-    expect(controller.isSleepTimerEndOfTrack, isTrue);
-  });
+      expect(
+        find.byKey(const Key('sleep_end_of_track_option')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('sleep_end_of_track_option')));
+      await tester.pumpAndSettle();
+      expect(controller.isSleepTimerEndOfTrack, isTrue);
+    },
+  );
 }

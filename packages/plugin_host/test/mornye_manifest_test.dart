@@ -21,11 +21,7 @@ Map<String, dynamic> _mornyeAmazonManifest() => {
     'requiresNativeContainerConversion': true,
   },
   'permissions': {
-    'network': [
-      'music.amazon.com',
-      'm.media-amazon.com',
-      '*.cloudfront.net',
-    ],
+    'network': ['music.amazon.com', 'm.media-amazon.com', '*.cloudfront.net'],
     'storage': true,
     'file': true,
   },
@@ -47,34 +43,37 @@ Map<String, dynamic> _mornyeAmazonManifest() => {
 };
 
 void main() {
-  test('PluginManifest.fromJson normalizes Mornye .sflx manifest without casts', () {
-    final manifest = PluginManifest.fromJson(_mornyeAmazonManifest());
+  test(
+    'PluginManifest.fromJson normalizes Mornye .sflx manifest without casts',
+    () {
+      final manifest = PluginManifest.fromJson(_mornyeAmazonManifest());
 
-    expect(manifest.id, 'amazon');
-    expect(manifest.name, 'Amazon Music');
-    expect(manifest.version, '2.3.21');
-    expect(manifest.isExternal, isTrue);
-    expect(manifest.capabilities, {
-      PluginCapability.metadataProvider,
-      PluginCapability.audioSource,
-    });
+      expect(manifest.id, 'amazon');
+      expect(manifest.name, 'Amazon Music');
+      expect(manifest.version, '2.3.21');
+      expect(manifest.isExternal, isTrue);
+      expect(manifest.capabilities, {
+        PluginCapability.metadataProvider,
+        PluginCapability.audioSource,
+      });
 
-    expect(manifest.allowedDomains, contains('music.amazon.com'));
-    expect(manifest.allowedDomains, contains('cloudfront.net'));
-    expect(manifest.allowedDomains, isNot(contains('*.cloudfront.net')));
+      expect(manifest.allowedDomains, contains('music.amazon.com'));
+      expect(manifest.allowedDomains, contains('cloudfront.net'));
+      expect(manifest.allowedDomains, isNot(contains('*.cloudfront.net')));
 
-    final country = manifest.configSchema.firstWhere(
-      (field) => field.key == 'homeCountry',
-    );
-    expect(country.type, PluginFieldType.select);
-    expect(country.defaultValue, 'US');
-    expect(country.options, ['US', 'GB', 'JP']);
+      final country = manifest.configSchema.firstWhere(
+        (field) => field.key == 'homeCountry',
+      );
+      expect(country.type, PluginFieldType.select);
+      expect(country.defaultValue, 'US');
+      expect(country.options, ['US', 'GB', 'JP']);
 
-    final token = manifest.configSchema.firstWhere(
-      (field) => field.key == 'customEndpointApiKey',
-    );
-    expect(token.type, PluginFieldType.secret);
-  });
+      final token = manifest.configSchema.firstWhere(
+        (field) => field.key == 'customEndpointApiKey',
+      );
+      expect(token.type, PluginFieldType.secret);
+    },
+  );
 
   test('PluginManifest.fromJson still parses native list-based manifests', () {
     final manifest = PluginManifest.fromJson({
@@ -116,11 +115,9 @@ void main() {
               'display_name': 'Amazon Music',
               'version': '2.3.21',
               'description': 'Amazon Music metadata and downloads.',
-              'download_url':
-                  'https://raw.githubusercontent.com/mornyeapp/Mornye-Extension/main/extensions/amzn.sflx',
+              'download_url': 'https://raw.githubusercontent.com/mornyeapp/Mornye-Extension/main/extensions/amzn.sflx',
               'sha256': '8CF44B0FBC737C25C9E342C70EB470710F9659F4C8E67E65763F27063F932C53',
-              'icon_url':
-                  'https://raw.githubusercontent.com/mornyeapp/Mornye-Extension/main/icons/amazon.png',
+              'icon_url': 'https://raw.githubusercontent.com/mornyeapp/Mornye-Extension/main/icons/amazon.png',
             },
           ],
         }),

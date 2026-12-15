@@ -28,35 +28,36 @@ void main() {
     expect(find.byKey(const Key('mini_player')), findsNothing);
   });
 
-  testWidgets('mobile pill shows artwork, title, artist, play/pause and progress bar', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(360, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'mobile pill shows artwork, title, artist, play/pause and progress bar',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    final controller = PlayerController(tracks: PlayerController.demoLibrary);
-    addTearDown(controller.dispose);
+      final controller = PlayerController(tracks: PlayerController.demoLibrary);
+      addTearDown(controller.dispose);
 
-    await tester.pumpWidget(_wrap(MiniPlayer(controller: controller)));
-    await tester.pump();
+      await tester.pumpWidget(_wrap(MiniPlayer(controller: controller)));
+      await tester.pump();
 
-    expect(find.byKey(const Key('mini_player')), findsOneWidget);
-    expect(find.byKey(const Key('mini_player_info')), findsOneWidget);
-    expect(find.text('Night Drive'), findsOneWidget);
-    expect(find.text('Aurora'), findsOneWidget);
-    expect(find.byType(AudioEqualizerBars), findsNothing); // not playing yet
+      expect(find.byKey(const Key('mini_player')), findsOneWidget);
+      expect(find.byKey(const Key('mini_player_info')), findsOneWidget);
+      expect(find.text('Night Drive'), findsOneWidget);
+      expect(find.text('Aurora'), findsOneWidget);
+      expect(find.byType(AudioEqualizerBars), findsNothing); // not playing yet
 
-    final playPause = find.byType(SolidPlayIcon);
-    expect(playPause, findsOneWidget);
+      final playPause = find.byType(SolidPlayIcon);
+      expect(playPause, findsOneWidget);
 
-    await tester.tap(playPause);
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(controller.isPlaying, isTrue);
-    expect(find.byType(AudioEqualizerBars), findsNothing);
-    expect(find.byIcon(FLucideIcons.pause), findsOneWidget);
-  });
+      await tester.tap(playPause);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(controller.isPlaying, isTrue);
+      expect(find.byType(AudioEqualizerBars), findsNothing);
+      expect(find.byIcon(FLucideIcons.pause), findsOneWidget);
+    },
+  );
 
   testWidgets('swipe left skips to next track, swipe right goes previous', (
     tester,
@@ -99,7 +100,12 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.pumpWidget(
-      _wrap(MiniPlayer(controller: controller, onOpenNowPlaying: (_) => opened = true)),
+      _wrap(
+        MiniPlayer(
+          controller: controller,
+          onOpenNowPlaying: (_) => opened = true,
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -109,26 +115,27 @@ void main() {
     expect(opened, isTrue);
   });
 
-  testWidgets('desktop width shows full-width player bar with interactive seekbar', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1280, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'desktop width shows full-width player bar with interactive seekbar',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    final controller = PlayerController(tracks: PlayerController.demoLibrary);
-    addTearDown(controller.dispose);
-    await controller.playLibraryTrack(0);
-    await tester.pumpAndSettle();
+      final controller = PlayerController(tracks: PlayerController.demoLibrary);
+      addTearDown(controller.dispose);
+      await controller.playLibraryTrack(0);
+      await tester.pumpAndSettle();
 
-    await tester.pumpWidget(_wrap(MiniPlayer(controller: controller)));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(_wrap(MiniPlayer(controller: controller)));
+      await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('desktop_player_bar')), findsOneWidget);
-    expect(find.byKey(const Key('desktop_expand_button')), findsOneWidget);
-    expect(find.byKey(const Key('desktop_mute_button')), findsOneWidget);
-    expect(find.text('Night Drive'), findsOneWidget);
-    expect(find.text('Aurora'), findsOneWidget);
-  });
+      expect(find.byKey(const Key('desktop_player_bar')), findsOneWidget);
+      expect(find.byKey(const Key('desktop_expand_button')), findsOneWidget);
+      expect(find.byKey(const Key('desktop_mute_button')), findsOneWidget);
+      expect(find.text('Night Drive'), findsOneWidget);
+      expect(find.text('Aurora'), findsOneWidget);
+    },
+  );
 }

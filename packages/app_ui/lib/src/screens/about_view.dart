@@ -36,7 +36,9 @@ class AboutView extends StatelessWidget {
       showFToast(
         context: context,
         title: const Text('Diagnostics copied'),
-        description: const Text('Redacted diagnostic summary copied to clipboard.'),
+        description: const Text(
+          'Redacted diagnostic summary copied to clipboard.',
+        ),
       );
     }
   }

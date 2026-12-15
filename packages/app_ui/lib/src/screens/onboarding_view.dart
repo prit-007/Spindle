@@ -2,12 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 /// Storage permission state during first-run onboarding.
-enum StoragePermissionState {
-  unknown,
-  granted,
-  denied,
-  permanentlyDenied,
-}
+enum StoragePermissionState { unknown, granted, denied, permanentlyDenied }
 
 /// Three-step first-run onboarding flow:
 /// 1. Welcome (local-first playback)
@@ -94,12 +89,18 @@ class _OnboardingViewState extends State<OnboardingView> {
                   if (_step == 0) ...[
                     const Text(
                       'Welcome to Music Player',
-                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       'Private, local-first playback for your own audio library—no account required.',
-                      style: TextStyle(fontSize: 14, color: colors.mutedForeground),
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: colors.mutedForeground,
+                      ),
                     ),
                     const SizedBox(height: 20),
                     FButton(
@@ -110,12 +111,18 @@ class _OnboardingViewState extends State<OnboardingView> {
                   ] else if (_step == 1) ...[
                     const Text(
                       'Choose Music Folders',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       'Storage access lets the player read your local FLAC, MP3, and WAV files directly from your folders.',
-                      style: TextStyle(fontSize: 13, color: colors.mutedForeground),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: colors.mutedForeground,
+                      ),
                     ),
                     const SizedBox(height: 12),
                     if (_permissionState == StoragePermissionState.denied ||
@@ -201,12 +208,18 @@ class _OnboardingViewState extends State<OnboardingView> {
                   ] else ...[
                     const Text(
                       'Ready to Listen',
-                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       'Your library scans in the background so you can start playing immediately.',
-                      style: TextStyle(fontSize: 14, color: colors.mutedForeground),
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: colors.mutedForeground,
+                      ),
                     ),
                     const SizedBox(height: 20),
                     FButton(

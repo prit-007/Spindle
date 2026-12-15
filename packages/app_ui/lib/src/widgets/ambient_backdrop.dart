@@ -26,8 +26,16 @@ class MeshBackdropPainter extends CustomPainter {
     final blobColors = <Color>[
       tint.withValues(alpha: 0.26),
       hsl.withHue((hsl.hue + 34) % 360).toColor().withValues(alpha: 0.20),
-      hsl.withHue((hsl.hue + 320) % 360).withLightness(0.26).toColor().withValues(alpha: 0.18),
-      hsl.withSaturation(0.55).withLightness(0.20).toColor().withValues(alpha: 0.22),
+      hsl
+          .withHue((hsl.hue + 320) % 360)
+          .withLightness(0.26)
+          .toColor()
+          .withValues(alpha: 0.18),
+      hsl
+          .withSaturation(0.55)
+          .withLightness(0.20)
+          .toColor()
+          .withValues(alpha: 0.22),
     ];
 
     final t = phase * 2 * math.pi;
@@ -144,8 +152,8 @@ class _AmbientBackdropState extends State<AmbientBackdrop>
     final tintDuration = disableAnimations
         ? Duration.zero
         : (widget.liteMode
-            ? const Duration(milliseconds: 250)
-            : const Duration(milliseconds: 500));
+              ? const Duration(milliseconds: 250)
+              : const Duration(milliseconds: 500));
 
     return RepaintBoundary(
       child: Stack(

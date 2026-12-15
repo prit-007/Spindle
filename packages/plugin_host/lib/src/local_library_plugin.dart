@@ -3,9 +3,11 @@ import 'package:core_domain/core_domain.dart';
 import 'no_lyrics_plugin_mixin.dart';
 
 /// Built-in [MusicProviderPlugin] backed by the local [LibraryRepository].
-class LocalLibraryPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
+class LocalLibraryPlugin
+    with NoLyricsPluginMixin
+    implements MusicProviderPlugin {
   LocalLibraryPlugin({required LibraryRepository libraryRepository})
-      : _library = libraryRepository;
+    : _library = libraryRepository;
 
   final LibraryRepository _library;
 
@@ -46,12 +48,8 @@ class LocalLibraryPlugin with NoLyricsPluginMixin implements MusicProviderPlugin
     if (track == null || track.uri == null) {
       throw StateError('Local track "$providerTrackId" has no uri.');
     }
-    return ResolvedStream(
-      url: track.uri!,
-      quality: preferred,
-    );
+    return ResolvedStream(url: track.uri!, quality: preferred);
   }
-
 
   @override
   Future<List<Track>> fetchChartOrFeed(String feedId) async {

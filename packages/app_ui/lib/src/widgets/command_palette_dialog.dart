@@ -132,36 +132,34 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
 
     final isCommandOnly = q.startsWith('>');
     final isEntityOnly = q.startsWith('@');
-    final needle = (isCommandOnly || isEntityOnly)
-        ? q.substring(1).trim()
-        : q;
+    final needle = (isCommandOnly || isEntityOnly) ? q.substring(1).trim() : q;
 
     final matchingActions = isEntityOnly
         ? const <_PaletteAction>[]
         : needle.isEmpty
-            ? actions
-            : actions
-                .where(
-                  (a) =>
-                      a.title.toLowerCase().contains(needle) ||
-                      a.subtitle.toLowerCase().contains(needle),
-                )
-                .toList(growable: false);
+        ? actions
+        : actions
+              .where(
+                (a) =>
+                    a.title.toLowerCase().contains(needle) ||
+                    a.subtitle.toLowerCase().contains(needle),
+              )
+              .toList(growable: false);
 
     final matchingTracks = isCommandOnly
         ? const <Track>[]
         : q.isEmpty
-            ? widget.controller.recentlyPlayed.take(4).toList(growable: false)
-            : isEntityOnly
-                ? widget.controller.libraryTracks
-                    .where(
-                      (t) =>
-                          t.artist.toLowerCase().contains(needle) ||
-                          (t.album?.toLowerCase().contains(needle) ?? false),
-                    )
-                    .take(8)
-                    .toList(growable: false)
-                : widget.controller.libraryTracks
+        ? widget.controller.recentlyPlayed.take(4).toList(growable: false)
+        : isEntityOnly
+        ? widget.controller.libraryTracks
+              .where(
+                (t) =>
+                    t.artist.toLowerCase().contains(needle) ||
+                    (t.album?.toLowerCase().contains(needle) ?? false),
+              )
+              .take(8)
+              .toList(growable: false)
+        : widget.controller.libraryTracks
               .where(
                 (t) =>
                     t.title.toLowerCase().contains(q) ||
@@ -258,7 +256,8 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                           FTile(
                             prefix: TrackArtwork(
                               uri: widget.controller.resolvedArtworkUri(track),
-                              thumbnailUri: widget.controller.resolvedThumbnailUri(track),
+                              thumbnailUri: widget.controller
+                                  .resolvedThumbnailUri(track),
                               size: 36,
                               borderRadius: 8,
                               colorSeed: track.album ?? track.title,

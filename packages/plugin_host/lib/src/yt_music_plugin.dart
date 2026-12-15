@@ -56,10 +56,7 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
 
     final uri = _baseUri.replace(
       path: '${_normalizedBasePath()}/search',
-      queryParameters: {
-        'q': trimmed,
-        'filter': 'music_songs',
-      },
+      queryParameters: {'q': trimmed, 'filter': 'music_songs'},
     );
     final response = await _http.get(uri);
     if (response.statusCode != 200) {
@@ -122,9 +119,7 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
         .toList(growable: false);
 
     if (audioCandidates.isEmpty) {
-      throw const TrackNotFoundException(
-        'No audio streams returned for track',
-      );
+      throw const TrackNotFoundException('No audio streams returned for track');
     }
 
     audioCandidates.sort((a, b) {
@@ -156,7 +151,6 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     );
   }
 
-
   @override
   Future<List<Track>> fetchChartOrFeed(String feedId) async {
     final uri = _baseUri.replace(
@@ -184,14 +178,14 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
   }
 
   Track? _itemToTrack(Map<String, dynamic> item) {
-    final rawId =
-        (item['videoId'] ?? item['url'] ?? item['id'] ?? '').toString();
+    final rawId = (item['videoId'] ?? item['url'] ?? item['id'] ?? '')
+        .toString();
     final id = _extractVideoId(rawId);
     if (id.isEmpty) return null;
 
     final title = (item['title'] ?? 'Unknown Title').toString();
-    final artist =
-        (item['uploaderName'] ?? item['author'] ?? 'YouTube Music').toString();
+    final artist = (item['uploaderName'] ?? item['author'] ?? 'YouTube Music')
+        .toString();
     final durationSec =
         (item['duration'] as num?)?.toInt() ??
         (item['lengthSeconds'] as num?)?.toInt() ??

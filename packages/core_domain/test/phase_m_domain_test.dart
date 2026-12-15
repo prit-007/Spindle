@@ -33,10 +33,22 @@ void main() {
       name: 'Lossless Indie',
       rules: [
         SmartPlaylistRule(type: SmartPlaylistRuleType.losslessOnly),
-        SmartPlaylistRule(type: SmartPlaylistRuleType.genreEquals, stringValue: 'Indie'),
-        SmartPlaylistRule(type: SmartPlaylistRuleType.addedWithinDays, intValue: 7),
-        SmartPlaylistRule(type: SmartPlaylistRuleType.formatEquals, stringValue: 'FLAC'),
-        SmartPlaylistRule(type: SmartPlaylistRuleType.artistEquals, stringValue: 'Arijit'),
+        SmartPlaylistRule(
+          type: SmartPlaylistRuleType.genreEquals,
+          stringValue: 'Indie',
+        ),
+        SmartPlaylistRule(
+          type: SmartPlaylistRuleType.addedWithinDays,
+          intValue: 7,
+        ),
+        SmartPlaylistRule(
+          type: SmartPlaylistRuleType.formatEquals,
+          stringValue: 'FLAC',
+        ),
+        SmartPlaylistRule(
+          type: SmartPlaylistRuleType.artistEquals,
+          stringValue: 'Arijit',
+        ),
       ],
     );
     expect(
@@ -53,7 +65,10 @@ void main() {
       id: 'sp2',
       name: 'Forgotten Skipped',
       rules: [
-        SmartPlaylistRule(type: SmartPlaylistRuleType.notPlayedWithinDays, intValue: 14),
+        SmartPlaylistRule(
+          type: SmartPlaylistRuleType.notPlayedWithinDays,
+          intValue: 14,
+        ),
         SmartPlaylistRule(type: SmartPlaylistRuleType.mostSkipped, intValue: 3),
       ],
     );
@@ -92,42 +107,62 @@ void main() {
   test('M4: AndroidAutoBrowseTree has 6 categories and depth <= 3', () {
     final tree = AndroidAutoBrowseTree.build(
       recentTracks: const [
-        Track(id: 'r1', title: 'R1', artist: 'A', duration: Duration(minutes: 2)),
+        Track(
+          id: 'r1',
+          title: 'R1',
+          artist: 'A',
+          duration: Duration(minutes: 2),
+        ),
       ],
       libraryTracks: const [
-        Track(id: 'l1', title: 'L1', artist: 'A', album: 'Alb', duration: Duration(minutes: 2)),
+        Track(
+          id: 'l1',
+          title: 'L1',
+          artist: 'A',
+          album: 'Alb',
+          duration: Duration(minutes: 2),
+        ),
       ],
       playlists: const [Playlist(id: 'p1', name: 'P1', tracks: [])],
       smartPlaylists: const [SmartPlaylist(id: 's1', name: 'S1', rules: [])],
       radioStations: const [
-        Track(id: 'rad1', title: 'SomaFM', artist: 'Live', duration: Duration.zero, isLiveStream: true),
+        Track(
+          id: 'rad1',
+          title: 'SomaFM',
+          artist: 'Live',
+          duration: Duration.zero,
+          isLiveStream: true,
+        ),
       ],
     );
     expect(tree.children.length, 6);
     expect(tree.maxDepth, lessThanOrEqualTo(3));
   });
 
-  test('M5: HomeWidgetSnapshot maps PlaybackSnapshot without network calls', () {
-    const track = Track(
-      id: 'w1',
-      title: 'Widget Track',
-      artist: 'Artist',
-      duration: Duration(minutes: 3),
-    );
-    final snap = HomeWidgetSnapshot.fromPlayback(
-      const PlaybackSnapshot(
-        trackId: 'w1',
-        status: PlaybackStatus.playing,
-        position: Duration(seconds: 10),
+  test(
+    'M5: HomeWidgetSnapshot maps PlaybackSnapshot without network calls',
+    () {
+      const track = Track(
+        id: 'w1',
+        title: 'Widget Track',
+        artist: 'Artist',
         duration: Duration(minutes: 3),
-      ),
-      track: track,
-      hasNext: true,
-    );
-    expect(snap.title, 'Widget Track');
-    expect(snap.isPlaying, isTrue);
-    expect(snap.hasNext, isTrue);
-  });
+      );
+      final snap = HomeWidgetSnapshot.fromPlayback(
+        const PlaybackSnapshot(
+          trackId: 'w1',
+          status: PlaybackStatus.playing,
+          position: Duration(seconds: 10),
+          duration: Duration(minutes: 3),
+        ),
+        track: track,
+        hasNext: true,
+      );
+      expect(snap.title, 'Widget Track');
+      expect(snap.isPlaying, isTrue);
+      expect(snap.hasNext, isTrue);
+    },
+  );
 
   test('M6: DspProfileResolver follows album -> device -> global order', () {
     final global = DspProfile.fromPreset(EqPreset.flat);
@@ -157,7 +192,11 @@ void main() {
 
   test('M8: ListeningStatsCsvExporter escapes commas, quotes, and Unicode', () {
     final csv = ListeningStatsCsvExporter.export(const [
-      MonthlyListeningRow(month: '2026-01, "Jan"', playCount: 42, listeningMinutes: 180),
+      MonthlyListeningRow(
+        month: '2026-01, "Jan"',
+        playCount: 42,
+        listeningMinutes: 180,
+      ),
       MonthlyListeningRow(month: 'फ़रवरी', playCount: 10, listeningMinutes: 55),
     ]);
     expect(

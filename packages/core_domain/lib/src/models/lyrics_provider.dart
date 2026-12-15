@@ -59,10 +59,13 @@ final class LyricsProvider {
 enum LyricsProviderType {
   /// Embedded audio tags (USLT/LYRICS).
   embedded,
+
   /// Sidecar `.lrc`/`.elrc` files next to the audio file.
   sidecar,
+
   /// Online lyrics database (LRCLIB, etc.).
   online,
+
   /// Local cache (SQLite).
   cache,
 }

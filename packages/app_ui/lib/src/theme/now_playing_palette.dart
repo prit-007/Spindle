@@ -52,8 +52,9 @@ abstract final class NowPlayingPalette {
   }) {
     final backdrop = effectiveBackdrop(baseColor, tint);
     final isDarkBackdrop = backdrop.computeLuminance() < 0.5;
-    final fallbackTarget =
-        isDarkBackdrop ? const Color(0xFFFFFFFF) : const Color(0xFF000000);
+    final fallbackTarget = isDarkBackdrop
+        ? const Color(0xFFFFFFFF)
+        : const Color(0xFF000000);
     final start = preferred ?? fallbackTarget;
 
     // Try dimmed preferred first (depth-of-field), then ramp toward

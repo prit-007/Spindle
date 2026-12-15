@@ -3,14 +3,12 @@ import 'package:core_domain/core_domain.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
+
 void main() {
   Widget wrap(Widget child) => Directionality(
-        textDirection: TextDirection.ltr,
-        child: FTheme(
-          data: buildStudioDarkTheme(touch: true),
-          child: child,
-        ),
-      );
+    textDirection: TextDirection.ltr,
+    child: FTheme(data: buildStudioDarkTheme(touch: true), child: child),
+  );
 
   Track makeTrack() {
     return Track(
@@ -26,146 +24,148 @@ void main() {
 
   testWidgets(
     'SharedArtworkHero: MiniPlayer and EditorialHeroCarousel on same screen '
-    'do not throw duplicate-tag errors', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    'do not throw duplicate-tag errors',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    final track = makeTrack();
-    final controller = PlayerController(
-      tracks: [track],
-      libraryTracks: [track],
-    );
-    addTearDown(controller.dispose);
+      final track = makeTrack();
+      final controller = PlayerController(
+        tracks: [track],
+        libraryTracks: [track],
+      );
+      addTearDown(controller.dispose);
 
-    // Set the current track so MiniPlayer renders
-    controller.playTrack(track);
+      // Set the current track so MiniPlayer renders
+      controller.playTrack(track);
 
-    await tester.pumpWidget(
-      wrap(
-        Column(
-          children: [
-            MiniPlayer(
-              controller: controller,
-              onOpenNowPlaying: (_) {},
-            ),
-            const SizedBox(height: 24),
-            EditorialHeroCarousel(
-              items: [
-                EditorialHeroItem(
-                  id: track.id,
-                  sourceId: track.sourceId,
-                  title: track.title,
-                  subtitle: '1 track',
-                  metaBadge: 'Lossless',
-                  artworkUri: track.artworkUri,
-                ),
-              ],
-              onOpenItem: (_) {},
-              onPlayItem: (_) {},
-            ),
-          ],
+      await tester.pumpWidget(
+        wrap(
+          Column(
+            children: [
+              MiniPlayer(controller: controller, onOpenNowPlaying: (_) {}),
+              const SizedBox(height: 24),
+              EditorialHeroCarousel(
+                items: [
+                  EditorialHeroItem(
+                    id: track.id,
+                    sourceId: track.sourceId,
+                    title: track.title,
+                    subtitle: '1 track',
+                    metaBadge: 'Lossless',
+                    artworkUri: track.artworkUri,
+                  ),
+                ],
+                onOpenItem: (_) {},
+                onPlayItem: (_) {},
+              ),
+            ],
+          ),
         ),
-      ),
-    );
+      );
 
-    await tester.pumpAndSettle();
+      await tester.pumpAndSettle();
 
-    // Verify MiniPlayer renders
-    expect(find.byKey(const Key('mini_player')), findsOneWidget);
+      // Verify MiniPlayer renders
+      expect(find.byKey(const Key('mini_player')), findsOneWidget);
 
-    // Verify EditorialHeroCarousel renders
-    expect(find.byType(EditorialHeroCarousel), findsOneWidget);
+      // Verify EditorialHeroCarousel renders
+      expect(find.byType(EditorialHeroCarousel), findsOneWidget);
 
-    // Both hero tags use the same unified active-player tag - no duplicates
-    // because HeroMode should handle scoping. If duplicate tags existed,
-    // Flutter would throw during the frame.
-  });
+      // Both hero tags use the same unified active-player tag - no duplicates
+      // because HeroMode should handle scoping. If duplicate tags existed,
+      // Flutter would throw during the frame.
+    },
+  );
 
   testWidgets(
     'SharedArtworkHero: tapping MiniPlayer opens NowPlayingPageRoute and '
-    'NowPlayingHeroStage renders', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    'NowPlayingHeroStage renders',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    final track = makeTrack();
-    final controller = PlayerController(
-      tracks: [track],
-      libraryTracks: [track],
-    );
-    addTearDown(controller.dispose);
+      final track = makeTrack();
+      final controller = PlayerController(
+        tracks: [track],
+        libraryTracks: [track],
+      );
+      addTearDown(controller.dispose);
 
-    controller.playTrack(track);
+      controller.playTrack(track);
 
-    var nowPlayingOpened = false;
-    await tester.pumpWidget(
-      wrap(
-        MiniPlayer(
-          controller: controller,
-          onOpenNowPlaying: (_) {
-            nowPlayingOpened = true;
-          },
+      var nowPlayingOpened = false;
+      await tester.pumpWidget(
+        wrap(
+          MiniPlayer(
+            controller: controller,
+            onOpenNowPlaying: (_) {
+              nowPlayingOpened = true;
+            },
+          ),
         ),
-      ),
-    );
+      );
 
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('mini_player')), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('mini_player')), findsOneWidget);
 
-    // Tap the mini player info area to open Now Playing
-    await tester.tap(find.byKey(const Key('mini_player_info')));
-    await tester.pumpAndSettle();
+      // Tap the mini player info area to open Now Playing
+      await tester.tap(find.byKey(const Key('mini_player_info')));
+      await tester.pumpAndSettle();
 
-    expect(nowPlayingOpened, true);
-  });
+      expect(nowPlayingOpened, true);
+    },
+  );
 
   testWidgets(
     'EditorialHeroCarousel: play button triggers onPlayItem callback',
     (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    final track = makeTrack();
-    var playItemCalled = false;
+      final track = makeTrack();
+      var playItemCalled = false;
 
-    await tester.pumpWidget(
-      wrap(
-        EditorialHeroCarousel(
-          items: [
-            EditorialHeroItem(
-              id: track.id,
-              sourceId: track.sourceId,
-              title: track.title,
-              subtitle: '1 track',
-              metaBadge: 'Lossless',
-              artworkUri: track.artworkUri,
-            ),
-          ],
-          onOpenItem: (_) {},
-          onPlayItem: (_) {
-            playItemCalled = true;
-          },
+      await tester.pumpWidget(
+        wrap(
+          EditorialHeroCarousel(
+            items: [
+              EditorialHeroItem(
+                id: track.id,
+                sourceId: track.sourceId,
+                title: track.title,
+                subtitle: '1 track',
+                metaBadge: 'Lossless',
+                artworkUri: track.artworkUri,
+              ),
+            ],
+            onOpenItem: (_) {},
+            onPlayItem: (_) {
+              playItemCalled = true;
+            },
+          ),
         ),
-      ),
-    );
+      );
 
-    await tester.pumpAndSettle();
+      await tester.pumpAndSettle();
 
-    // Tap the solid play button in the hero card
-    await tester.tap(find.byKey(const Key('editorial_hero_play_btn')));
-    await tester.pumpAndSettle();
+      // Tap the solid play button in the hero card
+      await tester.tap(find.byKey(const Key('editorial_hero_play_btn')));
+      await tester.pumpAndSettle();
 
-    expect(playItemCalled, true);
-  });
+      expect(playItemCalled, true);
+    },
+  );
 
-  testWidgets(
-    'EditorialHeroCarousel: item tap triggers onOpenItem callback',
-    (tester) async {
+  testWidgets('EditorialHeroCarousel: item tap triggers onOpenItem callback', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);

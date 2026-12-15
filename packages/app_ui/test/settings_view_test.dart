@@ -29,9 +29,7 @@ void main() {
     final controller = PlayerController();
     addTearDown(controller.dispose);
 
-    await tester.pumpWidget(
-      _wrap(SettingsView(controller: controller)),
-    );
+    await tester.pumpWidget(_wrap(SettingsView(controller: controller)));
     await tester.pumpAndSettle();
 
     expect(find.text('Audio engine'), findsOneWidget);
@@ -71,9 +69,7 @@ void main() {
     final controller = PlayerController();
     addTearDown(controller.dispose);
 
-    await tester.pumpWidget(
-      _wrap(SettingsView(controller: controller)),
-    );
+    await tester.pumpWidget(_wrap(SettingsView(controller: controller)));
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.text('1.25x'));
@@ -121,79 +117,81 @@ void main() {
     );
   });
 
-  testWidgets('SettingsView renders Sources & Plugins and toggles plugin + Smart Replace', (
-    tester,
-  ) async {
-    var localEnabled = true;
-    var smartReplace = true;
-    final controller = PlayerController(
-      pluginsProvider: () => [
-        (
-          manifest: const PluginManifest(
-            id: 'local',
-            name: 'Local Library',
-            version: '1.0.0',
-            capabilities: {PluginCapability.contentResolver},
+  testWidgets(
+    'SettingsView renders Sources & Plugins and toggles plugin + Smart Replace',
+    (tester) async {
+      var localEnabled = true;
+      var smartReplace = true;
+      final controller = PlayerController(
+        pluginsProvider: () => [
+          (
+            manifest: const PluginManifest(
+              id: 'local',
+              name: 'Local Library',
+              version: '1.0.0',
+              capabilities: {PluginCapability.contentResolver},
+            ),
+            enabled: localEnabled,
           ),
-          enabled: localEnabled,
-        ),
-      ],
-      onTogglePlugin: (id, enabled) {
-        if (id == 'local') localEnabled = enabled;
-      },
-      initialSmartReplaceEnabled: smartReplace,
-      onToggleSmartReplace: (enabled) => smartReplace = enabled,
-    );
-    addTearDown(controller.dispose);
+        ],
+        onTogglePlugin: (id, enabled) {
+          if (id == 'local') localEnabled = enabled;
+        },
+        initialSmartReplaceEnabled: smartReplace,
+        onToggleSmartReplace: (enabled) => smartReplace = enabled,
+      );
+      addTearDown(controller.dispose);
 
-    await tester.pumpWidget(_wrap(SettingsView(controller: controller)));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(_wrap(SettingsView(controller: controller)));
+      await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(
-      find.text('Sources & Plugins'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Sources & Plugins'), findsOneWidget);
-    expect(find.text('Local Library'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Sources & Plugins'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Sources & Plugins'), findsOneWidget);
+      expect(find.text('Local Library'), findsOneWidget);
 
-    await tester.ensureVisible(find.byKey(const Key('smart_replace_switch')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('smart_replace_switch')));
-    await tester.pumpAndSettle();
-    expect(smartReplace, isFalse);
+      await tester.ensureVisible(find.byKey(const Key('smart_replace_switch')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('smart_replace_switch')));
+      await tester.pumpAndSettle();
+      expect(smartReplace, isFalse);
 
-    await tester.ensureVisible(find.byKey(const Key('plugin_switch_local')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('plugin_switch_local')));
-    await tester.pumpAndSettle();
-    expect(localEnabled, isFalse);
-  });
+      await tester.ensureVisible(find.byKey(const Key('plugin_switch_local')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('plugin_switch_local')));
+      await tester.pumpAndSettle();
+      expect(localEnabled, isFalse);
+    },
+  );
 
-  testWidgets('SettingsView exposes the About entry for Licenses & Diagnostics', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(800, 2400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'SettingsView exposes the About entry for Licenses & Diagnostics',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    final controller = PlayerController();
-    addTearDown(controller.dispose);
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
 
-    await tester.pumpWidget(_wrap(SettingsView(controller: controller)));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(_wrap(SettingsView(controller: controller)));
+      await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('settings_about_tile')),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('settings_about_tile')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('settings_about_tile')), findsOneWidget);
-  });
+      expect(find.byKey(const Key('settings_about_tile')), findsOneWidget);
+    },
+  );
 
   testWidgets('SettingsView does not overflow at 400px width', (tester) async {
     tester.view.physicalSize = const Size(400, 2600);
@@ -222,9 +220,7 @@ void main() {
     addTearDown(controller.dispose);
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: _wrap(SettingsView(controller: controller)),
-      ),
+      MaterialApp(home: _wrap(SettingsView(controller: controller))),
     );
     await tester.pumpAndSettle();
 
@@ -247,7 +243,10 @@ void main() {
     await tester.pumpAndSettle();
 
     // Type 'loudness' — should filter to sections matching.
-    await tester.enterText(find.byKey(const Key('settings_search_field')), 'loudness');
+    await tester.enterText(
+      find.byKey(const Key('settings_search_field')),
+      'loudness',
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Playback & DSP'), findsOneWidget);
@@ -278,14 +277,15 @@ void main() {
     addTearDown(controller.dispose);
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: _wrap(SettingsView(controller: controller)),
-      ),
+      MaterialApp(home: _wrap(SettingsView(controller: controller))),
     );
     await tester.pumpAndSettle();
 
     // Type 'theme' — should show Appearance & Privacy section but only the Theme style tile.
-    await tester.enterText(find.byKey(const Key('settings_search_field')), 'theme');
+    await tester.enterText(
+      find.byKey(const Key('settings_search_field')),
+      'theme',
+    );
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
@@ -300,7 +300,10 @@ void main() {
     expect(find.text('Fetch missing album posters online'), findsNothing);
 
     // Type 'loudness' — should show Playback & DSP section but only the loudness tile.
-    await tester.enterText(find.byKey(const Key('settings_search_field')), 'loudness');
+    await tester.enterText(
+      find.byKey(const Key('settings_search_field')),
+      'loudness',
+    );
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
@@ -327,13 +330,14 @@ void main() {
     addTearDown(controller.dispose);
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: _wrap(SettingsView(controller: controller)),
-      ),
+      MaterialApp(home: _wrap(SettingsView(controller: controller))),
     );
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byKey(const Key('settings_search_field')), 'nonexistentxyz');
+    await tester.enterText(
+      find.byKey(const Key('settings_search_field')),
+      'nonexistentxyz',
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Playback & DSP'), findsNothing);

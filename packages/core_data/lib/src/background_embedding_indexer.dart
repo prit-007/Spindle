@@ -15,9 +15,9 @@ final class BackgroundEmbeddingIndexer {
     EmbeddingExtractor? extractor,
     this.batchSize = 16,
     this.modelVersion = 'acoustic-v1',
-  })  : _library = libraryRepository,
-        _embeddings = embeddingRepository,
-        _extractor = extractor ?? _defaultMetadataAcousticFallback;
+  }) : _library = libraryRepository,
+       _embeddings = embeddingRepository,
+       _extractor = extractor ?? _defaultMetadataAcousticFallback;
 
   final LibraryRepository _library;
   final EmbeddingRepository _embeddings;

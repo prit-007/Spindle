@@ -3,12 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'track_artwork.dart';
 
 /// Identifies the origin surface so duplicate tracks on screen never collide.
-enum HeroOrigin {
-  miniPlayer,
-  homeHeroCarousel,
-  albumHeader,
-  nowPlaying,
-}
+enum HeroOrigin { miniPlayer, homeHeroCarousel, albumHeader, nowPlaying }
 
 /// Builds a surface-scoped hero tag so the same track mounted simultaneously
 /// in `HomeView`, `LibraryView` (kept alive inside `IndexedStack`), and
@@ -101,32 +96,31 @@ class SharedArtworkHero extends StatelessWidget {
       tag: tag,
       createRectTween: (Rect? begin, Rect? end) =>
           RectTween(begin: begin, end: end),
-      flightShuttleBuilder: (
-        BuildContext flightContext,
-        Animation<double> animation,
-        HeroFlightDirection flightDirection,
-        BuildContext fromHeroContext,
-        BuildContext toHeroContext,
-      ) {
-        final fromHero = fromHeroContext.widget as Hero;
-        final toHero = toHeroContext.widget as Hero;
-        final startRadius =
-            flightDirection == HeroFlightDirection.push
+      flightShuttleBuilder:
+          (
+            BuildContext flightContext,
+            Animation<double> animation,
+            HeroFlightDirection flightDirection,
+            BuildContext fromHeroContext,
+            BuildContext toHeroContext,
+          ) {
+            final fromHero = fromHeroContext.widget as Hero;
+            final toHero = toHeroContext.widget as Hero;
+            final startRadius = flightDirection == HeroFlightDirection.push
                 ? borderRadius
                 : 24.0;
-        final endRadius =
-            flightDirection == HeroFlightDirection.push
+            final endRadius = flightDirection == HeroFlightDirection.push
                 ? 24.0
                 : borderRadius;
-        return _HeroFlightShuttle(
-          animation: animation,
-          flightDirection: flightDirection,
-          fromHeroChild: fromHero.child,
-          toHeroChild: toHero.child,
-          startRadius: startRadius,
-          endRadius: endRadius,
-        );
-      },
+            return _HeroFlightShuttle(
+              animation: animation,
+              flightDirection: flightDirection,
+              fromHeroChild: fromHero.child,
+              toHeroChild: toHero.child,
+              startRadius: startRadius,
+              endRadius: endRadius,
+            );
+          },
       child: child,
     );
   }

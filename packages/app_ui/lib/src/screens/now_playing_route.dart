@@ -12,27 +12,23 @@ class NowPlayingPageRoute<T> extends PageRouteBuilder<T> {
     required WidgetBuilder builder,
     bool reducedMotion = false,
   }) : super(
-          opaque: false,
-          barrierDismissible: false,
-          transitionDuration: reducedMotion
-              ? const Duration(milliseconds: 120)
-              : const Duration(milliseconds: 340),
-          reverseTransitionDuration: reducedMotion
-              ? const Duration(milliseconds: 120)
-              : const Duration(milliseconds: 280),
-          pageBuilder: (context, animation, secondaryAnimation) =>
-              builder(context),
-          transitionsBuilder:
-              (context, animation, secondaryAnimation, child) {
-            final curved = CurvedAnimation(
-              parent: animation,
-              curve: Curves.easeOutCubic,
-              reverseCurve: Curves.easeInCubic,
-            );
-            return FadeTransition(
-              opacity: curved,
-              child: child,
-            );
-          },
-        );
+         opaque: false,
+         barrierDismissible: false,
+         transitionDuration: reducedMotion
+             ? const Duration(milliseconds: 120)
+             : const Duration(milliseconds: 340),
+         reverseTransitionDuration: reducedMotion
+             ? const Duration(milliseconds: 120)
+             : const Duration(milliseconds: 280),
+         pageBuilder: (context, animation, secondaryAnimation) =>
+             builder(context),
+         transitionsBuilder: (context, animation, secondaryAnimation, child) {
+           final curved = CurvedAnimation(
+             parent: animation,
+             curve: Curves.easeOutCubic,
+             reverseCurve: Curves.easeInCubic,
+           );
+           return FadeTransition(opacity: curved, child: child);
+         },
+       );
 }

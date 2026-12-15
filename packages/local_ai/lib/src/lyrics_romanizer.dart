@@ -1,4 +1,3 @@
-
 /// Romanizes CJK text to romaji using a deterministic character map.
 ///
 /// Currently supports Japanese hiragana and katakana. Other characters are

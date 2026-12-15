@@ -18,7 +18,7 @@ class ForYouView extends StatelessWidget {
 
   final PlayerController controller;
   final void Function(String albumTitle, List<Track> tracks, [Rect? sourceRect])
-      onOpenAlbum;
+  onOpenAlbum;
 
   @override
   Widget build(BuildContext context) {
@@ -92,7 +92,9 @@ class ForYouView extends StatelessWidget {
                         child: FTile(
                           prefix: TrackArtwork(
                             uri: controller.resolvedArtworkUri(track),
-                            thumbnailUri: controller.resolvedThumbnailUri(track),
+                            thumbnailUri: controller.resolvedThumbnailUri(
+                              track,
+                            ),
                             size: 42,
                             borderRadius: 10,
                             colorSeed: track.album ?? track.artist,
@@ -135,7 +137,9 @@ class ForYouView extends StatelessWidget {
                         child: FTile(
                           prefix: TrackArtwork(
                             uri: controller.resolvedArtworkUri(track),
-                            thumbnailUri: controller.resolvedThumbnailUri(track),
+                            thumbnailUri: controller.resolvedThumbnailUri(
+                              track,
+                            ),
                             size: 42,
                             borderRadius: 10,
                             colorSeed: track.album ?? track.artist,

@@ -106,9 +106,7 @@ class DownloadManager {
         await for (final chunk in response.stream) {
           sink.add(chunk);
           received += chunk.length;
-          final progress = total > 0
-              ? (received / total).clamp(0.0, 1.0)
-              : 0.0;
+          final progress = total > 0 ? (received / total).clamp(0.0, 1.0) : 0.0;
           if (progress - lastReported >= 0.01 || progress >= 1.0) {
             lastReported = progress;
             _emit(

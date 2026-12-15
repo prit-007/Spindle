@@ -18,18 +18,21 @@ void main() {
     expect(await repo.allPlaylists(), isEmpty);
   });
 
-  test('createPlaylist creates a playlist and it appears in allPlaylists', () async {
-    final p = await repo.createPlaylist('My Mix');
-    expect(p.id, 'My Mix');
-    expect(p.name, 'My Mix');
-    expect(p.tracks, isEmpty);
-    expect(p.createdAt, isNotNull);
-    expect(p.updatedAt, isNotNull);
+  test(
+    'createPlaylist creates a playlist and it appears in allPlaylists',
+    () async {
+      final p = await repo.createPlaylist('My Mix');
+      expect(p.id, 'My Mix');
+      expect(p.name, 'My Mix');
+      expect(p.tracks, isEmpty);
+      expect(p.createdAt, isNotNull);
+      expect(p.updatedAt, isNotNull);
 
-    final all = await repo.allPlaylists();
-    expect(all, hasLength(1));
-    expect(all.first.id, 'My Mix');
-  });
+      final all = await repo.allPlaylists();
+      expect(all, hasLength(1));
+      expect(all.first.id, 'My Mix');
+    },
+  );
 
   test('createPlaylist rejects empty name', () async {
     expect(() => repo.createPlaylist(''), throwsA(isA<ArgumentError>()));
@@ -47,13 +50,10 @@ void main() {
 
   test('playlist returns the playlist with its tracks', () async {
     await repo.createPlaylist('My Mix');
-    await repo.setTracks(
-      'My Mix',
-      [
-        sampleTrack('a', title: 'Track A'),
-        sampleTrack('b', title: 'Track B'),
-      ],
-    );
+    await repo.setTracks('My Mix', [
+      sampleTrack('a', title: 'Track A'),
+      sampleTrack('b', title: 'Track B'),
+    ]);
 
     final p = await repo.playlist('My Mix');
     expect(p, isNotNull);
@@ -64,10 +64,11 @@ void main() {
 
   test('setTracks replaces all tracks in order', () async {
     await repo.createPlaylist('My Mix');
-    await repo.setTracks(
-      'My Mix',
-      [sampleTrack('a'), sampleTrack('b'), sampleTrack('c')],
-    );
+    await repo.setTracks('My Mix', [
+      sampleTrack('a'),
+      sampleTrack('b'),
+      sampleTrack('c'),
+    ]);
 
     await repo.setTracks('My Mix', [sampleTrack('z'), sampleTrack('y')]);
 
@@ -77,20 +78,18 @@ void main() {
   });
 
   test('setTracks returns false for missing playlist', () async {
-    expect(
-      await repo.setTracks('nope', [sampleTrack('a')]),
-      isFalse,
-    );
+    expect(await repo.setTracks('nope', [sampleTrack('a')]), isFalse);
   });
 
   test('addTracks appends and skips duplicates', () async {
     await repo.createPlaylist('My Mix');
     await repo.setTracks('My Mix', [sampleTrack('a'), sampleTrack('b')]);
 
-    final added = await repo.addTracks(
-      'My Mix',
-      [sampleTrack('b'), sampleTrack('c'), sampleTrack('d')],
-    );
+    final added = await repo.addTracks('My Mix', [
+      sampleTrack('b'),
+      sampleTrack('c'),
+      sampleTrack('d'),
+    ]);
     expect(added, 2); // b is duplicate, only c and d added
 
     final p = await repo.playlist('My Mix');
@@ -111,10 +110,11 @@ void main() {
 
   test('removeTrack removes the track and returns true', () async {
     await repo.createPlaylist('My Mix');
-    await repo.setTracks(
-      'My Mix',
-      [sampleTrack('a'), sampleTrack('b'), sampleTrack('c')],
-    );
+    await repo.setTracks('My Mix', [
+      sampleTrack('a'),
+      sampleTrack('b'),
+      sampleTrack('c'),
+    ]);
 
     expect(await repo.removeTrack('My Mix', 'b'), isTrue);
     final p = await repo.playlist('My Mix');
@@ -130,10 +130,11 @@ void main() {
 
   test('reorderTrack moves a track to a new position', () async {
     await repo.createPlaylist('My Mix');
-    await repo.setTracks(
-      'My Mix',
-      [sampleTrack('a'), sampleTrack('b'), sampleTrack('c')],
-    );
+    await repo.setTracks('My Mix', [
+      sampleTrack('a'),
+      sampleTrack('b'),
+      sampleTrack('c'),
+    ]);
 
     expect(await repo.reorderTrack('My Mix', 2, 0), isTrue);
     final p = await repo.playlist('My Mix');

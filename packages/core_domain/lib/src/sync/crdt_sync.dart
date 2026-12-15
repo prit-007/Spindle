@@ -114,9 +114,9 @@ final class OrSet<T> {
 
   /// Current active elements in the set.
   Set<T> get elements => {
-        for (final entry in _adds.entries)
-          if (entry.value.isNotEmpty) entry.key,
-      };
+    for (final entry in _adds.entries)
+      if (entry.value.isNotEmpty) entry.key,
+  };
 
   /// Serializes this OR-Set state into a compact JSONL string for Syncthing/WebDAV.
   String toJsonLines(String Function(T value) encodeValue) {

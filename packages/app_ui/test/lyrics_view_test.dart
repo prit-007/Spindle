@@ -43,7 +43,9 @@ void main() {
       final rtlText = tester.widget<Text>(find.text('جان سے گزرتے ہیں'));
       expect(rtlText.textDirection, TextDirection.rtl);
 
-      final devanagariText = tester.widget<Text>(find.text('जान से गुज़रते हैं'));
+      final devanagariText = tester.widget<Text>(
+        find.text('जान से गुज़रते हैं'),
+      );
       expect(devanagariText.textDirection, TextDirection.ltr);
 
       await tester.tap(find.text('夜に駆ける'));
@@ -63,12 +65,7 @@ void main() {
     );
 
     await tester.pumpWidget(
-      _wrap(
-        LyricsView(
-          lyrics: lyrics,
-          position: const Duration(seconds: 2),
-        ),
-      ),
+      _wrap(LyricsView(lyrics: lyrics, position: const Duration(seconds: 2))),
     );
     await tester.pump(const Duration(milliseconds: 100));
 

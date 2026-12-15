@@ -12,11 +12,8 @@ final class AppLocalizations {
   static final AppLocalizations _hi = AppLocalizations('hi');
   static final AppLocalizations _gu = AppLocalizations('gu');
 
-  static final Map<String, AppLocalizations> _localizedValues = <String, AppLocalizations>{
-    'en': _en,
-    'hi': _hi,
-    'gu': _gu,
-  };
+  static final Map<String, AppLocalizations> _localizedValues =
+      <String, AppLocalizations>{'en': _en, 'hi': _hi, 'gu': _gu};
 
   final String localeName;
 

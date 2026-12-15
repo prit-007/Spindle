@@ -34,11 +34,7 @@ enum _SearchEntityFilter {
 }
 
 class SearchView extends StatefulWidget {
-  const SearchView({
-    required this.controller,
-    this.onOpenAlbum,
-    super.key,
-  });
+  const SearchView({required this.controller, this.onOpenAlbum, super.key});
 
   final PlayerController controller;
   final void Function(String albumTitle, List<Track> tracks)? onOpenAlbum;
@@ -132,34 +128,34 @@ class _SearchViewState extends State<SearchView> {
       _SearchScope.offline => _localResults,
       _SearchScope.online => _onlineResults,
       _SearchScope.stations => () {
-          final q = _query.trim().toLowerCase();
-          final seen = <String>{};
-          final stations = <Track>[
-            for (final t in widget.controller.libraryTracks)
-              if (t.isLiveStream && seen.add('${t.sourceId}:${t.id}')) t,
-            for (final t in widget.controller.radioStations)
-              if (seen.add('${t.sourceId}:${t.id}')) t,
-          ];
-          if (q.isEmpty) return stations;
-          return stations
-              .where(
-                (t) =>
-                    t.title.toLowerCase().contains(q) ||
-                    t.artist.toLowerCase().contains(q) ||
-                    (t.album?.toLowerCase().contains(q) ?? false),
-              )
-              .toList(growable: false);
-        }(),
+        final q = _query.trim().toLowerCase();
+        final seen = <String>{};
+        final stations = <Track>[
+          for (final t in widget.controller.libraryTracks)
+            if (t.isLiveStream && seen.add('${t.sourceId}:${t.id}')) t,
+          for (final t in widget.controller.radioStations)
+            if (seen.add('${t.sourceId}:${t.id}')) t,
+        ];
+        if (q.isEmpty) return stations;
+        return stations
+            .where(
+              (t) =>
+                  t.title.toLowerCase().contains(q) ||
+                  t.artist.toLowerCase().contains(q) ||
+                  (t.album?.toLowerCase().contains(q) ?? false),
+            )
+            .toList(growable: false);
+      }(),
       _SearchScope.all => () {
-          final seen = <String>{
-            for (final t in _localResults) '${t.sourceId}:${t.id}',
-          };
-          return [
-            ..._localResults,
-            for (final t in _onlineResults)
-              if (seen.add('${t.sourceId}:${t.id}')) t,
-          ];
-        }(),
+        final seen = <String>{
+          for (final t in _localResults) '${t.sourceId}:${t.id}',
+        };
+        return [
+          ..._localResults,
+          for (final t in _onlineResults)
+            if (seen.add('${t.sourceId}:${t.id}')) t,
+        ];
+      }(),
     };
   }
 
@@ -192,7 +188,11 @@ class _SearchViewState extends State<SearchView> {
     for (final t in tracks) {
       final parsed = MultiArtistParser.parse(MetadataCleaner.clean(t.artist));
       final names = parsed.isEmpty
-          ? [MultiArtistParser.normalizeDisplay(MetadataCleaner.clean(t.artist))]
+          ? [
+              MultiArtistParser.normalizeDisplay(
+                MetadataCleaner.clean(t.artist),
+              ),
+            ]
           : parsed;
       for (final name in names) {
         if (q.isNotEmpty &&
@@ -360,7 +360,11 @@ class _SearchViewState extends State<SearchView> {
                     Row(
                       key: const Key('online_search_loader'),
                       children: [
-                        Icon(FLucideIcons.loaderCircle, size: 14, color: accent),
+                        Icon(
+                          FLucideIcons.loaderCircle,
+                          size: 14,
+                          color: accent,
+                        ),
                         const SizedBox(width: 8),
                         Text(
                           'Searching online sources…',
@@ -559,14 +563,16 @@ class _SearchViewState extends State<SearchView> {
                                               .resolvedThumbnailUri(track),
                                           size: 42,
                                           borderRadius: 10,
-                                          colorSeed: track.album ?? track.artist,
+                                          colorSeed:
+                                              track.album ?? track.artist,
                                         ),
                                         details: Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
                                             if (track.sourceId != 'local') ...[
                                               FBadge(
-                                                variant: FBadgeVariant.secondary,
+                                                variant:
+                                                    FBadgeVariant.secondary,
                                                 child: Text(
                                                   track.sourceId.toUpperCase(),
                                                 ),
@@ -620,17 +626,17 @@ class _SearchViewState extends State<SearchView> {
                                                   ],
                                                 ),
                                               ],
-                                              builder: (
-                                                context,
-                                                popoverController,
-                                                _,
-                                              ) =>
-                                                  FButton.icon(
+                                              builder:
+                                                  (
+                                                    context,
+                                                    popoverController,
+                                                    _,
+                                                  ) => FButton.icon(
                                                     variant:
                                                         FButtonVariant.ghost,
                                                     size: FButtonSizeVariant.xs,
-                                                    onPress:
-                                                        popoverController.toggle,
+                                                    onPress: popoverController
+                                                        .toggle,
                                                     child: const Icon(
                                                       FLucideIcons
                                                           .ellipsisVertical,
@@ -640,8 +646,8 @@ class _SearchViewState extends State<SearchView> {
                                             ),
                                           ],
                                         ),
-                                        onPress: () => widget.controller
-                                            .playTrack(track),
+                                        onPress: () =>
+                                            widget.controller.playTrack(track),
                                       ),
                                     ),
                                   ),

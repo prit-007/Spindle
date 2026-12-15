@@ -140,7 +140,8 @@ final class PlaybackCoordinator {
 
   /// Wall-clock time remaining for a timed sleep timer; null for end-of-track
   /// plans or when no timer is active.
-  Duration? get sleepTimerRemaining => _sleepTimerPlan?.remaining(DateTime.now());
+  Duration? get sleepTimerRemaining =>
+      _sleepTimerPlan?.remaining(DateTime.now());
 
   /// Whether the active sleep timer is an end-of-track plan.
   bool get isSleepTimerEndOfTrack => _sleepTimerPlan?.isEndOfTrack ?? false;
@@ -163,10 +164,16 @@ final class PlaybackCoordinator {
 
   /// Starts a timed sleep timer that fires after [duration] and applies a
   /// logarithmic volume taper across the final [fadeWindow].
-  void startSleepTimer(Duration duration, {Duration fadeWindow = const Duration(seconds: 15)}) {
+  void startSleepTimer(
+    Duration duration, {
+    Duration fadeWindow = const Duration(seconds: 15),
+  }) {
     cancelSleepTimer();
-    _sleepTimerPlan = SleepTimerPlan.timed(DateTime.now(), duration,
-        fadeWindow: fadeWindow);
+    _sleepTimerPlan = SleepTimerPlan.timed(
+      DateTime.now(),
+      duration,
+      fadeWindow: fadeWindow,
+    );
     _sleepTimerVolumeController.add(1.0);
 
     _sleepTimer = Timer.periodic(const Duration(seconds: 1), (_) {

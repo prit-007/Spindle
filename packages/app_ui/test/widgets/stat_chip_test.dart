@@ -16,13 +16,7 @@ Widget _wrap(Widget child) {
 void main() {
   testWidgets('StatChip renders icon, value, and label', (tester) async {
     await tester.pumpWidget(
-      _wrap(
-        const StatChip(
-          label: 'Backups',
-          value: '3',
-          icon: Icons.save,
-        ),
-      ),
+      _wrap(const StatChip(label: 'Backups', value: '3', icon: Icons.save)),
     );
 
     expect(find.text('Backups'), findsOneWidget);

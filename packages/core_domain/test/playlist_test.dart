@@ -70,7 +70,11 @@ void main() {
     });
 
     test('toString includes id, name, and track count', () {
-      final p = Playlist(id: 'p1', name: 'Mix', tracks: [_track('a'), _track('b')]);
+      final p = Playlist(
+        id: 'p1',
+        name: 'Mix',
+        tracks: [_track('a'), _track('b')],
+      );
       expect(p.toString(), contains('p1'));
       expect(p.toString(), contains('Mix'));
       expect(p.toString(), contains('2 tracks'));

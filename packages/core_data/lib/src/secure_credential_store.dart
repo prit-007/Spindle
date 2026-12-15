@@ -24,11 +24,11 @@ final class OpenSubsonicCredentials {
   final String salt;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'baseUrl': baseUrl,
-        'username': username,
-        'token': token,
-        'salt': salt,
-      };
+    'baseUrl': baseUrl,
+    'username': username,
+    'token': token,
+    'salt': salt,
+  };
 }
 
 /// Persistence boundary for plugin credentials.
@@ -95,11 +95,8 @@ final class SecureCredentialStore implements CredentialStore {
   final SecureKeyValueStorage _storage;
 
   @override
-  Future<void> saveOpenSubsonic(OpenSubsonicCredentials credentials) =>
-      _storage.write(
-        key: _openSubsonicKey,
-        value: jsonEncode(credentials.toJson()),
-      );
+  Future<void> saveOpenSubsonic(OpenSubsonicCredentials credentials) => _storage
+      .write(key: _openSubsonicKey, value: jsonEncode(credentials.toJson()));
 
   @override
   Future<OpenSubsonicCredentials?> loadOpenSubsonic() async {

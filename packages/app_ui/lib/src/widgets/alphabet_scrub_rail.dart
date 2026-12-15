@@ -151,8 +151,7 @@ class _AlphabetScrubRailState extends State<AlphabetScrubRail> {
                         ),
                         child: RepaintBoundary(
                           child: Column(
-                            mainAxisAlignment:
-                                MainAxisAlignment.spaceEvenly,
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                             children: [
                               for (final label in widget.labels)
                                 Flexible(
@@ -160,10 +159,10 @@ class _AlphabetScrubRailState extends State<AlphabetScrubRail> {
                                     fit: BoxFit.scaleDown,
                                     child: AnimatedDefaultTextStyle(
                                       duration: const Duration(
-                                          milliseconds: 120),
+                                        milliseconds: 120,
+                                      ),
                                       style: TextStyle(
-                                        fontSize:
-                                            highlighted == label ? 11 : 9,
+                                        fontSize: highlighted == label ? 11 : 9,
                                         fontWeight: highlighted == label
                                             ? FontWeight.w900
                                             : FontWeight.w600,

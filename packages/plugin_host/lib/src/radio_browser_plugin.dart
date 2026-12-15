@@ -7,12 +7,15 @@ import 'no_lyrics_plugin_mixin.dart';
 import 'plugin_security.dart';
 
 /// Community Radio Browser live radio directory [MusicProviderPlugin].
-class RadioBrowserPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
+class RadioBrowserPlugin
+    with NoLyricsPluginMixin
+    implements MusicProviderPlugin {
   RadioBrowserPlugin({AllowlistedHttpClient? httpClient})
-      : _http = httpClient ??
-            AllowlistedHttpClient(
-              allowedDomains: const {'all.api.radio-browser.info'},
-            );
+    : _http =
+          httpClient ??
+          AllowlistedHttpClient(
+            allowedDomains: const {'all.api.radio-browser.info'},
+          );
 
   final AllowlistedHttpClient _http;
 
@@ -53,7 +56,8 @@ class RadioBrowserPlugin with NoLyricsPluginMixin implements MusicProviderPlugin
     return list
         .whereType<Map<String, dynamic>>()
         .map((station) {
-          final streamUrl = station['url_resolved']?.toString() ??
+          final streamUrl =
+              station['url_resolved']?.toString() ??
               station['url']?.toString() ??
               '';
           final favicon = station['favicon']?.toString();
@@ -88,7 +92,6 @@ class RadioBrowserPlugin with NoLyricsPluginMixin implements MusicProviderPlugin
     }
     return ResolvedStream(url: parsed, quality: preferred);
   }
-
 
   @override
   Future<List<Track>> fetchChartOrFeed(String feedId) =>

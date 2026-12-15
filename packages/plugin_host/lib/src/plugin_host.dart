@@ -79,9 +79,9 @@ class PluginHost {
   }
 
   List<({PluginManifest manifest, bool enabled})> get registeredPlugins => [
-        for (final entry in _plugins.values)
-          (manifest: entry.plugin.manifest, enabled: entry.enabled),
-      ];
+    for (final entry in _plugins.values)
+      (manifest: entry.plugin.manifest, enabled: entry.enabled),
+  ];
 
   Future<List<Track>> searchTracks(
     String pluginId,
@@ -137,10 +137,7 @@ class PluginHost {
     return _runWithTimeout(pluginId, () => plugin.fetchChartOrFeed(feedId));
   }
 
-  Future<List<Track>> searchAll(
-    String query, {
-    int limitPerPlugin = 15,
-  }) async {
+  Future<List<Track>> searchAll(String query, {int limitPerPlugin = 15}) async {
     final results = <Track>[];
     for (final entry in _orderedEntries) {
       if (!entry.enabled) continue;
@@ -337,10 +334,12 @@ class PluginHost {
     for (final candidate in candidates) {
       final candidateTitle = _normalizeTitle(candidate.title);
       final candidateArtist = candidate.artist.trim().toLowerCase();
-      final titleMatches = candidateTitle == normalizedTitle ||
+      final titleMatches =
+          candidateTitle == normalizedTitle ||
           candidateTitle.contains(normalizedTitle) ||
           normalizedTitle.contains(candidateTitle);
-      final artistMatches = candidateArtist == normalizedArtist ||
+      final artistMatches =
+          candidateArtist == normalizedArtist ||
           candidateArtist.contains(normalizedArtist) ||
           normalizedArtist.contains(candidateArtist);
       final durationDiff =

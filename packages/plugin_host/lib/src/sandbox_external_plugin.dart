@@ -15,9 +15,10 @@ class SandboxExternalPlugin implements MusicProviderPlugin {
     this._onResolve,
     this._onFetchLyrics,
     this._onFetchChart,
-  })  : httpBridge = httpBridge ??
-            SandboxHttpBridge(allowedDomains: bundle.manifest.allowedDomains),
-        _configProvider = configProvider ?? _emptyConfig;
+  }) : httpBridge =
+           httpBridge ??
+           SandboxHttpBridge(allowedDomains: bundle.manifest.allowedDomains),
+       _configProvider = configProvider ?? _emptyConfig;
 
   static Map<String, String> _emptyConfig() => const {};
 
@@ -29,23 +30,27 @@ class SandboxExternalPlugin implements MusicProviderPlugin {
     Map<String, String> config,
     String query,
     int limit,
-  )? _onSearch;
+  )?
+  _onSearch;
   final Future<ResolvedStream> Function(
     SandboxHttpBridge bridge,
     Map<String, String> config,
     String providerTrackId,
     AudioQuality preferred,
-  )? _onResolve;
+  )?
+  _onResolve;
   final Future<LyricsPayload?> Function(
     SandboxHttpBridge bridge,
     Map<String, String> config,
     Track track,
-  )? _onFetchLyrics;
+  )?
+  _onFetchLyrics;
   final Future<List<Track>> Function(
     SandboxHttpBridge bridge,
     Map<String, String> config,
     String feedId,
-  )? _onFetchChart;
+  )?
+  _onFetchChart;
 
   @override
   PluginManifest get manifest => bundle.manifest;
@@ -66,7 +71,12 @@ class SandboxExternalPlugin implements MusicProviderPlugin {
         'Plugin "${manifest.id}" has no active JS/WASM stream resolver bound.',
       );
     }
-    return _onResolve(httpBridge, _configProvider(), providerTrackId, preferred);
+    return _onResolve(
+      httpBridge,
+      _configProvider(),
+      providerTrackId,
+      preferred,
+    );
   }
 
   @override

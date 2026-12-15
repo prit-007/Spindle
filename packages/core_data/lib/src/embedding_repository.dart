@@ -15,7 +15,9 @@ final class DriftEmbeddingRepository implements EmbeddingRepository {
   Future<void> upsertEmbedding(TrackEmbedding embedding) async {
     final floats = Float32List.fromList(embedding.vector);
     final bytes = floats.buffer.asUint8List();
-    await _db.into(_db.trackEmbeddings).insertOnConflictUpdate(
+    await _db
+        .into(_db.trackEmbeddings)
+        .insertOnConflictUpdate(
           TrackEmbeddingsCompanion.insert(
             trackId: embedding.trackId,
             vectorBlob: bytes,
@@ -27,9 +29,9 @@ final class DriftEmbeddingRepository implements EmbeddingRepository {
 
   @override
   Future<TrackEmbedding?> getEmbedding(String trackId) async {
-    final row = await (_db.select(_db.trackEmbeddings)
-          ..where((t) => t.trackId.equals(trackId)))
-        .getSingleOrNull();
+    final row = await (_db.select(
+      _db.trackEmbeddings,
+    )..where((t) => t.trackId.equals(trackId))).getSingleOrNull();
     if (row == null) return null;
     return TrackEmbedding(
       trackId: row.trackId,
@@ -45,9 +47,7 @@ final class DriftEmbeddingRepository implements EmbeddingRepository {
   @override
   Future<Map<String, List<double>>> allEmbeddings() async {
     final rows = await _db.select(_db.trackEmbeddings).get();
-    return {
-      for (final row in rows) row.trackId: _decodeBlob(row.vectorBlob),
-    };
+    return {for (final row in rows) row.trackId: _decodeBlob(row.vectorBlob)};
   }
 
   static List<double> _decodeBlob(Uint8List bytes) {

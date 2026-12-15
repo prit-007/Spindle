@@ -18,13 +18,13 @@ Widget _wrap(Widget child) {
 }
 
 LyricsPayload get _lyrics => LyricsPayload(
-      lines: const [
-        LyricLine(start: Duration(seconds: 1), text: 'First verse line'),
-        LyricLine(start: Duration(seconds: 4), text: 'Second verse line'),
-        LyricLine(start: Duration(seconds: 7), text: 'Third verse line'),
-      ],
-      source: 'lrclib',
-    );
+  lines: const [
+    LyricLine(start: Duration(seconds: 1), text: 'First verse line'),
+    LyricLine(start: Duration(seconds: 4), text: 'Second verse line'),
+    LyricLine(start: Duration(seconds: 7), text: 'Third verse line'),
+  ],
+  source: 'lrclib',
+);
 
 void main() {
   testWidgets('KaraokeSquircle is the active-line highlight container', (
@@ -57,8 +57,9 @@ void main() {
     final squircle = tester.widget<KaraokeSquircle>(
       find.byType(KaraokeSquircle),
     );
-    final primary =
-        FTheme.of(tester.element(find.byType(KaraokeSquircle))).colors.primary;
+    final primary = FTheme.of(tester.element(find.byType(KaraokeSquircle)))
+        .colors
+        .primary;
     expect(squircle.active, isTrue);
     expect(squircle.color, primary);
 

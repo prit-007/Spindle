@@ -15,10 +15,7 @@ import 'package:app_ui/src/widgets/glass_surface.dart';
 /// tools required. Shows every logged activity (small to big), searchable and
 /// filterable by level, with clear + export/share.
 class LogsView extends StatefulWidget {
-  const LogsView({
-    required this.logger,
-    super.key,
-  });
+  const LogsView({required this.logger, super.key});
 
   final AppLogger logger;
 
@@ -436,10 +433,7 @@ class _ClearLogsDialog extends StatelessWidget {
                 const SizedBox(height: 10),
                 Text(
                   'This will delete all $recordCount log record(s).',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: colors.mutedForeground,
-                  ),
+                  style: TextStyle(fontSize: 13, color: colors.mutedForeground),
                 ),
                 const SizedBox(height: 16),
                 Row(
@@ -593,11 +587,7 @@ class _LogTile extends StatelessWidget {
         record.message ?? '',
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 13,
-          color: colors.foreground,
-          height: 1.3,
-        ),
+        style: TextStyle(fontSize: 13, color: colors.foreground, height: 1.3),
       ),
       suffix: hasDetail
           ? Icon(

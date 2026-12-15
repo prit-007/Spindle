@@ -27,8 +27,7 @@ class FakePlaylistRepository implements PlaylistRepository {
   final Map<String, Playlist> _playlists = {};
 
   @override
-  Future<List<Playlist>> allPlaylists() async =>
-      _playlists.values.toList();
+  Future<List<Playlist>> allPlaylists() async => _playlists.values.toList();
 
   @override
   Future<Playlist?> playlist(String id) async => _playlists[id];
@@ -128,23 +127,16 @@ class FakePlaylistRepository implements PlaylistRepository {
 }
 
 void main() {
-  testWidgets('renders playlist name, track count, and tracks', (
-    tester,
-  ) async {
+  testWidgets('renders playlist name, track count, and tracks', (tester) async {
     final controller = PlayerController(
       playlistRepository: FakePlaylistRepository(),
     );
     addTearDown(controller.dispose);
     await controller.createPlaylist('My Mix');
-    await controller.addTracksToPlaylist(
-      'My Mix',
-      [_track('a'), _track('b')],
-    );
+    await controller.addTracksToPlaylist('My Mix', [_track('a'), _track('b')]);
 
     await tester.pumpWidget(
-      _wrap(
-        PlaylistView(controller: controller, playlistId: 'My Mix'),
-      ),
+      _wrap(PlaylistView(controller: controller, playlistId: 'My Mix')),
     );
     await tester.pump();
 
@@ -162,9 +154,7 @@ void main() {
     await controller.createPlaylist('Empty');
 
     await tester.pumpWidget(
-      _wrap(
-        PlaylistView(controller: controller, playlistId: 'Empty'),
-      ),
+      _wrap(PlaylistView(controller: controller, playlistId: 'Empty')),
     );
     await tester.pump();
 
@@ -179,15 +169,13 @@ void main() {
     );
     addTearDown(controller.dispose);
     await controller.createPlaylist('My Mix');
-    await controller.addTracksToPlaylist(
-      'My Mix',
-      [_track('a', title: 'Track A'), _track('b', title: 'Track B')],
-    );
+    await controller.addTracksToPlaylist('My Mix', [
+      _track('a', title: 'Track A'),
+      _track('b', title: 'Track B'),
+    ]);
 
     await tester.pumpWidget(
-      _wrap(
-        PlaylistView(controller: controller, playlistId: 'My Mix'),
-      ),
+      _wrap(PlaylistView(controller: controller, playlistId: 'My Mix')),
     );
     await tester.pump();
 
@@ -205,9 +193,7 @@ void main() {
     await controller.createPlaylist('My Mix');
 
     await tester.pumpWidget(
-      _wrap(
-        PlaylistView(controller: controller, playlistId: 'My Mix'),
-      ),
+      _wrap(PlaylistView(controller: controller, playlistId: 'My Mix')),
     );
     await tester.pump();
 
@@ -226,15 +212,12 @@ void main() {
     );
     addTearDown(controller.dispose);
     await controller.createPlaylist('My Mix');
-    await controller.addTracksToPlaylist(
-      'My Mix',
-      [_track('a', title: 'Track A')],
-    );
+    await controller.addTracksToPlaylist('My Mix', [
+      _track('a', title: 'Track A'),
+    ]);
 
     await tester.pumpWidget(
-      _wrap(
-        PlaylistView(controller: controller, playlistId: 'My Mix'),
-      ),
+      _wrap(PlaylistView(controller: controller, playlistId: 'My Mix')),
     );
     await tester.pump();
 
@@ -261,9 +244,7 @@ void main() {
     addTearDown(controller.dispose);
 
     await tester.pumpWidget(
-      _wrap(
-        PlaylistView(controller: controller, playlistId: 'nonexistent'),
-      ),
+      _wrap(PlaylistView(controller: controller, playlistId: 'nonexistent')),
     );
     await tester.pump();
 

@@ -39,11 +39,7 @@ class SkeletonBox extends StatelessWidget {
 /// Automatically disables animation ticks when [liteMode] is `true` or
 /// `MediaQuery.disableAnimationsOf(context)` is enabled.
 class StudioShimmer extends StatefulWidget {
-  const StudioShimmer({
-    required this.child,
-    this.liteMode = false,
-    super.key,
-  });
+  const StudioShimmer({required this.child, this.liteMode = false, super.key});
 
   final Widget child;
   final bool liteMode;
@@ -433,12 +429,13 @@ class PluginsPageSkeleton extends StatelessWidget {
                 Expanded(
                   child: GridView.builder(
                     physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                      maxCrossAxisExtent: 420,
-                      mainAxisExtent: 136,
-                      mainAxisSpacing: 10,
-                      crossAxisSpacing: 10,
-                    ),
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 420,
+                          mainAxisExtent: 136,
+                          mainAxisSpacing: 10,
+                          crossAxisSpacing: 10,
+                        ),
                     itemCount: 4,
                     itemBuilder: (_, _) => FCard(
                       child: Padding(
@@ -456,7 +453,8 @@ class PluginsPageSkeleton extends StatelessWidget {
                                 SizedBox(width: 10),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       SkeletonBox(width: 120, height: 14),
                                       SizedBox(height: 6),

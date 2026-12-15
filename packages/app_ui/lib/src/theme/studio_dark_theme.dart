@@ -27,15 +27,11 @@ FThemeData buildStudioDarkTheme({
   final background = isWalkman
       ? const Color(0xFF0B0B0D)
       : const Color(0xFF090A0D);
-  final surface = isWalkman
-      ? const Color(0xFF131418)
-      : const Color(0xFF12141A);
+  final surface = isWalkman ? const Color(0xFF131418) : const Color(0xFF12141A);
   final elevated = isWalkman
       ? const Color(0xFF1C1E24)
       : const Color(0xFF1A1D26);
-  final border = isWalkman
-      ? const Color(0xFF2B2E38)
-      : const Color(0xFF252936);
+  final border = isWalkman ? const Color(0xFF2B2E38) : const Color(0xFF252936);
   const foreground = Color(0xFFF5F5F7);
   const muted = Color(0xFF9499A6);
 

@@ -4,27 +4,30 @@ import 'package:core_data/core_data.dart';
 import 'package:test/test.dart';
 
 void main() {
-  test('runs the backfill after the scheduled delay and tracks output', () async {
-    var runs = 0;
-    final scheduler = ArtworkBackfillScheduler(
-      runBackfill: () async {
-        runs++;
-        return 3;
-      },
-    );
-    addTearDown(scheduler.dispose);
+  test(
+    'runs the backfill after the scheduled delay and tracks output',
+    () async {
+      var runs = 0;
+      final scheduler = ArtworkBackfillScheduler(
+        runBackfill: () async {
+          runs++;
+          return 3;
+        },
+      );
+      addTearDown(scheduler.dispose);
 
-    scheduler.schedule(after: const Duration(milliseconds: 10));
-    expect(scheduler.isScheduled, isTrue);
-    expect(runs, 0);
+      scheduler.schedule(after: const Duration(milliseconds: 10));
+      expect(scheduler.isScheduled, isTrue);
+      expect(runs, 0);
 
-    await Future<void>.delayed(const Duration(milliseconds: 40));
+      await Future<void>.delayed(const Duration(milliseconds: 40));
 
-    expect(runs, 1);
-    expect(scheduler.isScheduled, isFalse);
-    expect(scheduler.isRunning, isFalse);
-    expect(scheduler.totalGenerated, 3);
-  });
+      expect(runs, 1);
+      expect(scheduler.isScheduled, isFalse);
+      expect(scheduler.isRunning, isFalse);
+      expect(scheduler.totalGenerated, 3);
+    },
+  );
 
   test('coalesces repeated schedule calls into a single run', () async {
     var runs = 0;

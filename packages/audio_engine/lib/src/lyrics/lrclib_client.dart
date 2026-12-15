@@ -110,10 +110,8 @@ class LrclibClient {
     String path,
     Map<String, String> queryParameters,
   ) async {
-    final url = Uri.parse(_baseUrl).replace(
-      path: path,
-      queryParameters: queryParameters,
-    );
+    final url = Uri.parse(_baseUrl)
+        .replace(path: path, queryParameters: queryParameters);
     http.Response response;
     try {
       response = await _client.get(url).timeout(const Duration(seconds: 6));
@@ -162,9 +160,7 @@ class LrclibClient {
     return null;
   }
 
-  static final _tagRegExp = RegExp(
-    r'\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]',
-  );
+  static final _tagRegExp = RegExp(r'\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]');
   static final _stripTagsRegExp = RegExp(r'\[[^\]]*\]');
 
   List<LyricLine> _parseLrc(String lrc) {
@@ -186,7 +182,9 @@ class LrclibClient {
         final minutes = int.tryParse(match.group(1) ?? '0') ?? 0;
         final seconds = int.tryParse(match.group(2) ?? '0') ?? 0;
         final frac = match.group(3);
-        final fraction = frac == null ? 0 : int.tryParse(frac.padRight(3, '0')) ?? 0;
+        final fraction = frac == null
+            ? 0
+            : int.tryParse(frac.padRight(3, '0')) ?? 0;
         final start = Duration(
           minutes: minutes,
           seconds: seconds,

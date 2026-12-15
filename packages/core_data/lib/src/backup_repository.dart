@@ -100,10 +100,10 @@ final class BackupRepository {
       for (final row in trackRows)
         if (row['id'] is String) row['id'] as String: row,
     };
-    final playlistRows =
-        (tables['playlists'] as List).cast<Map<String, dynamic>>();
-    final entryRows =
-        (tables['playlist_entries'] as List).cast<Map<String, dynamic>>();
+    final playlistRows = (tables['playlists'] as List)
+        .cast<Map<String, dynamic>>();
+    final entryRows = (tables['playlist_entries'] as List)
+        .cast<Map<String, dynamic>>();
 
     final buf = StringBuffer()..writeln('#EXTM3U');
     for (final pl in playlistRows) {
@@ -155,8 +155,9 @@ final class BackupRepository {
       final tables = (archive['tables'] as Map).cast<String, dynamic>();
 
       if (metadata.checksum != null) {
-        final actualChecksum =
-            sha256.convert(utf8.encode(jsonEncode(tables))).toString();
+        final actualChecksum = sha256
+            .convert(utf8.encode(jsonEncode(tables)))
+            .toString();
         if (actualChecksum != metadata.checksum) {
           return const RestoreResult(
             success: false,
@@ -185,7 +186,8 @@ final class BackupRepository {
 
   Future<List<File>> listBackups(Directory directory) async {
     if (!await directory.exists()) return const [];
-    return directory.listSync()
+    return directory
+        .listSync()
         .whereType<File>()
         .where((f) => f.path.endsWith(extension))
         .toList()

@@ -10,34 +10,32 @@ Widget _wrap(Widget child, {double devicePixelRatio = 3}) {
     data: MediaQueryData(devicePixelRatio: devicePixelRatio),
     child: Directionality(
       textDirection: TextDirection.ltr,
-      child: FTheme(
-        data: buildStudioDarkTheme(touch: true),
-        child: child,
-      ),
+      child: FTheme(data: buildStudioDarkTheme(touch: true), child: child),
     ),
   );
 }
 
 void main() {
-  testWidgets('decodes artwork at device-pixel resolution with both axes capped', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _wrap(
-        TrackArtwork(
-          uri: Uri.file('/tmp/missing-art.png'),
-          size: 44,
-          borderRadius: 8,
+  testWidgets(
+    'decodes artwork at device-pixel resolution with both axes capped',
+    (tester) async {
+      await tester.pumpWidget(
+        _wrap(
+          TrackArtwork(
+            uri: Uri.file('/tmp/missing-art.png'),
+            size: 44,
+            borderRadius: 8,
+          ),
         ),
-      ),
-    );
+      );
 
-    final image = tester.widget<Image>(find.byType(Image));
-    final provider = image.image as ResizeImage;
-    expect(provider.width, 132);
-    expect(provider.height, 132);
-    expect(image.filterQuality, FilterQuality.low);
-  });
+      final image = tester.widget<Image>(find.byType(Image));
+      final provider = image.image as ResizeImage;
+      expect(provider.width, 132);
+      expect(provider.height, 132);
+      expect(image.filterQuality, FilterQuality.low);
+    },
+  );
 
   testWidgets('clamps oversized artwork decoding and keeps medium quality', (
     tester,
@@ -59,48 +57,47 @@ void main() {
     expect(image.filterQuality, FilterQuality.medium);
   });
 
-  testWidgets('prefers thumbnail for small surfaces and full art for large surfaces', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _wrap(
-        const Column(
-          children: [
-            TrackArtwork(
-              uri: null,
-              thumbnailUri: null,
-              size: 44,
-            ),
-          ],
+  testWidgets(
+    'prefers thumbnail for small surfaces and full art for large surfaces',
+    (tester) async {
+      await tester.pumpWidget(
+        _wrap(
+          const Column(
+            children: [TrackArtwork(uri: null, thumbnailUri: null, size: 44)],
+          ),
         ),
-      ),
-    );
+      );
 
-    await tester.pumpWidget(
-      _wrap(
-        TrackArtwork(
-          uri: Uri.file('/tmp/full-art.png'),
-          thumbnailUri: Uri.file('/tmp/thumb-art.png'),
-          size: 44,
+      await tester.pumpWidget(
+        _wrap(
+          TrackArtwork(
+            uri: Uri.file('/tmp/full-art.png'),
+            thumbnailUri: Uri.file('/tmp/thumb-art.png'),
+            size: 44,
+          ),
         ),
-      ),
-    );
-    var image = tester.widget<Image>(find.byType(Image));
-    expect((image.image as ResizeImage).imageProvider, isA<FileImage>());
-    expect(((image.image as ResizeImage).imageProvider as FileImage).file.path,
-        '/tmp/thumb-art.png');
+      );
+      var image = tester.widget<Image>(find.byType(Image));
+      expect((image.image as ResizeImage).imageProvider, isA<FileImage>());
+      expect(
+        ((image.image as ResizeImage).imageProvider as FileImage).file.path,
+        '/tmp/thumb-art.png',
+      );
 
-    await tester.pumpWidget(
-      _wrap(
-        TrackArtwork(
-          uri: Uri.file('/tmp/full-art.png'),
-          thumbnailUri: Uri.file('/tmp/thumb-art.png'),
-          size: 320,
+      await tester.pumpWidget(
+        _wrap(
+          TrackArtwork(
+            uri: Uri.file('/tmp/full-art.png'),
+            thumbnailUri: Uri.file('/tmp/thumb-art.png'),
+            size: 320,
+          ),
         ),
-      ),
-    );
-    image = tester.widget<Image>(find.byType(Image).first);
-    expect(((image.image as ResizeImage).imageProvider as FileImage).file.path,
-        '/tmp/full-art.png');
-  });
+      );
+      image = tester.widget<Image>(find.byType(Image).first);
+      expect(
+        ((image.image as ResizeImage).imageProvider as FileImage).file.path,
+        '/tmp/full-art.png',
+      );
+    },
+  );
 }

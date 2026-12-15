@@ -178,18 +178,21 @@ void main() {
       expect(AppLogger.kindOf(record), LogKind.playback);
     });
 
-    test('buildExportText bounds output by maxChars and omits oldest events', () {
-      final logger = AppLogger();
-      for (var i = 0; i < 20; i++) {
-        logger.info('event-$i-payload-data');
-      }
+    test(
+      'buildExportText bounds output by maxChars and omits oldest events',
+      () {
+        final logger = AppLogger();
+        for (var i = 0; i < 20; i++) {
+          logger.info('event-$i-payload-data');
+        }
 
-      final text = logger.buildExportText(maxChars: 360);
+        final text = logger.buildExportText(maxChars: 360);
 
-      expect(text.length, lessThanOrEqualTo(360));
-      expect(text, contains('--- older events omitted ---'));
-      expect(text, contains('event-19-payload-data'));
-      expect(text, isNot(contains('event-0-payload-data')));
-    });
+        expect(text.length, lessThanOrEqualTo(360));
+        expect(text, contains('--- older events omitted ---'));
+        expect(text, contains('event-19-payload-data'));
+        expect(text, isNot(contains('event-0-payload-data')));
+      },
+    );
   });
 }

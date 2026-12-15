@@ -48,22 +48,18 @@ final class DriftQueueRepository implements QueueRepository {
       // queue writes happen on the hot playback path and full rows include large
       // waveform blobs; overwriting would also clobber indexer-healed fields.
       await db.batch((batch) {
-        batch.insertAll(
-          db.tracks,
-          [
-            for (final track in queue.tracks)
-              TracksCompanion.insert(
-                id: track.id,
-                sourceId: Value(track.sourceId),
-                uri: Value(track.uri?.toString()),
-                title: track.title,
-                artist: Value(track.artist),
-                album: Value(track.album),
-                durationMs: Value(track.duration.inMilliseconds),
-              ),
-          ],
-          mode: InsertMode.insertOrIgnore,
-        );
+        batch.insertAll(db.tracks, [
+          for (final track in queue.tracks)
+            TracksCompanion.insert(
+              id: track.id,
+              sourceId: Value(track.sourceId),
+              uri: Value(track.uri?.toString()),
+              title: track.title,
+              artist: Value(track.artist),
+              album: Value(track.album),
+              durationMs: Value(track.duration.inMilliseconds),
+            ),
+        ], mode: InsertMode.insertOrIgnore);
       });
 
       await db.delete(db.queueEntries).go();

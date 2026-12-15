@@ -90,10 +90,10 @@ final class MornyeExtensionRuntime implements MusicProviderPlugin {
   @override
   Future<List<Track>> searchTracks(String query, {int limit = 25}) async {
     await load();
-    final raw = await _invokeAny(const ['search', 'customSearch'], [
-      query,
-      limit,
-    ]);
+    final raw = await _invokeAny(
+      const ['search', 'customSearch'],
+      [query, limit],
+    );
     return _tracksFrom(raw);
   }
 
@@ -120,22 +120,20 @@ final class MornyeExtensionRuntime implements MusicProviderPlugin {
   @override
   Future<LyricsPayload?> fetchLyrics(Track track) async {
     await load();
-    final raw = await _invokeAny(const ['getLyrics', 'lyrics'], [
-      _trackToMap(track),
-    ]);
+    final raw = await _invokeAny(
+      const ['getLyrics', 'lyrics'],
+      [_trackToMap(track)],
+    );
     return _lyricsFrom(raw);
   }
 
   @override
   Future<List<Track>> fetchChartOrFeed(String feedId) async {
     await load();
-    final raw = await _invokeAny(const [
-      'getHomeFeed',
-      'getChart',
-      'getFeed',
-    ], [
-      feedId,
-    ]);
+    final raw = await _invokeAny(
+      const ['getHomeFeed', 'getChart', 'getFeed'],
+      [feedId],
+    );
     return _tracksFrom(raw);
   }
 
@@ -225,9 +223,11 @@ final class MornyeExtensionRuntime implements MusicProviderPlugin {
             }
           : const {},
       codec: map['codec']?.toString(),
-      bitrateKbps: (map['bitrate'] as num?)?.round() ??
+      bitrateKbps:
+          (map['bitrate'] as num?)?.round() ??
           (map['bitrateKbps'] as num?)?.round(),
-      sampleRateHz: (map['sampleRate'] as num?)?.round() ??
+      sampleRateHz:
+          (map['sampleRate'] as num?)?.round() ??
           (map['sampleRateHz'] as num?)?.round(),
       isLive: map['isLive'] == true,
       expiresAt: _expiryFrom(map),
@@ -277,8 +277,7 @@ final class MornyeExtensionRuntime implements MusicProviderPlugin {
         lines.add(
           LyricLine(
             start: Duration(
-              milliseconds:
-                  (minutes * 60 * 1000 + seconds * 1000).round(),
+              milliseconds: (minutes * 60 * 1000 + seconds * 1000).round(),
             ),
             text: match.group(3)!.trim(),
           ),
@@ -288,11 +287,7 @@ final class MornyeExtensionRuntime implements MusicProviderPlugin {
     if (lines.isEmpty && (plain == null || plain.isEmpty)) {
       return null;
     }
-    return LyricsPayload(
-      lines: lines,
-      plainText: plain,
-      source: manifest.id,
-    );
+    return LyricsPayload(lines: lines, plainText: plain, source: manifest.id);
   }
 
   static Map<String, dynamic> _trackToMap(Track track) => {

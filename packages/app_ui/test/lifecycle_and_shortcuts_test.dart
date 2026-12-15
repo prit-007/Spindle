@@ -8,31 +8,32 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 
 void main() {
-  testWidgets('MusicPlayerApp does not call onDispose on inactive or paused, only on detached/dispose', (
-    tester,
-  ) async {
-    var disposeCount = 0;
-    final controller = PlayerController();
-    addTearDown(controller.dispose);
+  testWidgets(
+    'MusicPlayerApp does not call onDispose on inactive or paused, only on detached/dispose',
+    (tester) async {
+      var disposeCount = 0;
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
 
-    await tester.pumpWidget(
-      MusicPlayerApp(
-        controller: controller,
-        onDispose: () async => disposeCount++,
-      ),
-    );
-    await tester.pump();
+      await tester.pumpWidget(
+        MusicPlayerApp(
+          controller: controller,
+          onDispose: () async => disposeCount++,
+        ),
+      );
+      await tester.pump();
 
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    await tester.pump();
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    await tester.pump();
-    expect(disposeCount, 0);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(disposeCount, 0);
 
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.detached);
-    await tester.pump();
-    expect(disposeCount, 1);
-  });
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.detached);
+      await tester.pump();
+      expect(disposeCount, 1);
+    },
+  );
 
   testWidgets('resumed lifecycle defers non-urgent work past a quiet window', (
     tester,
@@ -124,10 +125,7 @@ void main() {
 
     final shellTicker = find
         .ancestor(
-          of: find.byKey(
-            const ValueKey('shell_root'),
-            skipOffstage: false,
-          ),
+          of: find.byKey(const ValueKey('shell_root'), skipOffstage: false),
           matching: find.byType(TickerMode, skipOffstage: false),
         )
         .first;

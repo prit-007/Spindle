@@ -12,9 +12,9 @@ final class DriftSmartPlaylistRepository {
   final AppDatabase _db;
 
   Future<List<SmartPlaylist>> all() async {
-    final rows = await (_db.select(_db.smartPlaylists)
-          ..orderBy([(t) => OrderingTerm.desc(t.updatedAtMs)]))
-        .get();
+    final rows = await (_db.select(
+      _db.smartPlaylists,
+    )..orderBy([(t) => OrderingTerm.desc(t.updatedAtMs)])).get();
     return [
       for (final row in rows)
         SmartPlaylist(
@@ -32,7 +32,9 @@ final class DriftSmartPlaylistRepository {
   }
 
   Future<void> save(SmartPlaylist playlist) async {
-    await _db.into(_db.smartPlaylists).insertOnConflictUpdate(
+    await _db
+        .into(_db.smartPlaylists)
+        .insertOnConflictUpdate(
           SmartPlaylistsCompanion.insert(
             id: playlist.id,
             name: playlist.name,

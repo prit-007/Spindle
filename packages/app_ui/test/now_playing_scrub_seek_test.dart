@@ -61,6 +61,9 @@ void main() {
     expect(posMs, closeTo(totalMs * expectedFrac, 2000));
     final barWidget = tester.widget<WaveformSeekbar>(bar);
     expect(barWidget.progress, closeTo(expectedFrac, 0.02));
-    expect(find.text(_formatDuration(Duration(milliseconds: posMs))), findsOneWidget);
+    expect(
+      find.text(_formatDuration(Duration(milliseconds: posMs))),
+      findsOneWidget,
+    );
   });
 }

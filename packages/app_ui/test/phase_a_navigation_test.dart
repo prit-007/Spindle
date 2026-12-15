@@ -6,25 +6,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 
 List<Track> _sampleTracks() => [
-      for (var i = 0; i < 30; i++)
-        Track(
-          id: 't$i',
-          title: 'Track $i',
-          artist: 'Artist ${i % 5}',
-          album: 'Album ${i % 3}',
-          duration: const Duration(minutes: 3),
-          uri: Uri.parse('file:///track_$i.flac'),
-        ),
-      Track(
-        id: 'radio_1',
-        title: 'SomaFM Groove Salad',
-        artist: 'SomaFM',
-        album: 'Live Radio',
-        duration: Duration.zero,
-        uri: Uri.parse('https://ice1.somafm.com/groovesalad-128-mp3'),
-        isLiveStream: true,
-      ),
-    ];
+  for (var i = 0; i < 30; i++)
+    Track(
+      id: 't$i',
+      title: 'Track $i',
+      artist: 'Artist ${i % 5}',
+      album: 'Album ${i % 3}',
+      duration: const Duration(minutes: 3),
+      uri: Uri.parse('file:///track_$i.flac'),
+    ),
+  Track(
+    id: 'radio_1',
+    title: 'SomaFM Groove Salad',
+    artist: 'SomaFM',
+    album: 'Live Radio',
+    duration: Duration.zero,
+    uri: Uri.parse('https://ice1.somafm.com/groovesalad-128-mp3'),
+    isLiveStream: true,
+  ),
+];
 
 void main() {
   testWidgets(
@@ -44,12 +44,48 @@ void main() {
         find.byType(FBottomNavigationBar),
       );
       expect(navBar.children.length, 4);
-      expect(find.descendant(of: find.byType(FBottomNavigationBar), matching: find.text('Home')), findsOneWidget);
-      expect(find.descendant(of: find.byType(FBottomNavigationBar), matching: find.text('Library')), findsOneWidget);
-      expect(find.descendant(of: find.byType(FBottomNavigationBar), matching: find.text('Search')), findsOneWidget);
-      expect(find.descendant(of: find.byType(FBottomNavigationBar), matching: find.text('Settings')), findsOneWidget);
-      expect(find.descendant(of: find.byType(FBottomNavigationBar), matching: find.text('Radio')), findsNothing);
-      expect(find.descendant(of: find.byType(FBottomNavigationBar), matching: find.text('Plugins')), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(FBottomNavigationBar),
+          matching: find.text('Home'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(FBottomNavigationBar),
+          matching: find.text('Library'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(FBottomNavigationBar),
+          matching: find.text('Search'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(FBottomNavigationBar),
+          matching: find.text('Settings'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(FBottomNavigationBar),
+          matching: find.text('Radio'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(FBottomNavigationBar),
+          matching: find.text('Plugins'),
+        ),
+        findsNothing,
+      );
     },
   );
 
@@ -166,8 +202,9 @@ void main() {
 
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump();
-      final libraryFocusNode =
-          tester.widget<FSidebarItem>(libraryItem).focusNode!;
+      final libraryFocusNode = tester
+          .widget<FSidebarItem>(libraryItem)
+          .focusNode!;
       expect(libraryFocusNode.hasFocus, isTrue);
     },
   );
@@ -234,15 +271,19 @@ void main() {
       await tester.tap(find.text('Library').last);
       await tester.pumpAndSettle();
 
-      final libraryScrollable = find.descendant(
-        of: find.byType(LibraryView),
-        matching: find.byType(Scrollable),
-      ).first;
+      final libraryScrollable = find
+          .descendant(
+            of: find.byType(LibraryView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
       await tester.drag(libraryScrollable, const Offset(0, -300));
       await tester.pumpAndSettle();
 
-      final scrolledOffset =
-          tester.state<ScrollableState>(libraryScrollable).position.pixels;
+      final scrolledOffset = tester
+          .state<ScrollableState>(libraryScrollable)
+          .position
+          .pixels;
       expect(scrolledOffset, greaterThan(100));
 
       await tester.tap(find.text('Search').last);
@@ -251,8 +292,10 @@ void main() {
       await tester.tap(find.text('Library').last);
       await tester.pumpAndSettle();
 
-      final restoredOffset =
-          tester.state<ScrollableState>(libraryScrollable).position.pixels;
+      final restoredOffset = tester
+          .state<ScrollableState>(libraryScrollable)
+          .position
+          .pixels;
       expect(restoredOffset, closeTo(scrolledOffset, 1.0));
     },
   );

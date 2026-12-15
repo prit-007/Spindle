@@ -15,9 +15,8 @@ Widget _wrapWithTheme(
   return WidgetsApp(
     color: const Color(0xFF090A0D),
     builder: (context, _) => MediaQuery(
-      data: MediaQuery.of(context).copyWith(
-        textScaler: TextScaler.linear(textScale),
-      ),
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(textScale)),
       child: FTheme(data: theme, child: child),
     ),
   );
@@ -45,7 +44,10 @@ void main() {
 
       expect(find.byType(LyricsView), findsOneWidget);
       expect(find.byType(WaveformSeekbar), findsOneWidget);
-      expect(find.byKey(const Key('play_pause_morph_container')), findsOneWidget);
+      expect(
+        find.byKey(const Key('play_pause_morph_container')),
+        findsOneWidget,
+      );
 
       // Transport sits below LyricsView without overlapping
       final lyricsRect = tester.getRect(find.byType(LyricsView));
@@ -69,7 +71,9 @@ void main() {
       final controller = PlayerController();
       addTearDown(controller.dispose);
 
-      await tester.pumpWidget(_wrapWithTheme(NowPlayingView(controller: controller)));
+      await tester.pumpWidget(
+        _wrapWithTheme(NowPlayingView(controller: controller)),
+      );
       await tester.pumpAndSettle();
 
       // Default tab is Lyrics -> SignalPathGraph absent from main body
@@ -109,7 +113,10 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.byKey(const Key('lyrics_display_mode_segmented')), findsNothing);
+      expect(
+        find.byKey(const Key('lyrics_display_mode_segmented')),
+        findsNothing,
+      );
 
       // 2. Sync button opens offset bar and nudges/resets
       await tester.tap(find.byKey(const Key('lyrics_sync_toggle')));
@@ -149,7 +156,10 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.byKey(const Key('lyrics_display_mode_segmented')), findsOneWidget);
+      expect(
+        find.byKey(const Key('lyrics_display_mode_segmented')),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('lyrics_mode_original')), findsOneWidget);
       expect(find.byKey(const Key('lyrics_mode_romanized')), findsOneWidget);
       expect(find.byKey(const Key('lyrics_mode_translated')), findsNothing);
@@ -185,7 +195,10 @@ void main() {
         const Color(0xFFF59E0B),
       ]) {
         final tint = NowPlayingPalette.resolveTint(raw);
-        final backdrop = NowPlayingPalette.effectiveBackdrop(colors.background, tint);
+        final backdrop = NowPlayingPalette.effectiveBackdrop(
+          colors.background,
+          tint,
+        );
         final inactive = NowPlayingPalette.inactiveLyricColor(
           colors.background,
           tint,
@@ -219,7 +232,9 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(_wrapWithTheme(SettingsView(controller: standard)));
+      await tester.pumpWidget(
+        _wrapWithTheme(SettingsView(controller: standard)),
+      );
       await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(
@@ -227,15 +242,25 @@ void main() {
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.ensureVisible(find.byKey(const Key('motion_animated_background_switch')));
+      await tester.ensureVisible(
+        find.byKey(const Key('motion_animated_background_switch')),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('motion_animated_background_switch')));
-      await tester.ensureVisible(find.byKey(const Key('motion_spectrum_switch')));
+      await tester.tap(
+        find.byKey(const Key('motion_animated_background_switch')),
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('motion_spectrum_switch')),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('motion_spectrum_switch')));
-      await tester.ensureVisible(find.byKey(const Key('motion_breathing_artwork_switch')));
+      await tester.ensureVisible(
+        find.byKey(const Key('motion_breathing_artwork_switch')),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('motion_breathing_artwork_switch')));
+      await tester.tap(
+        find.byKey(const Key('motion_breathing_artwork_switch')),
+      );
       await tester.pumpAndSettle();
 
       expect(standard.animatedBackgroundEnabled, isFalse);

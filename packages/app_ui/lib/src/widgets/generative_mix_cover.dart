@@ -5,10 +5,7 @@ import 'package:flutter/widgets.dart';
 /// Custom-painted concentric geometric vinyl/wave artwork for auto-generated
 /// Sonic Mix cards on the Home dashboard.
 class GenerativeMixCoverPainter extends CustomPainter {
-  const GenerativeMixCoverPainter({
-    required this.accent,
-    required this.seed,
-  });
+  const GenerativeMixCoverPainter({required this.accent, required this.seed});
 
   final Color accent;
   final int seed;
@@ -17,7 +14,10 @@ class GenerativeMixCoverPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final hsl = HSLColor.fromColor(accent);
-    final secondary = hsl.withHue((hsl.hue + 48) % 360).withLightness(0.32).toColor();
+    final secondary = hsl
+        .withHue((hsl.hue + 48) % 360)
+        .withLightness(0.32)
+        .toColor();
     final bgRect = Offset.zero & size;
 
     canvas.drawRect(

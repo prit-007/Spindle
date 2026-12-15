@@ -81,7 +81,9 @@ class PlatformMediaBridge {
 
     unawaited(
       smtcInstance.setPlaybackStatus(
-        snap.isPlaying ? smtc.PlaybackStatus.playing : smtc.PlaybackStatus.paused,
+        snap.isPlaying
+            ? smtc.PlaybackStatus.playing
+            : smtc.PlaybackStatus.paused,
       ),
     );
 
@@ -95,7 +97,9 @@ class PlatformMediaBridge {
               title: track.title,
               artist: track.artist,
               album: track.album,
-              thumbnail: track.thumbnailUri?.toString() ?? track.artworkUri?.toString(),
+              thumbnail:
+                  track.thumbnailUri?.toString() ??
+                  track.artworkUri?.toString(),
             ),
           ),
         );

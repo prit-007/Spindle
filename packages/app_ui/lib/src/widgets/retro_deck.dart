@@ -68,7 +68,9 @@ class _RetroDeckWidgetState extends State<RetroDeckWidget>
         builder: (context, _) => CustomPaint(
           painter: _RetroDeckPainter(
             isCassette: widget.isCassette,
-            angle: disableAnimations ? 0.0 : _spinController.value * 2 * math.pi,
+            angle: disableAnimations
+                ? 0.0
+                : _spinController.value * 2 * math.pi,
             progress: widget.progress.clamp(0.0, 1.0),
             accentColor: widget.accentColor,
             surfaceColor: colors.secondary,
@@ -188,11 +190,7 @@ class _RetroDeckPainter extends CustomPainter {
   void _paintVinyl(Canvas canvas, Size size) {
     final center = Offset(size.width * 0.46, size.height * 0.52);
     final radius = math.min(size.width, size.height) * 0.38;
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()..color = const Color(0xFF0E1015),
-    );
+    canvas.drawCircle(center, radius, Paint()..color = const Color(0xFF0E1015));
     final groovePaint = Paint()
       ..color = foregroundColor.withValues(alpha: 0.10)
       ..style = PaintingStyle.stroke

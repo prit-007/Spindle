@@ -6,37 +6,37 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 
 List<Track> _libraryFixtureTracks() => [
-      Track(
-        id: 'f1',
-        title: 'Alpha Song',
-        artist: 'Artist A',
-        album: 'Album 1',
-        duration: const Duration(minutes: 3),
-        uri: Uri.parse('file:///alpha.flac'),
-        format: 'FLAC',
-        sourceId: 'local',
-      ),
-      Track(
-        id: 'f2',
-        title: 'Beta Song',
-        artist: 'Artist B',
-        album: 'Album 2',
-        duration: const Duration(minutes: 4),
-        uri: Uri.parse('file:///beta.mp3'),
-        format: 'MP3',
-        sourceId: 'subsonic',
-      ),
-      Track(
-        id: 'f3',
-        title: 'कबीरा',
-        artist: 'Arijit Singh',
-        album: 'YJHD',
-        duration: const Duration(minutes: 4),
-        uri: Uri.parse('file:///kabira.flac'),
-        format: 'FLAC',
-        sourceId: 'local',
-      ),
-    ];
+  Track(
+    id: 'f1',
+    title: 'Alpha Song',
+    artist: 'Artist A',
+    album: 'Album 1',
+    duration: const Duration(minutes: 3),
+    uri: Uri.parse('file:///alpha.flac'),
+    format: 'FLAC',
+    sourceId: 'local',
+  ),
+  Track(
+    id: 'f2',
+    title: 'Beta Song',
+    artist: 'Artist B',
+    album: 'Album 2',
+    duration: const Duration(minutes: 4),
+    uri: Uri.parse('file:///beta.mp3'),
+    format: 'MP3',
+    sourceId: 'subsonic',
+  ),
+  Track(
+    id: 'f3',
+    title: 'कबीरा',
+    artist: 'Arijit Singh',
+    album: 'YJHD',
+    duration: const Duration(minutes: 4),
+    uri: Uri.parse('file:///kabira.flac'),
+    format: 'FLAC',
+    sourceId: 'local',
+  ),
+];
 
 void main() {
   testWidgets(
@@ -47,14 +47,21 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final controller = PlayerController(libraryTracks: _libraryFixtureTracks());
+      final controller = PlayerController(
+        libraryTracks: _libraryFixtureTracks(),
+      );
       addTearDown(controller.dispose);
 
       await tester.pumpWidget(MusicPlayerApp(controller: controller));
       await tester.pumpAndSettle();
 
       // Navigate to Library
-      await tester.tap(find.descendant(of: find.byType(FBottomNavigationBar), matching: find.text('Library')));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(FBottomNavigationBar),
+          matching: find.text('Library'),
+        ),
+      );
       await tester.pumpAndSettle();
 
       // F3: Layout editor button removed from LibraryView
@@ -65,11 +72,17 @@ void main() {
       controller.setLibrarySourceFilter('subsonic');
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('library_active_filter_chips')), findsOneWidget);
+      expect(
+        find.byKey(const Key('library_active_filter_chips')),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('chip_clear_all_filters')), findsOneWidget);
 
       // F2: FLAC + subsonic matches 0 tracks -> empty state with Clear filters button
-      expect(find.byKey(const Key('library_filter_empty_state')), findsOneWidget);
+      expect(
+        find.byKey(const Key('library_filter_empty_state')),
+        findsOneWidget,
+      );
       expect(find.text('No tracks match these filters'), findsOneWidget);
 
       final clearBtn = find.byKey(const Key('library_clear_filters_btn'));
@@ -82,37 +95,39 @@ void main() {
     },
   );
 
-  testWidgets(
-    'F3: SettingsView exposes Home and Library layout tiles',
-    (tester) async {
-      tester.view.physicalSize = const Size(1280, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('F3: SettingsView exposes Home and Library layout tiles', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
-      final controller = PlayerController(libraryTracks: _libraryFixtureTracks());
-      addTearDown(controller.dispose);
+    final controller = PlayerController(libraryTracks: _libraryFixtureTracks());
+    addTearDown(controller.dispose);
 
-      await tester.pumpWidget(
-        FTheme(
-          data: buildStudioDarkTheme(touch: false),
-          child: Directionality(
-            textDirection: TextDirection.ltr,
-            child: SettingsView(controller: controller),
-          ),
+    await tester.pumpWidget(
+      FTheme(
+        data: buildStudioDarkTheme(touch: false),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: SettingsView(controller: controller),
         ),
-      );
-      await tester.pumpAndSettle();
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('settings_home_layout_tile')),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.byKey(const Key('settings_home_layout_tile')), findsOneWidget);
-      expect(find.byKey(const Key('settings_library_layout_tile')), findsOneWidget);
-    },
-  );
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('settings_home_layout_tile')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.byKey(const Key('settings_home_layout_tile')), findsOneWidget);
+    expect(
+      find.byKey(const Key('settings_library_layout_tile')),
+      findsOneWidget,
+    );
+  });
 
   testWidgets(
     'F5: WaveformSeekbar seeks on plain ArrowRight when focused; global shell requires Shift+ArrowRight',

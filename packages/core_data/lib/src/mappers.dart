@@ -66,12 +66,16 @@ TracksCompanion trackCompanion(Track track) => TracksCompanion.insert(
 
 extension PlaylistRowX on PlaylistRow {
   Playlist toDomain() => Playlist(
-        id: id,
-        name: name,
-        tracks: const [],
-        createdAt: createdAtMs == null ? null : DateTime.fromMillisecondsSinceEpoch(createdAtMs!),
-        updatedAt: updatedAtMs == null ? null : DateTime.fromMillisecondsSinceEpoch(updatedAtMs!),
-      );
+    id: id,
+    name: name,
+    tracks: const [],
+    createdAt: createdAtMs == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(createdAtMs!),
+    updatedAt: updatedAtMs == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(updatedAtMs!),
+  );
 }
 
 PlaylistsCompanion playlistCompanion({
@@ -79,21 +83,19 @@ PlaylistsCompanion playlistCompanion({
   required String name,
   DateTime? createdAt,
   DateTime? updatedAt,
-}) =>
-    PlaylistsCompanion.insert(
-      id: id,
-      name: name,
-      createdAtMs: Value(createdAt?.millisecondsSinceEpoch),
-      updatedAtMs: Value(updatedAt?.millisecondsSinceEpoch),
-    );
+}) => PlaylistsCompanion.insert(
+  id: id,
+  name: name,
+  createdAtMs: Value(createdAt?.millisecondsSinceEpoch),
+  updatedAtMs: Value(updatedAt?.millisecondsSinceEpoch),
+);
 
 PlaylistEntriesCompanion playlistEntryCompanion({
   required String playlistId,
   required String trackId,
   required int positionIndex,
-}) =>
-    PlaylistEntriesCompanion.insert(
-      playlistId: playlistId,
-      trackId: trackId,
-      positionIndex: positionIndex,
-    );
+}) => PlaylistEntriesCompanion.insert(
+  playlistId: playlistId,
+  trackId: trackId,
+  positionIndex: positionIndex,
+);

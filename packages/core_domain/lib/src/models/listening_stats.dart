@@ -173,10 +173,7 @@ final class TrackPlay {
 /// An artist with its play count for ranking.
 final class ArtistPlay {
   /// Creates an [ArtistPlay].
-  const ArtistPlay({
-    required this.artist,
-    required this.playCount,
-  });
+  const ArtistPlay({required this.artist, required this.playCount});
 
   /// Artist name.
   final String artist;

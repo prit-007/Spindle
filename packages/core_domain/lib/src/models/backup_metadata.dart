@@ -64,20 +64,19 @@ final class BackupMetadata {
     bool? includesWaveforms,
     int? deviceCount,
     String? checksum,
-  }) =>
-      BackupMetadata(
-        version: version ?? this.version,
-        createdAt: createdAt ?? this.createdAt,
-        schemaVersion: schemaVersion ?? this.schemaVersion,
-        trackCount: trackCount ?? this.trackCount,
-        playlistCount: playlistCount ?? this.playlistCount,
-        playCount: playCount ?? this.playCount,
-        includesArtwork: includesArtwork ?? this.includesArtwork,
-        includesLyrics: includesLyrics ?? this.includesLyrics,
-        includesWaveforms: includesWaveforms ?? this.includesWaveforms,
-        deviceCount: deviceCount ?? this.deviceCount,
-        checksum: checksum ?? this.checksum,
-      );
+  }) => BackupMetadata(
+    version: version ?? this.version,
+    createdAt: createdAt ?? this.createdAt,
+    schemaVersion: schemaVersion ?? this.schemaVersion,
+    trackCount: trackCount ?? this.trackCount,
+    playlistCount: playlistCount ?? this.playlistCount,
+    playCount: playCount ?? this.playCount,
+    includesArtwork: includesArtwork ?? this.includesArtwork,
+    includesLyrics: includesLyrics ?? this.includesLyrics,
+    includesWaveforms: includesWaveforms ?? this.includesWaveforms,
+    deviceCount: deviceCount ?? this.deviceCount,
+    checksum: checksum ?? this.checksum,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -115,45 +114,41 @@ final class BackupMetadata {
 
   /// Serializes to JSON for storage in a backup archive.
   Map<String, dynamic> toJson() => {
-        'version': version,
-        'createdAt': createdAt.toUtc().millisecondsSinceEpoch,
-        'schemaVersion': schemaVersion,
-        'trackCount': trackCount,
-        'playlistCount': playlistCount,
-        'playCount': playCount,
-        'includesArtwork': includesArtwork,
-        'includesLyrics': includesLyrics,
-        'includesWaveforms': includesWaveforms,
-        'deviceCount': deviceCount,
-        if (checksum != null) 'checksum': checksum,
-      };
+    'version': version,
+    'createdAt': createdAt.toUtc().millisecondsSinceEpoch,
+    'schemaVersion': schemaVersion,
+    'trackCount': trackCount,
+    'playlistCount': playlistCount,
+    'playCount': playCount,
+    'includesArtwork': includesArtwork,
+    'includesLyrics': includesLyrics,
+    'includesWaveforms': includesWaveforms,
+    'deviceCount': deviceCount,
+    if (checksum != null) 'checksum': checksum,
+  };
 
   /// Deserializes from JSON.
   factory BackupMetadata.fromJson(Map<String, dynamic> json) => BackupMetadata(
-        version: json['version'] as int? ?? 1,
-        createdAt: DateTime.fromMillisecondsSinceEpoch(
-          (json['createdAt'] as num?)?.toInt() ?? 0,
-        ).toUtc(),
-        schemaVersion: json['schemaVersion'] as int? ?? 1,
-        trackCount: json['trackCount'] as int? ?? 0,
-        playlistCount: json['playlistCount'] as int? ?? 0,
-        playCount: json['playCount'] as int? ?? 0,
-        includesArtwork: json['includesArtwork'] as bool? ?? false,
-        includesLyrics: json['includesLyrics'] as bool? ?? false,
-        includesWaveforms: json['includesWaveforms'] as bool? ?? false,
-        deviceCount: json['deviceCount'] as int? ?? 0,
-        checksum: json['checksum'] as String?,
-      );
+    version: json['version'] as int? ?? 1,
+    createdAt: DateTime.fromMillisecondsSinceEpoch(
+      (json['createdAt'] as num?)?.toInt() ?? 0,
+    ).toUtc(),
+    schemaVersion: json['schemaVersion'] as int? ?? 1,
+    trackCount: json['trackCount'] as int? ?? 0,
+    playlistCount: json['playlistCount'] as int? ?? 0,
+    playCount: json['playCount'] as int? ?? 0,
+    includesArtwork: json['includesArtwork'] as bool? ?? false,
+    includesLyrics: json['includesLyrics'] as bool? ?? false,
+    includesWaveforms: json['includesWaveforms'] as bool? ?? false,
+    deviceCount: json['deviceCount'] as int? ?? 0,
+    checksum: json['checksum'] as String?,
+  );
 }
 
 /// Result of a backup operation.
 final class BackupResult {
   /// Creates a backup result.
-  const BackupResult({
-    required this.success,
-    this.metadata,
-    this.error,
-  });
+  const BackupResult({required this.success, this.metadata, this.error});
 
   /// Whether the backup succeeded.
   final bool success;
@@ -172,11 +167,7 @@ final class BackupResult {
 /// Result of a restore operation.
 final class RestoreResult {
   /// Creates a restore result.
-  const RestoreResult({
-    required this.success,
-    this.metadata,
-    this.error,
-  });
+  const RestoreResult({required this.success, this.metadata, this.error});
 
   /// Whether the restore succeeded.
   final bool success;

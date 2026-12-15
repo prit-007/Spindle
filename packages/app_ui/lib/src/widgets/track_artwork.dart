@@ -47,14 +47,16 @@ class TrackArtwork extends StatelessWidget {
                 end: Alignment.bottomRight,
                 colors: [
                   HSLColor.fromAHSL(1, seedHue, 0.35, 0.24).toColor(),
-                  HSLColor.fromAHSL(1, (seedHue + 36) % 360, 0.40, 0.16)
-                      .toColor(),
+                  HSLColor.fromAHSL(
+                    1,
+                    (seedHue + 36) % 360,
+                    0.40,
+                    0.16,
+                  ).toColor(),
                 ],
               ),
         borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(
-          color: active ? colors.primary : colors.border,
-        ),
+        border: Border.all(color: active ? colors.primary : colors.border),
       ),
       child: Icon(
         icon,
@@ -67,11 +69,15 @@ class TrackArtwork extends StatelessWidget {
     // DPR-clamped decode: keeps small list/mini-player art from decoding as
     // full embedded covers (e.g. 540x540 -> ~168x168 on 3x for 56dp).
     final decodePx = (size * dpr).round().clamp(48, 384);
-    final filterQuality = size <= 128 ? FilterQuality.low : FilterQuality.medium;
+    final filterQuality = size <= 128
+        ? FilterQuality.low
+        : FilterQuality.medium;
 
     final isSmallSurface = size <= 160;
     // Prefer pre-scaled thumbnail on small surfaces; full-res on large/hero.
-    final resolved = isSmallSurface ? (thumbnailUri ?? uri) : (uri ?? thumbnailUri);
+    final resolved = isSmallSurface
+        ? (thumbnailUri ?? uri)
+        : (uri ?? thumbnailUri);
     final fullRes = uri;
     Widget child;
     if (resolved != null &&
@@ -118,7 +124,11 @@ class TrackArtwork extends StatelessWidget {
           filterQuality: filterQuality,
           fit: BoxFit.cover,
           gaplessPlayback: true,
-          frameBuilder: (!isSmallSurface && thumbnailUri != null && fullRes != null && fullRes.scheme == 'file')
+          frameBuilder:
+              (!isSmallSurface &&
+                  thumbnailUri != null &&
+                  fullRes != null &&
+                  fullRes.scheme == 'file')
               ? (context, image, frame, wasSynchronouslyLoaded) {
                   if (wasSynchronouslyLoaded || frame != null) return image;
                   return Image.file(

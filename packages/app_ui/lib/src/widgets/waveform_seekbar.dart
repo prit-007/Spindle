@@ -131,11 +131,16 @@ class _WaveformSeekbarState extends State<WaveformSeekbar>
 
   @override
   Widget build(BuildContext context) {
-    final disableAnimations = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final canSeek = !widget.isLiveStream && widget.onSeek != null;
     final progressSource = widget.progressListenable;
 
-    Widget buildForProgress(BuildContext context, double sourceProgress, Widget? _) {
+    Widget buildForProgress(
+      BuildContext context,
+      double sourceProgress,
+      Widget? _,
+    ) {
       final displayProgress = widget.isLiveStream
           ? 1.0
           : (_scrubProgress ?? sourceProgress).clamp(0.0, 1.0);
@@ -163,142 +168,160 @@ class _WaveformSeekbarState extends State<WaveformSeekbar>
           focusNode: _focusNode,
           canRequestFocus: canSeek,
           child: Semantics(
-      label: widget.isLiveStream ? 'Live stream indicator' : 'Playback position',
-      value: widget.isLiveStream
-          ? 'LIVE'
-          : '${_formatPreview(displayProgress)} of ${_formatPreview(1.0)}',
-      increasedValue: widget.isLiveStream
-          ? 'LIVE'
-          : '${_formatPreview(math.min(1.0, displayProgress + stepFraction))} of ${_formatPreview(1.0)}',
-      decreasedValue: widget.isLiveStream
-          ? 'LIVE'
-          : '${_formatPreview(math.max(0.0, displayProgress - stepFraction))} of ${_formatPreview(1.0)}',
-      onIncrease: !canSeek
-          ? null
-          : () => widget.onSeek!(math.min(1.0, displayProgress + stepFraction)),
-      onDecrease: !canSeek
-          ? null
-          : () => widget.onSeek!(math.max(0.0, displayProgress - stepFraction)),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.maxWidth;
-          double fractionFromDx(double dx) =>
-              width <= 0 ? 0.0 : (dx / width).clamp(0.0, 1.0);
+            label: widget.isLiveStream
+                ? 'Live stream indicator'
+                : 'Playback position',
+            value: widget.isLiveStream
+                ? 'LIVE'
+                : '${_formatPreview(displayProgress)} of ${_formatPreview(1.0)}',
+            increasedValue: widget.isLiveStream
+                ? 'LIVE'
+                : '${_formatPreview(math.min(1.0, displayProgress + stepFraction))} of ${_formatPreview(1.0)}',
+            decreasedValue: widget.isLiveStream
+                ? 'LIVE'
+                : '${_formatPreview(math.max(0.0, displayProgress - stepFraction))} of ${_formatPreview(1.0)}',
+            onIncrease: !canSeek
+                ? null
+                : () => widget.onSeek!(
+                    math.min(1.0, displayProgress + stepFraction),
+                  ),
+            onDecrease: !canSeek
+                ? null
+                : () => widget.onSeek!(
+                    math.max(0.0, displayProgress - stepFraction),
+                  ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                double fractionFromDx(double dx) =>
+                    width <= 0 ? 0.0 : (dx / width).clamp(0.0, 1.0);
 
-          return Stack(
-            clipBehavior: Clip.none,
-            children: [
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTapDown: !canSeek || width <= 0
-                    ? null
-                    : (d) => widget.onSeek!(fractionFromDx(d.localPosition.dx)),
-                onHorizontalDragStart: !canSeek || width <= 0
-                    ? null
-                    : (d) {
-                        final next = fractionFromDx(d.localPosition.dx);
-                        _lastHapticDecile = (next * 10).floor();
-                        setState(() => _scrubProgress = next);
-                        widget.onScrubStart?.call(_durationFor(next));
-                      },
-                onHorizontalDragUpdate: !canSeek || width <= 0
-                    ? null
-                    : (d) {
-                        final next = fractionFromDx(d.localPosition.dx);
-                        final decile = (next * 10).floor();
-                        if (_lastHapticDecile != decile) {
-                          _lastHapticDecile = decile;
-                          HapticFeedback.selectionClick();
-                        }
-                        setState(() => _scrubProgress = next);
-                        widget.onScrubUpdate?.call(_durationFor(next));
-                      },
-                onHorizontalDragEnd: !canSeek
-                    ? null
-                    : (_) {
-                        final target = _scrubProgress;
+                return Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: !canSeek || width <= 0
+                          ? null
+                          : (d) => widget.onSeek!(
+                              fractionFromDx(d.localPosition.dx),
+                            ),
+                      onHorizontalDragStart: !canSeek || width <= 0
+                          ? null
+                          : (d) {
+                              final next = fractionFromDx(d.localPosition.dx);
+                              _lastHapticDecile = (next * 10).floor();
+                              setState(() => _scrubProgress = next);
+                              widget.onScrubStart?.call(_durationFor(next));
+                            },
+                      onHorizontalDragUpdate: !canSeek || width <= 0
+                          ? null
+                          : (d) {
+                              final next = fractionFromDx(d.localPosition.dx);
+                              final decile = (next * 10).floor();
+                              if (_lastHapticDecile != decile) {
+                                _lastHapticDecile = decile;
+                                HapticFeedback.selectionClick();
+                              }
+                              setState(() => _scrubProgress = next);
+                              widget.onScrubUpdate?.call(_durationFor(next));
+                            },
+                      onHorizontalDragEnd: !canSeek
+                          ? null
+                          : (_) {
+                              final target = _scrubProgress;
+                              _lastHapticDecile = null;
+                              setState(() => _scrubProgress = null);
+                              if (target != null) {
+                                widget.onScrubEnd?.call(_durationFor(target));
+                                widget.onSeek!(target);
+                              }
+                            },
+                      onHorizontalDragCancel: () {
+                        final cancelled = _scrubProgress;
                         _lastHapticDecile = null;
                         setState(() => _scrubProgress = null);
-                        if (target != null) {
-                          widget.onScrubEnd?.call(_durationFor(target));
-                          widget.onSeek!(target);
+                        if (cancelled != null) {
+                          widget.onScrubCancel?.call(_durationFor(cancelled));
                         }
                       },
-                onHorizontalDragCancel: () {
-                  final cancelled = _scrubProgress;
-                  _lastHapticDecile = null;
-                  setState(() => _scrubProgress = null);
-                  if (cancelled != null) {
-                    widget.onScrubCancel?.call(_durationFor(cancelled));
-                  }
-                },
-                child: RepaintBoundary(
-                  child: AnimatedBuilder(
-                    animation: _pulseController,
-                    builder: (context, _) => CustomPaint(
-                      size: Size(width, widget.height),
-                      painter: WaveformPainter(
-                        peaks: widget.peaks,
-                        progress: displayProgress,
-                        bufferedFraction: widget.bufferedFraction,
-                        color: widget.color,
-                        playedColor: widget.playedColor,
-                        barWidth: widget.barWidth,
-                        barGap: widget.barGap,
-                        pulse: ((widget.isPlaying || widget.isBuffering) &&
-                                !disableAnimations)
-                            ? _pulseController.value
-                            : 0.0,
-                        isScrubbing: isScrubbing,
-                        isBuffering: widget.isBuffering && !disableAnimations,
-                        abLoopStart: widget.abLoopStart,
-                        abLoopEnd: widget.abLoopEnd,
-                        bookmarkFractions: widget.duration.inMilliseconds <= 0
-                            ? const <double>[]
-                            : widget.bookmarks
-                                .map(
-                                  (b) =>
-                                      (b.inMilliseconds /
-                                              widget.duration.inMilliseconds)
-                                          .clamp(0.0, 1.0),
-                                )
-                                .toList(growable: false),
+                      child: RepaintBoundary(
+                        child: AnimatedBuilder(
+                          animation: _pulseController,
+                          builder: (context, _) => CustomPaint(
+                            size: Size(width, widget.height),
+                            painter: WaveformPainter(
+                              peaks: widget.peaks,
+                              progress: displayProgress,
+                              bufferedFraction: widget.bufferedFraction,
+                              color: widget.color,
+                              playedColor: widget.playedColor,
+                              barWidth: widget.barWidth,
+                              barGap: widget.barGap,
+                              pulse:
+                                  ((widget.isPlaying || widget.isBuffering) &&
+                                      !disableAnimations)
+                                  ? _pulseController.value
+                                  : 0.0,
+                              isScrubbing: isScrubbing,
+                              isBuffering:
+                                  widget.isBuffering && !disableAnimations,
+                              abLoopStart: widget.abLoopStart,
+                              abLoopEnd: widget.abLoopEnd,
+                              bookmarkFractions:
+                                  widget.duration.inMilliseconds <= 0
+                                  ? const <double>[]
+                                  : widget.bookmarks
+                                        .map(
+                                          (b) =>
+                                              (b.inMilliseconds /
+                                                      widget
+                                                          .duration
+                                                          .inMilliseconds)
+                                                  .clamp(0.0, 1.0),
+                                        )
+                                        .toList(growable: false),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-              ),
-              if (isScrubbing && widget.duration > Duration.zero && width > 0)
-                Positioned(
-                  left: (displayProgress * width - 24).clamp(0.0, math.max(0.0, width - 48)),
-                  top: -26,
-                  child: Container(
-                    key: const Key('waveform_scrub_pill'),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: widget.playedColor,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      _formatPreview(displayProgress),
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF090A0D),
+                    if (isScrubbing &&
+                        widget.duration > Duration.zero &&
+                        width > 0)
+                      Positioned(
+                        left: (displayProgress * width - 24).clamp(
+                          0.0,
+                          math.max(0.0, width - 48),
+                        ),
+                        top: -26,
+                        child: Container(
+                          key: const Key('waveform_scrub_pill'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: widget.playedColor,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            _formatPreview(displayProgress),
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF090A0D),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                ),
-            ],
-          );
-        },
-      ),
-    ),
-    ),
-    );
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      );
     }
 
     if (progressSource != null) {
@@ -400,8 +423,14 @@ class WaveformPainter extends CustomPainter {
       final shimmerCenter = (pulse * size.width).clamp(0.0, size.width);
       final bandWidth = size.width * 0.28;
       canvas.drawLine(
-        Offset((shimmerCenter - bandWidth * 0.5).clamp(0.0, size.width), centerY),
-        Offset((shimmerCenter + bandWidth * 0.5).clamp(0.0, size.width), centerY),
+        Offset(
+          (shimmerCenter - bandWidth * 0.5).clamp(0.0, size.width),
+          centerY,
+        ),
+        Offset(
+          (shimmerCenter + bandWidth * 0.5).clamp(0.0, size.width),
+          centerY,
+        ),
         Paint()
           ..color = playedColor.withValues(alpha: 0.45)
           ..strokeWidth = 3
@@ -418,10 +447,11 @@ class WaveformPainter extends CustomPainter {
     for (double x = playheadX + step * 0.6; x <= size.width - 2.0; x += step) {
       final peak = peaks.isEmpty
           ? 0.35
-          : peaks[((x / size.width) * peaks.length)
-                  .floor()
-                  .clamp(0, peaks.length - 1)]
-              .clamp(0.12, 1.0);
+          : peaks[((x / size.width) * peaks.length).floor().clamp(
+                  0,
+                  peaks.length - 1,
+                )]
+                .clamp(0.12, 1.0);
       final halfH = (size.height * 0.36 * peak).clamp(2.0, size.height * 0.42);
       canvas.drawLine(
         Offset(x, centerY - halfH),
@@ -445,11 +475,13 @@ class WaveformPainter extends CustomPainter {
             ? 1.0
             : (0.35 +
                   0.65 *
-                      peaks[((x / size.width) * peaks.length)
-                              .floor()
-                              .clamp(0, peaks.length - 1)]
+                      peaks[((x / size.width) * peaks.length).floor().clamp(
+                            0,
+                            peaks.length - 1,
+                          )]
                           .clamp(0.0, 1.0));
-        final y = centerY +
+        final y =
+            centerY +
             math.sin((x / wavelength) * 2 * math.pi - phaseShift) *
                 waveAmp *
                 peakScale *

@@ -189,14 +189,15 @@ class _PlaylistViewState extends State<PlaylistView> {
             _playlistHeader(context, playlist, colors),
             const SizedBox(height: 16),
             if (isEmpty) _emptyState(context, colors),
-            if (!isEmpty) ...[
-              _trackList(context, playlist.tracks, colors),
-            ],
+            if (!isEmpty) ...[_trackList(context, playlist.tracks, colors)],
             if (_pendingRemoved != null) ...[
               const SizedBox(height: 8),
               FCard(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   child: Row(
                     children: [
                       Expanded(
@@ -339,11 +340,7 @@ class _PlaylistViewState extends State<PlaylistView> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              FLucideIcons.music2,
-              size: 48,
-              color: colors.mutedForeground,
-            ),
+            Icon(FLucideIcons.music2, size: 48, color: colors.mutedForeground),
             const SizedBox(height: 12),
             const Text(
               'Empty playlist',
@@ -361,11 +358,7 @@ class _PlaylistViewState extends State<PlaylistView> {
     );
   }
 
-  Widget _trackList(
-    BuildContext context,
-    List<Track> tracks,
-    dynamic colors,
-  ) {
+  Widget _trackList(BuildContext context, List<Track> tracks, dynamic colors) {
     final currentId = controller.currentTrack?.id;
     final accent = controller.activeAccentColor(colors.primary);
 
@@ -393,14 +386,11 @@ class _PlaylistViewState extends State<PlaylistView> {
                   : '${track.artist} • ${track.album}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                color: colors.mutedForeground,
-              ),
+              style: TextStyle(fontSize: 12, color: colors.mutedForeground),
             ),
             prefix: TrackArtwork(
               uri: controller.resolvedArtworkUri(track),
-                      thumbnailUri: controller.resolvedThumbnailUri(track),
+              thumbnailUri: controller.resolvedThumbnailUri(track),
               size: 42,
               borderRadius: 6,
               icon: isCurrent ? FLucideIcons.volume2 : FLucideIcons.music,
@@ -423,10 +413,7 @@ class _PlaylistViewState extends State<PlaylistView> {
                 ],
               ],
             ),
-            onPress: () => controller.playTracks(
-              tracks,
-              startIndex: index,
-            ),
+            onPress: () => controller.playTracks(tracks, startIndex: index),
           ),
         );
       },

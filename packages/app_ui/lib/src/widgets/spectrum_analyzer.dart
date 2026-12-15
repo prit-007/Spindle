@@ -27,9 +27,14 @@ class _MiniSpectrumPainter extends CustomPainter {
 
     for (var i = 0; i < bands; i++) {
       final freqFactor = 1.0 - (i / bands) * 0.45;
-      final harmonic = math.sin(t * (1.2 + (i % 5) * 0.35) + (seed % 17) + i * 0.7);
+      final harmonic = math.sin(
+        t * (1.2 + (i % 5) * 0.35) + (seed % 17) + i * 0.7,
+      );
       final amp = isPlaying
-          ? (0.28 + 0.62 * (0.5 + 0.5 * harmonic) * freqFactor).clamp(0.12, 0.96)
+          ? (0.28 + 0.62 * (0.5 + 0.5 * harmonic) * freqFactor).clamp(
+              0.12,
+              0.96,
+            )
           : 0.16 + 0.08 * math.sin(i * 0.6 + seed).abs();
       final barHeight = size.height * amp;
       final left = i * slotWidth + (slotWidth - barWidth) / 2;

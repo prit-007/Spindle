@@ -30,7 +30,7 @@ final class InstalledMplugBundle {
 class PluginArchiveInstaller {
   /// Creates an archive installer.
   PluginArchiveInstaller({http.Client? httpClient})
-      : _client = httpClient ?? http.Client();
+    : _client = httpClient ?? http.Client();
 
   final http.Client _client;
 
@@ -58,9 +58,7 @@ class PluginArchiveInstaller {
       'main.wasm',
     ];
     for (final name in entrypoints) {
-      final file = File(
-        '${installDir.path}${Platform.pathSeparator}$name',
-      );
+      final file = File('${installDir.path}${Platform.pathSeparator}$name');
       if (file.existsSync()) {
         final icon = File(
           '${installDir.path}${Platform.pathSeparator}icon.png',
@@ -220,8 +218,12 @@ class PluginArchiveInstaller {
         throw const PluginSecurityException('Truncated .mplug archive');
       }
 
-      final name = utf8.decode(bytes.sublist(nameStart, nameStart + nameLength));
-      if (name.contains('..') || name.startsWith('/') || name.startsWith('\\')) {
+      final name = utf8.decode(
+        bytes.sublist(nameStart, nameStart + nameLength),
+      );
+      if (name.contains('..') ||
+          name.startsWith('/') ||
+          name.startsWith('\\')) {
         throw PluginSecurityException('Unsafe archive entry path: $name');
       }
 
@@ -230,7 +232,9 @@ class PluginArchiveInstaller {
         if (method == 0) {
           result[name] = Uint8List.fromList(rawPayload);
         } else if (method == 8) {
-          result[name] = Uint8List.fromList(ZLibCodec(raw: true).decode(rawPayload));
+          result[name] = Uint8List.fromList(
+            ZLibCodec(raw: true).decode(rawPayload),
+          );
         } else {
           throw PluginSecurityException(
             'Unsupported ZIP compression method $method for $name',

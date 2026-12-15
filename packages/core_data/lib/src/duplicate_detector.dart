@@ -5,10 +5,7 @@ import 'package:crypto/crypto.dart';
 
 /// A confirmed group of byte-identical duplicate tracks.
 final class DuplicateCandidateGroup {
-  const DuplicateCandidateGroup({
-    required this.sha256,
-    required this.tracks,
-  });
+  const DuplicateCandidateGroup({required this.sha256, required this.tracks});
 
   final String sha256;
   final List<Track> tracks;

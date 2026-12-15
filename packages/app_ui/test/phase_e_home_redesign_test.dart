@@ -5,17 +5,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:local_ai/local_ai.dart';
 
 List<Track> _library(int count) => [
-      for (var i = 0; i < count; i++)
-        Track(
-          id: 't$i',
-          title: 'Track $i',
-          artist: 'Artist ${i % 4}',
-          album: 'Album ${i % 4}',
-          duration: const Duration(minutes: 3),
-          format: i.isEven ? 'flac' : 'mp3',
-          uri: Uri.parse('file:///track_$i.${i.isEven ? 'flac' : 'mp3'}'),
-        ),
-    ];
+  for (var i = 0; i < count; i++)
+    Track(
+      id: 't$i',
+      title: 'Track $i',
+      artist: 'Artist ${i % 4}',
+      album: 'Album ${i % 4}',
+      duration: const Duration(minutes: 3),
+      format: i.isEven ? 'flac' : 'mp3',
+      uri: Uri.parse('file:///track_$i.${i.isEven ? 'flac' : 'mp3'}'),
+    ),
+];
 
 void main() {
   testWidgets(
@@ -43,10 +43,7 @@ void main() {
       final fullController = PlayerController(libraryTracks: _library(22));
       addTearDown(fullController.dispose);
       await tester.pumpWidget(
-        MusicPlayerApp(
-          key: const ValueKey('full'),
-          controller: fullController,
-        ),
+        MusicPlayerApp(key: const ValueKey('full'), controller: fullController),
       );
       await tester.pumpAndSettle();
 
@@ -118,7 +115,10 @@ void main() {
       await tester.longPress(find.text('Track 0').first);
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('track_action_dont_recommend')), findsOneWidget);
+      expect(
+        find.byKey(const Key('track_action_dont_recommend')),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const Key('track_action_dont_recommend')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));

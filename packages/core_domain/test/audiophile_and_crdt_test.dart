@@ -2,24 +2,27 @@ import 'package:core_domain/core_domain.dart';
 import 'package:test/test.dart';
 
 void main() {
-  test('MultiArtistParser splits featured artists while protecting canonical duos', () {
-    expect(
-      MultiArtistParser.parse('Simon & Garfunkel'),
-      ['Simon & Garfunkel'],
-    );
-    expect(
-      MultiArtistParser.parse('AC/DC'),
-      ['AC/DC'],
-    );
-    expect(
-      MultiArtistParser.parse('Above & Beyond feat. Zoe Johnston & Richard Bedford'),
-      ['Above & Beyond', 'Zoe Johnston', 'Richard Bedford'],
-    );
-    expect(
-      MultiArtistParser.parse('Anirudh Ravichander ft. Jonita Gandhi, Brodha V'),
-      ['Anirudh Ravichander', 'Jonita Gandhi', 'Brodha V'],
-    );
-  });
+  test(
+    'MultiArtistParser splits featured artists while protecting canonical duos',
+    () {
+      expect(MultiArtistParser.parse('Simon & Garfunkel'), [
+        'Simon & Garfunkel',
+      ]);
+      expect(MultiArtistParser.parse('AC/DC'), ['AC/DC']);
+      expect(
+        MultiArtistParser.parse(
+          'Above & Beyond feat. Zoe Johnston & Richard Bedford',
+        ),
+        ['Above & Beyond', 'Zoe Johnston', 'Richard Bedford'],
+      );
+      expect(
+        MultiArtistParser.parse(
+          'Anirudh Ravichander ft. Jonita Gandhi, Brodha V',
+        ),
+        ['Anirudh Ravichander', 'Jonita Gandhi', 'Brodha V'],
+      );
+    },
+  );
 
   test('CueSheetParser parses single-file archival rips into virtual track intervals', () {
     const cue = '''
@@ -52,28 +55,41 @@ FILE "Discovery.flac" WAVE
     expect(tracks[2].end, isNull);
   });
 
-  test('HlcTimestamp and OrSet merge offline edits deterministically via JSONL', () {
-    const phoneClock = HlcTimestamp(wallMs: 1000, counter: 0, nodeId: 'phone');
-    const desktopClock = HlcTimestamp(wallMs: 950, counter: 2, nodeId: 'desktop');
+  test(
+    'HlcTimestamp and OrSet merge offline edits deterministically via JSONL',
+    () {
+      const phoneClock = HlcTimestamp(
+        wallMs: 1000,
+        counter: 0,
+        nodeId: 'phone',
+      );
+      const desktopClock = HlcTimestamp(
+        wallMs: 950,
+        counter: 2,
+        nodeId: 'desktop',
+      );
 
-    final t1 = phoneClock.tick(1000);
-    final t2 = desktopClock.receive(t1, 980);
-    expect(t2.wallMs, 1000);
-    expect(t2.counter, greaterThan(t1.counter));
-    expect(t2.compareTo(t1), greaterThan(0));
+      final t1 = phoneClock.tick(1000);
+      final t2 = desktopClock.receive(t1, 980);
+      expect(t2.wallMs, 1000);
+      expect(t2.counter, greaterThan(t1.counter));
+      expect(t2.compareTo(t1), greaterThan(0));
 
-    final phoneSet = OrSet<String>();
-    phoneSet.add('track-a', t1.serialize());
-    phoneSet.add('track-b', t1.tick(1001).serialize());
+      final phoneSet = OrSet<String>();
+      phoneSet.add('track-a', t1.serialize());
+      phoneSet.add('track-b', t1.tick(1001).serialize());
 
-    final desktopSet = OrSet<String>();
-    desktopSet.merge(OrSet.fromJsonLines(phoneSet.toJsonLines((v) => v), (v) => v));
-    desktopSet.remove('track-a');
-    desktopSet.add('track-c', t2.serialize());
+      final desktopSet = OrSet<String>();
+      desktopSet.merge(
+        OrSet.fromJsonLines(phoneSet.toJsonLines((v) => v), (v) => v),
+      );
+      desktopSet.remove('track-a');
+      desktopSet.add('track-c', t2.serialize());
 
-    phoneSet.merge(desktopSet);
-    expect(phoneSet.elements, {'track-b', 'track-c'});
-  });
+      phoneSet.merge(desktopSet);
+      expect(phoneSet.elements, {'track-b', 'track-c'});
+    },
+  );
 
   test('MetadataCleaner strips website names, brackets, extensions, and track numbers', () {
     expect(
@@ -81,7 +97,9 @@ FILE "Discovery.flac" WAVE
       'Starlight',
     );
     expect(
-      MetadataCleaner.clean('Aurora (www.SongsPK.info) {FLAC} - DownloadMing.SE'),
+      MetadataCleaner.clean(
+        'Aurora (www.SongsPK.info) {FLAC} - DownloadMing.SE',
+      ),
       'Aurora',
     );
   });

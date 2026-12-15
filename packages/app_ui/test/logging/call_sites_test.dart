@@ -30,10 +30,8 @@ Widget _wrap(Widget child) {
   );
 }
 
-List<String> _messages(AppLogger logger) => logger.history
-    .map((record) => record.message)
-    .whereType<String>()
-    .toList();
+List<String> _messages(AppLogger logger) =>
+    logger.history.map((record) => record.message).whereType<String>().toList();
 
 void _expectLogged(AppLogger logger, String message) {
   expect(
@@ -76,8 +74,7 @@ class _FakePlaylistRepository implements PlaylistRepository {
   }
 
   @override
-  Future<bool> deletePlaylist(String id) async =>
-      _playlists.remove(id) != null;
+  Future<bool> deletePlaylist(String id) async => _playlists.remove(id) != null;
 
   @override
   Future<bool> setTracks(String id, List<Track> tracks) async {
@@ -93,9 +90,7 @@ class _FakePlaylistRepository implements PlaylistRepository {
     if (existing == null) return 0;
     final known = {for (final track in existing.tracks) track.id};
     final added = tracks.where((track) => !known.contains(track.id)).toList();
-    _playlists[id] = existing.copyWith(
-      tracks: [...existing.tracks, ...added],
-    );
+    _playlists[id] = existing.copyWith(tracks: [...existing.tracks, ...added]);
     return added.length;
   }
 
@@ -173,7 +168,10 @@ void main() {
             duration: const Duration(minutes: 3),
           ),
       ];
-      final controller = PlayerController(logger: logger, libraryTracks: tracks);
+      final controller = PlayerController(
+        logger: logger,
+        libraryTracks: tracks,
+      );
       addTearDown(controller.dispose);
 
       await tester.pumpWidget(
@@ -290,10 +288,7 @@ void main() {
         _wrap(
           Align(
             alignment: Alignment.bottomCenter,
-            child: MiniPlayer(
-              controller: controller,
-              onOpenNowPlaying: (_) {},
-            ),
+            child: MiniPlayer(controller: controller, onOpenNowPlaying: (_) {}),
           ),
         ),
       );
@@ -421,9 +416,7 @@ void main() {
 
       final topLeft = tester.getTopLeft(find.byType(WaveformSeekbar));
       final size = tester.getSize(find.byType(WaveformSeekbar));
-      final gesture = await tester.startGesture(
-        topLeft + const Offset(20, 5),
-      );
+      final gesture = await tester.startGesture(topLeft + const Offset(20, 5));
       await gesture.moveTo(
         topLeft + Offset((size.width * 2 / 3).round().toDouble(), 5),
       );

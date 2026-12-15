@@ -8,10 +8,13 @@ import 'plugin_security.dart';
 
 /// Keyless public-domain & Creative Commons audio [MusicProviderPlugin]
 /// backed by Internet Archive (`archive.org`).
-class InternetArchivePlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
+class InternetArchivePlugin
+    with NoLyricsPluginMixin
+    implements MusicProviderPlugin {
   InternetArchivePlugin({AllowlistedHttpClient? httpClient})
-      : _http = httpClient ??
-            AllowlistedHttpClient(allowedDomains: const {'archive.org'});
+    : _http =
+          httpClient ??
+          AllowlistedHttpClient(allowedDomains: const {'archive.org'});
 
   final AllowlistedHttpClient _http;
 
@@ -39,7 +42,9 @@ class InternetArchivePlugin with NoLyricsPluginMixin implements MusicProviderPlu
     });
     final response = await _http.get(uri);
     if (response.statusCode != 200) {
-      throw StateError('Internet Archive search failed (${response.statusCode})');
+      throw StateError(
+        'Internet Archive search failed (${response.statusCode})',
+      );
     }
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
     final resp = decoded['response'] as Map<String, dynamic>?;
@@ -58,7 +63,6 @@ class InternetArchivePlugin with NoLyricsPluginMixin implements MusicProviderPlu
     );
     return ResolvedStream(url: uri, quality: preferred);
   }
-
 
   @override
   Future<List<Track>> fetchChartOrFeed(String feedId) async {

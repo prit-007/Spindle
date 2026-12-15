@@ -41,11 +41,17 @@ final class StorageAnalyzer {
 
     for (final dir in [streamCacheDir, artworkCacheDir]) {
       if (dir == null || !await dir.exists()) continue;
-      await for (final entity in dir.list(recursive: true, followLinks: false)) {
+      await for (final entity in dir.list(
+        recursive: true,
+        followLinks: false,
+      )) {
         if (entity is! File) continue;
         final name = entity.uri.pathSegments.last;
-        final stem = name.contains('.') ? name.substring(0, name.lastIndexOf('.')) : name;
-        if (!activeCacheKeys.contains(name) && !activeCacheKeys.contains(stem)) {
+        final stem = name.contains('.')
+            ? name.substring(0, name.lastIndexOf('.'))
+            : name;
+        if (!activeCacheKeys.contains(name) &&
+            !activeCacheKeys.contains(stem)) {
           final len = await entity.length();
           orphanBytes += len;
           orphanPaths.add(entity.path);

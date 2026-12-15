@@ -28,9 +28,7 @@ void main() {
       final controller = PlayerController();
       addTearDown(controller.dispose);
 
-      await tester.pumpWidget(
-        _wrap(NowPlayingView(controller: controller)),
-      );
+      await tester.pumpWidget(_wrap(NowPlayingView(controller: controller)));
       await tester.pumpAndSettle();
 
       expect(find.byType(WaveformSeekbar), findsOneWidget);
@@ -56,9 +54,7 @@ void main() {
     final controller = PlayerController();
     addTearDown(controller.dispose);
 
-    await tester.pumpWidget(
-      _wrap(NowPlayingView(controller: controller)),
-    );
+    await tester.pumpWidget(_wrap(NowPlayingView(controller: controller)));
     await tester.pumpAndSettle();
 
     expect(find.byType(FTabs), findsOneWidget);
@@ -70,109 +66,110 @@ void main() {
     expect(find.text('Afterimage'), findsOneWidget);
   });
 
-  testWidgets('long album and composer metadata does not overflow on compact width', (
-    tester,
-  ) async {
-    for (final size in const [Size(360, 640), Size(390, 844)]) {
-      tester.view.physicalSize = size;
-      tester.view.devicePixelRatio = 1;
+  testWidgets(
+    'long album and composer metadata does not overflow on compact width',
+    (tester) async {
+      for (final size in const [Size(360, 640), Size(390, 844)]) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
 
-      final controller = PlayerController(
-        tracks: [
-          Track(
-            id: 'long-1',
-            title: 'Jaan Se Guzarte Hain (Extended Soundtrack Version)',
-            artist: 'Shashwat Sachdev & Khan Saab',
-            album: 'Dhurandhar The Revenge (Original Motion Picture Soundtrack)',
-            composer: 'Shashwat Sachdev & Nusrat Fateh Ali Khan',
-            genre: 'Bollywood, Indian Classical, Motion Picture Soundtrack',
-            format: 'FLAC',
-            sampleRate: 48000,
-            bitrate: 1764,
-            duration: const Duration(minutes: 5, seconds: 32),
+        final controller = PlayerController(
+          tracks: [
+            Track(
+              id: 'long-1',
+              title: 'Jaan Se Guzarte Hain (Extended Soundtrack Version)',
+              artist: 'Shashwat Sachdev & Khan Saab',
+              album:
+                  'Dhurandhar The Revenge (Original Motion Picture Soundtrack)',
+              composer: 'Shashwat Sachdev & Nusrat Fateh Ali Khan',
+              genre: 'Bollywood, Indian Classical, Motion Picture Soundtrack',
+              format: 'FLAC',
+              sampleRate: 48000,
+              bitrate: 1764,
+              duration: const Duration(minutes: 5, seconds: 32),
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(_wrap(NowPlayingView(controller: controller)));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('open_tools_sheet')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text(
+            'Dhurandhar The Revenge (Original Motion Picture Soundtrack)',
           ),
-        ],
-      );
+          findsWidgets,
+        );
+        expect(find.byType(AmbientBackdrop), findsOneWidget);
+        await tester.tap(find.byKey(const Key('close_bottom_sheet')));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        addTearDown(controller.dispose);
+      }
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    },
+  );
 
-      await tester.pumpWidget(
-        _wrap(NowPlayingView(controller: controller)),
-      );
+  testWidgets(
+    'NowPlayingView provides Start Radio, ReorderableListView queue, and Walkman specs card',
+    (tester) async {
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(_wrap(NowPlayingView(controller: controller)));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('start_radio_button')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('start_radio_button')));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      await tester.tap(find.byKey(const Key('open_queue_sheet')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ReorderableList), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('close_bottom_sheet')));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('open_tools_sheet')));
       await tester.pumpAndSettle();
+      expect(find.byKey(const Key('walkman_specs_card')), findsOneWidget);
+    },
+  );
 
-      expect(
-        find.text('Dhurandhar The Revenge (Original Motion Picture Soundtrack)'),
-        findsWidgets,
-      );
-      expect(find.byType(AmbientBackdrop), findsOneWidget);
-      await tester.tap(find.byKey(const Key('close_bottom_sheet')));
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
+  testWidgets(
+    'NowPlayingView toggles remaining time and handles Esc to close',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      var closed = false;
+      final controller = PlayerController();
       addTearDown(controller.dispose);
-    }
-    tester.view.resetPhysicalSize();
-    tester.view.resetDevicePixelRatio();
-  });
 
-  testWidgets('NowPlayingView provides Start Radio, ReorderableListView queue, and Walkman specs card', (
-    tester,
-  ) async {
-    final controller = PlayerController();
-    addTearDown(controller.dispose);
-
-    await tester.pumpWidget(_wrap(NowPlayingView(controller: controller)));
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const Key('start_radio_button')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('start_radio_button')));
-    await tester.pump(const Duration(milliseconds: 300));
-
-    await tester.tap(find.byKey(const Key('open_queue_sheet')));
-    await tester.pumpAndSettle();
-    expect(find.byType(ReorderableList), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('close_bottom_sheet')));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byKey(const Key('open_tools_sheet')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('walkman_specs_card')), findsOneWidget);
-  });
-
-  testWidgets('NowPlayingView toggles remaining time and handles Esc to close', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1200, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    var closed = false;
-    final controller = PlayerController();
-    addTearDown(controller.dispose);
-
-    await tester.pumpWidget(
-      _wrap(
-        NowPlayingView(
-          controller: controller,
-          onClose: () => closed = true,
+      await tester.pumpWidget(
+        _wrap(
+          NowPlayingView(controller: controller, onClose: () => closed = true),
         ),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 200));
+      );
+      await tester.pump(const Duration(milliseconds: 200));
 
-    expect(find.text('PLAYING FROM'), findsOneWidget);
-    expect(find.byKey(const Key('duration_toggle')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('duration_toggle')));
-    await tester.pump();
-    expect(find.textContaining('−'), findsOneWidget);
+      expect(find.text('PLAYING FROM'), findsOneWidget);
+      expect(find.byKey(const Key('duration_toggle')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('duration_toggle')));
+      await tester.pump();
+      expect(find.textContaining('−'), findsOneWidget);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pump();
-    expect(closed, isTrue);
-  });
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(closed, isTrue);
+    },
+  );
 
   testWidgets('NowPlayingView shows 4s Undo bar when removing a queue item', (
     tester,
@@ -216,10 +213,7 @@ void main() {
 
     await tester.pumpWidget(
       _wrap(
-        NowPlayingView(
-          controller: controller,
-          onClose: () => closed = true,
-        ),
+        NowPlayingView(controller: controller, onClose: () => closed = true),
       ),
     );
     await tester.pumpAndSettle();
@@ -231,11 +225,7 @@ void main() {
     await tester.tap(find.byKey(const Key('close_bottom_sheet')));
     await tester.pumpAndSettle();
 
-    await tester.fling(
-      find.byType(NowPlayingView),
-      const Offset(0, 260),
-      1200,
-    );
+    await tester.fling(find.byType(NowPlayingView), const Offset(0, 260), 1200);
     await tester.pumpAndSettle();
     expect(closed, isTrue);
   });

@@ -26,9 +26,13 @@ final class _SonicPoint {
     double brightness;
     double calmness;
     if (embedding != null && embedding.length >= 11) {
-      brightness = (0.55 * embedding[3] + 0.45 * embedding[4]).clamp(0.06, 0.94);
-      final energy = (0.50 * embedding[1] + 0.30 * embedding[0] + 0.20 * embedding[10])
-          .clamp(0.06, 0.94);
+      brightness = (0.55 * embedding[3] + 0.45 * embedding[4]).clamp(
+        0.06,
+        0.94,
+      );
+      final energy =
+          (0.50 * embedding[1] + 0.30 * embedding[0] + 0.20 * embedding[10])
+              .clamp(0.06, 0.94);
       calmness = (1.0 - energy).clamp(0.06, 0.94);
     } else {
       final h = track.id.hashCode.abs();

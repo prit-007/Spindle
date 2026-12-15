@@ -34,22 +34,21 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Chameleon accent color lerps smoothly between track changes',
-    (tester) async {
-      final controller = PlayerController();
-      addTearDown(controller.dispose);
+  testWidgets('Chameleon accent color lerps smoothly between track changes', (
+    tester,
+  ) async {
+    final controller = PlayerController();
+    addTearDown(controller.dispose);
 
-      controller.setDynamicAccentColor(const Color(0xFF38BDF8));
-      await tester.pump();
+    controller.setDynamicAccentColor(const Color(0xFF38BDF8));
+    await tester.pump();
 
-      // lerpAccent should return interpolated color
-      final lerped = controller.lerpAccent(const Color(0xFFFF5722), 0.5);
-      expect(lerped, isA<Color>());
-      // At t=0.5, should be roughly halfway between the two colors
-      final r = (lerped.r * 255.0).round().clamp(0, 255);
-      expect(r, greaterThan(0));
-      expect(r, lessThan(255));
-    },
-  );
+    // lerpAccent should return interpolated color
+    final lerped = controller.lerpAccent(const Color(0xFFFF5722), 0.5);
+    expect(lerped, isA<Color>());
+    // At t=0.5, should be roughly halfway between the two colors
+    final r = (lerped.r * 255.0).round().clamp(0, 255);
+    expect(r, greaterThan(0));
+    expect(r, lessThan(255));
+  });
 }

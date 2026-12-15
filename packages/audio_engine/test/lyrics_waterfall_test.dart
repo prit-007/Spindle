@@ -7,44 +7,47 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
-  test('reads adjacent sidecar .elrc with word-sync before calling LRCLIB', () async {
-    final dir = await Directory.systemTemp.createTemp('lyrics_waterfall_');
-    addTearDown(() => dir.delete(recursive: true));
+  test(
+    'reads adjacent sidecar .elrc with word-sync before calling LRCLIB',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('lyrics_waterfall_');
+      addTearDown(() => dir.delete(recursive: true));
 
-    final audioFile = File('${dir.path}/song.flac');
-    await audioFile.writeAsBytes(const [1, 2, 3]);
-    final elrcFile = File('${dir.path}/song.elrc');
-    await elrcFile.writeAsString(
-      '[00:01.00]<00:01.00>Hello <00:01.50>world\n[00:03.00]<00:03.00>Again',
-    );
+      final audioFile = File('${dir.path}/song.flac');
+      await audioFile.writeAsBytes(const [1, 2, 3]);
+      final elrcFile = File('${dir.path}/song.elrc');
+      await elrcFile.writeAsString(
+        '[00:01.00]<00:01.00>Hello <00:01.50>world\n[00:03.00]<00:03.00>Again',
+      );
 
-    var networkCalls = 0;
-    final lrclib = LrclibClient(
-      client: MockClient((_) async {
-        networkCalls++;
-        return http.Response('null', 404);
-      }),
-    );
+      var networkCalls = 0;
+      final lrclib = LrclibClient(
+        client: MockClient((_) async {
+          networkCalls++;
+          return http.Response('null', 404);
+        }),
+      );
 
-    final waterfall = LyricsWaterfall(lrclibClient: lrclib);
-    final payload = await waterfall.fetch(
-      Track(
-        id: '1',
-        title: 'Song',
-        artist: 'Artist',
-        uri: Uri.file(audioFile.path),
-      ),
-    );
+      final waterfall = LyricsWaterfall(lrclibClient: lrclib);
+      final payload = await waterfall.fetch(
+        Track(
+          id: '1',
+          title: 'Song',
+          artist: 'Artist',
+          uri: Uri.file(audioFile.path),
+        ),
+      );
 
-    expect(networkCalls, 0);
-    expect(payload, isNotNull);
-    expect(payload!.hasWordSync, isTrue);
-    expect(payload.source, 'sidecar');
-    expect(payload.lines, hasLength(2));
-    expect(payload.lines.first.words, hasLength(2));
-    expect(payload.lines.first.words.first.text, 'Hello');
-    expect(payload.lines.first.words.last.text, 'world');
-  });
+      expect(networkCalls, 0);
+      expect(payload, isNotNull);
+      expect(payload!.hasWordSync, isTrue);
+      expect(payload.source, 'sidecar');
+      expect(payload.lines, hasLength(2));
+      expect(payload.lines.first.words, hasLength(2));
+      expect(payload.lines.first.words.first.text, 'Hello');
+      expect(payload.lines.first.words.last.text, 'world');
+    },
+  );
 
   test('prefers embedded lyrics over sidecar and network', () async {
     final waterfall = LyricsWaterfall(
@@ -137,7 +140,9 @@ void main() {
       'starlight',
     );
     expect(
-      LrclibClient.normalize('Aurora (www.SongsPK.info) {FLAC} - DownloadMing.SE'),
+      LrclibClient.normalize(
+        'Aurora (www.SongsPK.info) {FLAC} - DownloadMing.SE',
+      ),
       'aurora',
     );
   });

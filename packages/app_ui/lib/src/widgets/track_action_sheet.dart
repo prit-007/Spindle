@@ -21,8 +21,9 @@ Future<void> showTrackActionSheet(
 }) {
   unawaited(HapticFeedback.mediumImpact());
   final primaryArtist =
-      MultiArtistParser.parse(MetadataCleaner.clean(track.artist)).firstOrNull ??
-          MetadataCleaner.clean(track.artist);
+      MultiArtistParser.parse(MetadataCleaner.clean(track.artist))
+          .firstOrNull ??
+      MetadataCleaner.clean(track.artist);
   final albumName = track.album?.trim();
   final hasAlbum = albumName != null && albumName.isNotEmpty;
 
@@ -111,7 +112,10 @@ Future<void> showTrackActionSheet(
                     if (onMoveToNextInQueue != null)
                       FTile(
                         key: const Key('track_action_move_next'),
-                        prefix: const Icon(FLucideIcons.arrowUpToLine, size: 18),
+                        prefix: const Icon(
+                          FLucideIcons.arrowUpToLine,
+                          size: 18,
+                        ),
                         title: const Text('Move to Play Next'),
                         onPress: () {
                           Navigator.of(sheetContext).pop();
@@ -158,7 +162,9 @@ Future<void> showTrackActionSheet(
                           controller.logger.info(
                             'Navigation: opened album "$albumName"',
                           );
-                          final albumTracks = controller.tracksForAlbum(albumName);
+                          final albumTracks = controller.tracksForAlbum(
+                            albumName,
+                          );
                           onOpenAlbum(
                             albumName,
                             albumTracks.isEmpty ? [track] : albumTracks,
@@ -175,18 +181,25 @@ Future<void> showTrackActionSheet(
                         controller.logger.info(
                           'Navigation: opened artist "$primaryArtist"',
                         );
-                        final artistTracks = controller.tracksForArtist(primaryArtist);
+                        final artistTracks = controller.tracksForArtist(
+                          primaryArtist,
+                        );
                         unawaited(
                           Navigator.of(context).push(
                             PageRouteBuilder<void>(
                               pageBuilder: (_, _, _) => ArtistView(
                                 artistName: primaryArtist,
-                                tracks: artistTracks.isEmpty ? [track] : artistTracks,
+                                tracks: artistTracks.isEmpty
+                                    ? [track]
+                                    : artistTracks,
                                 controller: controller,
                                 onOpenAlbum: onOpenAlbum,
                               ),
                               transitionsBuilder: (_, animation, _, child) =>
-                                  FadeTransition(opacity: animation, child: child),
+                                  FadeTransition(
+                                    opacity: animation,
+                                    child: child,
+                                  ),
                             ),
                           ),
                         );

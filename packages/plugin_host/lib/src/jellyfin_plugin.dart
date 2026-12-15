@@ -14,44 +14,44 @@ class JellyfinPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     required String apiKey,
     this.userId = '',
     AllowlistedHttpClient? httpClient,
-  })  : _baseUrl = baseUrl,
-        // ignore: prefer_initializing_formals
-        _apiKey = apiKey,
-        _http = httpClient ??
-            AllowlistedHttpClient(allowedDomains: {baseUrl.host}),
-        manifest = PluginManifest(
-          id: 'jellyfin',
-          name: 'Jellyfin / Emby',
-          version: '1.0.0',
-          author: 'Studio Core',
-          capabilities: const {
-            PluginCapability.contentResolver,
-            PluginCapability.chartProvider,
-            PluginCapability.lyricsProvider,
-            PluginCapability.contentImporter,
-          },
-          allowedDomains: {baseUrl.host},
-          configSchema: const [
-            PluginConfigField(
-              key: 'url',
-              label: 'Server URL',
-              type: PluginFieldType.url,
-              required: true,
-              hint: 'https://jellyfin.example.com',
-            ),
-            PluginConfigField(
-              key: 'apiKey',
-              label: 'API Key',
-              type: PluginFieldType.secret,
-              required: true,
-            ),
-            PluginConfigField(
-              key: 'userId',
-              label: 'User ID (optional)',
-              type: PluginFieldType.text,
-            ),
-          ],
-        );
+  }) : _baseUrl = baseUrl,
+       // ignore: prefer_initializing_formals
+       _apiKey = apiKey,
+       _http =
+           httpClient ?? AllowlistedHttpClient(allowedDomains: {baseUrl.host}),
+       manifest = PluginManifest(
+         id: 'jellyfin',
+         name: 'Jellyfin / Emby',
+         version: '1.0.0',
+         author: 'Studio Core',
+         capabilities: const {
+           PluginCapability.contentResolver,
+           PluginCapability.chartProvider,
+           PluginCapability.lyricsProvider,
+           PluginCapability.contentImporter,
+         },
+         allowedDomains: {baseUrl.host},
+         configSchema: const [
+           PluginConfigField(
+             key: 'url',
+             label: 'Server URL',
+             type: PluginFieldType.url,
+             required: true,
+             hint: 'https://jellyfin.example.com',
+           ),
+           PluginConfigField(
+             key: 'apiKey',
+             label: 'API Key',
+             type: PluginFieldType.secret,
+             required: true,
+           ),
+           PluginConfigField(
+             key: 'userId',
+             label: 'User ID (optional)',
+             type: PluginFieldType.text,
+           ),
+         ],
+       );
 
   final Uri _baseUrl;
   final String _apiKey;
@@ -77,7 +77,9 @@ class JellyfinPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     );
     final response = await _http.get(endpoint, headers: _authHeaders);
     if (response.statusCode != 200) {
-      throw TrackNotFoundException('Jellyfin search failed: ${response.statusCode}');
+      throw TrackNotFoundException(
+        'Jellyfin search failed: ${response.statusCode}',
+      );
     }
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
     final items = (decoded['Items'] as List<dynamic>?) ?? const [];
@@ -116,7 +118,6 @@ class JellyfinPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     );
     return ResolvedStream(url: url, headers: _authHeaders, quality: preferred);
   }
-
 
   @override
   Future<List<Track>> fetchChartOrFeed(String feedId) =>

@@ -44,7 +44,9 @@ void main() {
     ),
   ];
 
-  testWidgets('N1: Golden matrix - 360dp portrait Home & NowPlaying', (tester) async {
+  testWidgets('N1: Golden matrix - 360dp portrait Home & NowPlaying', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -54,7 +56,9 @@ void main() {
     addTearDown(controller.dispose);
 
     await tester.pumpWidget(
-      _goldenWrap(HomeView(controller: controller, onOpenAlbum: (_, _, [_]) {})),
+      _goldenWrap(
+        HomeView(controller: controller, onOpenAlbum: (_, _, [_]) {}),
+      ),
     );
     await tester.pumpAndSettle();
     await expectLater(
@@ -62,7 +66,9 @@ void main() {
       matchesGoldenFile('../goldens/n1_home_360dp.png'),
     );
 
-    await tester.pumpWidget(_goldenWrap(NowPlayingView(controller: controller)));
+    await tester.pumpWidget(
+      _goldenWrap(NowPlayingView(controller: controller)),
+    );
     await tester.pumpAndSettle();
     await expectLater(
       find.byType(NowPlayingView),
@@ -70,28 +76,31 @@ void main() {
     );
   });
 
-  testWidgets('N1: Golden matrix - 1280dp split-pane, 200% text scale, reduce-motion', (tester) async {
-    tester.view.physicalSize = const Size(1280, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'N1: Golden matrix - 1280dp split-pane, 200% text scale, reduce-motion',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    final controller = PlayerController(libraryTracks: tracks);
-    controller.setReduceMotion(true);
-    addTearDown(controller.dispose);
+      final controller = PlayerController(libraryTracks: tracks);
+      controller.setReduceMotion(true);
+      addTearDown(controller.dispose);
 
-    await tester.pumpWidget(
-      _goldenWrap(
-        LibraryView(controller: controller),
-        touch: false,
-        textScale: 2.0,
-        disableAnimations: true,
-      ),
-    );
-    await tester.pumpAndSettle();
-    await expectLater(
-      find.byType(LibraryView),
-      matchesGoldenFile('../goldens/n1_library_1280dp_200pct.png'),
-    );
-  });
+      await tester.pumpWidget(
+        _goldenWrap(
+          LibraryView(controller: controller),
+          touch: false,
+          textScale: 2.0,
+          disableAnimations: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(LibraryView),
+        matchesGoldenFile('../goldens/n1_library_1280dp_200pct.png'),
+      );
+    },
+  );
 }

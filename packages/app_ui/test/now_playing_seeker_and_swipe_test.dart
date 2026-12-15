@@ -45,10 +45,12 @@ final class _FakeEngine implements AudioEngine {
   }
 
   @override
-  Future<void> play() async => emit(_current.copyWith(status: PlaybackStatus.playing));
+  Future<void> play() async =>
+      emit(_current.copyWith(status: PlaybackStatus.playing));
 
   @override
-  Future<void> pause() async => emit(_current.copyWith(status: PlaybackStatus.paused));
+  Future<void> pause() async =>
+      emit(_current.copyWith(status: PlaybackStatus.paused));
 
   @override
   Future<void> stop() async => emit(const PlaybackSnapshot.idle());
@@ -181,45 +183,49 @@ void main() {
     },
   );
 
-  testWidgets('NowPlayingView artwork swipe does not attach duplicate Hero tags', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(400, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'NowPlayingView artwork swipe does not attach duplicate Hero tags',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    final tracks = [
-      Track(
-        id: 't1',
-        title: 'First',
-        artist: 'A',
-        duration: const Duration(minutes: 3),
-        uri: Uri.parse('file:///t1.flac'),
-        artworkUri: Uri.parse('file:///art1.png'),
-      ),
-      Track(
-        id: 't1', // Same track repeated in queue!
-        title: 'First',
-        artist: 'A',
-        duration: const Duration(minutes: 3),
-        uri: Uri.parse('file:///t1.flac'),
-        artworkUri: Uri.parse('file:///art1.png'),
-      ),
-    ];
-    final controller = PlayerController(tracks: tracks, libraryTracks: tracks);
-    addTearDown(controller.dispose);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: FTheme(
-          data: buildStudioDarkTheme(touch: true),
-          child: NowPlayingView(controller: controller),
+      final tracks = [
+        Track(
+          id: 't1',
+          title: 'First',
+          artist: 'A',
+          duration: const Duration(minutes: 3),
+          uri: Uri.parse('file:///t1.flac'),
+          artworkUri: Uri.parse('file:///art1.png'),
         ),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 50));
+        Track(
+          id: 't1', // Same track repeated in queue!
+          title: 'First',
+          artist: 'A',
+          duration: const Duration(minutes: 3),
+          uri: Uri.parse('file:///t1.flac'),
+          artworkUri: Uri.parse('file:///art1.png'),
+        ),
+      ];
+      final controller = PlayerController(
+        tracks: tracks,
+        libraryTracks: tracks,
+      );
+      addTearDown(controller.dispose);
 
-    expect(find.byType(Hero), findsOneWidget);
-  });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FTheme(
+            data: buildStudioDarkTheme(touch: true),
+            child: NowPlayingView(controller: controller),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(find.byType(Hero), findsOneWidget);
+    },
+  );
 }

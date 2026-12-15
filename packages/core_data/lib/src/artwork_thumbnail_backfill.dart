@@ -14,10 +14,11 @@ final class ArtworkThumbnailBackfill {
   final ThumbnailCache _cache;
 
   Future<int> backfillMissing({int limit = 500}) async {
-    final rows = await (_db.select(_db.tracks)
-          ..where((t) => t.thumbnailUri.isNull() & t.artworkUri.isNotNull())
-          ..limit(limit))
-        .get();
+    final rows =
+        await (_db.select(_db.tracks)
+              ..where((t) => t.thumbnailUri.isNull() & t.artworkUri.isNotNull())
+              ..limit(limit))
+            .get();
     var updated = 0;
     for (final row in rows) {
       final art = row.artworkUri;

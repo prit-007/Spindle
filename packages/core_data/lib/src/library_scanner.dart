@@ -93,9 +93,12 @@ Future<void> scanDirectory(
 Future<void> _isolateEntryPoint(Map<String, dynamic> message) async {
   final port = message['port'] as SendPort;
   final rootPath = message['rootPath'] as String;
-  await scanDirectory(rootPath, onBatch: (batch) {
-    port.send(batch);
-  });
+  await scanDirectory(
+    rootPath,
+    onBatch: (batch) {
+      port.send(batch);
+    },
+  );
   port.send(null); // end-of-stream sentinel
 }
 

@@ -145,50 +145,53 @@ void main() {
     expect(find.text('The Harbour'), findsWidgets);
   });
 
-  testWidgets('tapping mini player opens Now Playing overlay and dismisses cleanly', (tester) async {
-    tester.view.physicalSize = const Size(400, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'tapping mini player opens Now Playing overlay and dismisses cleanly',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    final tracks = [
-      ...PlayerController.demoLibrary,
-      for (var i = 0; i < 15; i++)
-        Track(
-          id: 'extra_$i',
-          title: 'Extra $i',
-          artist: 'Artist $i',
-          album: 'Extra Album ${i % 3}',
-          duration: const Duration(minutes: 3),
-        ),
-    ];
-    final controller = PlayerController(libraryTracks: tracks);
-    addTearDown(controller.dispose);
-    await tester.pumpWidget(MusicPlayerApp(controller: controller));
-    await tester.pumpAndSettle();
+      final tracks = [
+        ...PlayerController.demoLibrary,
+        for (var i = 0; i < 15; i++)
+          Track(
+            id: 'extra_$i',
+            title: 'Extra $i',
+            artist: 'Artist $i',
+            album: 'Extra Album ${i % 3}',
+            duration: const Duration(minutes: 3),
+          ),
+      ];
+      final controller = PlayerController(libraryTracks: tracks);
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(MusicPlayerApp(controller: controller));
+      await tester.pumpAndSettle();
 
-    expect(
-      find.byKey(const Key('mini_player'), skipOffstage: false),
-      findsOneWidget,
-    );
-    await tester.tap(find.byKey(const Key('mini_player_info')));
-    await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('mini_player'), skipOffstage: false),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('mini_player_info')));
+      await tester.pumpAndSettle();
 
-    expect(
-      find.byKey(const Key('mini_player'), skipOffstage: false),
-      findsOneWidget,
-    );
-    expect(find.byKey(const Key('close_now_playing')), findsOneWidget);
-    expect(find.byKey(const Key('open_lyrics_sheet')), findsOneWidget);
+      expect(
+        find.byKey(const Key('mini_player'), skipOffstage: false),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('close_now_playing')), findsOneWidget);
+      expect(find.byKey(const Key('open_lyrics_sheet')), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('close_now_playing')));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('close_now_playing')));
+      await tester.pumpAndSettle();
 
-    expect(
-      find.byKey(const Key('mini_player'), skipOffstage: false),
-      findsOneWidget,
-    );
-  });
+      expect(
+        find.byKey(const Key('mini_player'), skipOffstage: false),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('handles 0x0 initial viewport without layout errors', (
     tester,
@@ -240,122 +243,124 @@ void main() {
     expect(find.text('Audio engine'), findsOneWidget);
   });
 
-  testWidgets('Android Back pops Now Playing, Album, Tab, then calls onRootBack', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(400, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'Android Back pops Now Playing, Album, Tab, then calls onRootBack',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    final tracks = [
-      ...PlayerController.demoLibrary,
-      for (var i = 0; i < 15; i++)
-        Track(
-          id: 'extra_$i',
-          title: 'Extra $i',
-          artist: 'Artist $i',
-          album: 'Extra Album ${i % 3}',
-          duration: const Duration(minutes: 3),
+      final tracks = [
+        ...PlayerController.demoLibrary,
+        for (var i = 0; i < 15; i++)
+          Track(
+            id: 'extra_$i',
+            title: 'Extra $i',
+            artist: 'Artist $i',
+            album: 'Extra Album ${i % 3}',
+            duration: const Duration(minutes: 3),
+          ),
+      ];
+      final controller = PlayerController(libraryTracks: tracks);
+      addTearDown(controller.dispose);
+
+      var rootBackCount = 0;
+      await tester.pumpWidget(
+        MusicPlayerApp(
+          controller: controller,
+          onRootBack: () async => rootBackCount++,
         ),
-    ];
-    final controller = PlayerController(libraryTracks: tracks);
-    addTearDown(controller.dispose);
+      );
+      await tester.pumpAndSettle();
 
-    var rootBackCount = 0;
-    await tester.pumpWidget(
-      MusicPlayerApp(
-        controller: controller,
-        onRootBack: () async => rootBackCount++,
-      ),
-    );
-    await tester.pumpAndSettle();
+      // 1. Open Now Playing -> Back closes Now Playing
+      await tester.tap(find.byKey(const Key('mini_player_info')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('close_now_playing')), findsOneWidget);
 
-    // 1. Open Now Playing -> Back closes Now Playing
-    await tester.tap(find.byKey(const Key('mini_player_info')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('close_now_playing')), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('mini_player'), skipOffstage: false),
+        findsOneWidget,
+      );
+      expect(rootBackCount, 0);
 
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const Key('mini_player'), skipOffstage: false),
-      findsOneWidget,
-    );
-    expect(rootBackCount, 0);
+      // 2. Open Album -> Back returns to Home
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -250));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Neon'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('album_back_button')), findsOneWidget);
 
-    // 2. Open Album -> Back returns to Home
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -250));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Neon'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('album_back_button')), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('album_back_button')), findsNothing);
+      expect(rootBackCount, 0);
 
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('album_back_button')), findsNothing);
-    expect(rootBackCount, 0);
+      // 3. Switch to Settings -> Back returns to Home
+      await tester.tap(find.text('Settings').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Audio engine'), findsOneWidget);
 
-    // 3. Switch to Settings -> Back returns to Home
-    await tester.tap(find.text('Settings').last);
-    await tester.pumpAndSettle();
-    expect(find.text('Audio engine'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('YOUR COLLECTION'), findsOneWidget);
+      expect(rootBackCount, 0);
 
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.text('YOUR COLLECTION'), findsOneWidget);
-    expect(rootBackCount, 0);
+      // 4. Back at root Home -> calls onRootBack
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(rootBackCount, 1);
+    },
+  );
 
-    // 4. Back at root Home -> calls onRootBack
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(rootBackCount, 1);
-  });
+  testWidgets(
+    'Activity Logs is reachable from Settings and is not a shell tab',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 2600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-  testWidgets('Activity Logs is reachable from Settings and is not a shell tab', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(400, 2600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+      final tracks = [
+        ...PlayerController.demoLibrary,
+        for (var i = 0; i < 15; i++)
+          Track(
+            id: 'extra_$i',
+            title: 'Extra $i',
+            artist: 'Artist $i',
+            album: 'Extra Album ${i % 3}',
+            duration: const Duration(minutes: 3),
+          ),
+      ];
+      final controller = PlayerController(libraryTracks: tracks);
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(MusicPlayerApp(controller: controller));
+      await tester.pumpAndSettle();
 
-    final tracks = [
-      ...PlayerController.demoLibrary,
-      for (var i = 0; i < 15; i++)
-        Track(
-          id: 'extra_$i',
-          title: 'Extra $i',
-          artist: 'Artist $i',
-          album: 'Extra Album ${i % 3}',
-          duration: const Duration(minutes: 3),
-        ),
-    ];
-    final controller = PlayerController(libraryTracks: tracks);
-    addTearDown(controller.dispose);
-    await tester.pumpWidget(MusicPlayerApp(controller: controller));
-    await tester.pumpAndSettle();
+      // The Logs page is not part of the adaptive shell navigation.
+      expect(find.byKey(const Key('logs_hero')), findsNothing);
 
-    // The Logs page is not part of the adaptive shell navigation.
-    expect(find.byKey(const Key('logs_hero')), findsNothing);
+      await tester.tap(find.text('Settings').last);
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Settings').last);
-    await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('settings_about_tile')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('settings_about_tile')),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settings_about_tile')));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('settings_about_tile')));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('about_view_logs')));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('about_view_logs')));
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const Key('logs_hero')), findsOneWidget);
-    expect(find.text('No logs yet'), findsNothing);
-  });
+      expect(find.byKey(const Key('logs_hero')), findsOneWidget);
+      expect(find.text('No logs yet'), findsNothing);
+    },
+  );
 }

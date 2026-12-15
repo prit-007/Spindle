@@ -20,12 +20,12 @@ final class _ChaosAudioPlugin implements MusicProviderPlugin {
 
   @override
   PluginManifest get manifest => PluginManifest(
-        id: id,
-        name: id,
-        version: '1.0.0',
-        isExternal: true,
-        capabilities: const {PluginCapability.audioSource},
-      );
+    id: id,
+    name: id,
+    version: '1.0.0',
+    isExternal: true,
+    capabilities: const {PluginCapability.audioSource},
+  );
 
   @override
   Future<List<Track>> searchTracks(String query, {int limit = 25}) async =>
@@ -35,8 +35,7 @@ final class _ChaosAudioPlugin implements MusicProviderPlugin {
   Future<ResolvedStream> resolveStream(
     String providerTrackId, {
     AudioQuality preferred = AudioQuality.high,
-  }) =>
-      onResolve(providerTrackId);
+  }) => onResolve(providerTrackId);
 
   @override
   Future<LyricsPayload?> fetchLyrics(Track track) async => null;
@@ -49,7 +48,11 @@ void main() {
   test('Chaos suite: HTTP 429 rate-limit + TCP reset + timeout fall over cleanly to healthy mirror', () async {
     final host = PluginHost(callTimeout: const Duration(milliseconds: 120));
     final bridge = SandboxHttpBridge(
-      allowedDomains: const ['rate.cdn.test', 'reset.cdn.test', 'healthy.cdn.test'],
+      allowedDomains: const [
+        'rate.cdn.test',
+        'reset.cdn.test',
+        'healthy.cdn.test',
+      ],
       client: MockClient((request) async {
         if (request.url.host == 'rate.cdn.test') {
           return http.Response('Too Many Requests', 429);

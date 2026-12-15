@@ -71,26 +71,26 @@ final class LocalAiTrainer {
     List<double>? invCovDiag,
     this.trainedEventCount = 0,
     this.explorationAlpha = 0.15,
-  })  : _userTaste = List<double>.of(userTaste ?? List<double>.filled(16, 0.0)),
-        _contextMatrix = List<double>.of(
-          contextMatrix ?? List<double>.filled(8 * 16, 0.0),
-        ),
-        _invCovDiag = List<double>.of(
-          invCovDiag ?? List<double>.filled(16, 1.0),
-        );
+  }) : _userTaste = List<double>.of(userTaste ?? List<double>.filled(16, 0.0)),
+       _contextMatrix = List<double>.of(
+         contextMatrix ?? List<double>.filled(8 * 16, 0.0),
+       ),
+       _invCovDiag = List<double>.of(
+         invCovDiag ?? List<double>.filled(16, 1.0),
+       );
 
   factory LocalAiTrainer.fromJson(Map<String, dynamic> json) => LocalAiTrainer(
-        userTaste: (json['userTaste'] as List<dynamic>)
-            .map((e) => (e as num).toDouble())
-            .toList(),
-        contextMatrix: (json['contextMatrix'] as List<dynamic>)
-            .map((e) => (e as num).toDouble())
-            .toList(),
-        invCovDiag: (json['invCovDiag'] as List<dynamic>)
-            .map((e) => (e as num).toDouble())
-            .toList(),
-        trainedEventCount: (json['trainedEventCount'] as num).toInt(),
-      );
+    userTaste: (json['userTaste'] as List<dynamic>)
+        .map((e) => (e as num).toDouble())
+        .toList(),
+    contextMatrix: (json['contextMatrix'] as List<dynamic>)
+        .map((e) => (e as num).toDouble())
+        .toList(),
+    invCovDiag: (json['invCovDiag'] as List<dynamic>)
+        .map((e) => (e as num).toDouble())
+        .toList(),
+    trainedEventCount: (json['trainedEventCount'] as num).toInt(),
+  );
 
   final List<double> _userTaste;
   final List<double> _contextMatrix; // 8 x 16 row-major
@@ -131,8 +131,10 @@ final class LocalAiTrainer {
             (learningRate * 0.5) * err * ctx.features[c] * v;
       }
       // Sherman-Morrison diagonal precision update for LinUCB exploration bonus.
-      _invCovDiag[i] = (_invCovDiag[i] / (1.0 + _invCovDiag[i] * v * v))
-          .clamp(0.05, 1.0);
+      _invCovDiag[i] = (_invCovDiag[i] / (1.0 + _invCovDiag[i] * v * v)).clamp(
+        0.05,
+        1.0,
+      );
     }
     trainedEventCount++;
   }
@@ -168,9 +170,9 @@ final class LocalAiTrainer {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'userTaste': _userTaste,
-        'contextMatrix': _contextMatrix,
-        'invCovDiag': _invCovDiag,
-        'trainedEventCount': trainedEventCount,
-      };
+    'userTaste': _userTaste,
+    'contextMatrix': _contextMatrix,
+    'invCovDiag': _invCovDiag,
+    'trainedEventCount': trainedEventCount,
+  };
 }

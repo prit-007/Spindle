@@ -40,12 +40,16 @@ final class _Libc {
   _Libc._();
 
   static final DynamicLibrary _lib = DynamicLibrary.process();
-  static final Pointer<Void> Function(int size) _malloc =
-      _lib.lookupFunction<Pointer<Void> Function(Uint64),
-          Pointer<Void> Function(int)>('malloc');
-  static final void Function(Pointer<Void>) _free = _lib.lookupFunction<
-      Void Function(Pointer<Void>),
-      void Function(Pointer<Void>)>('free');
+  static final Pointer<Void> Function(int size) _malloc = _lib
+      .lookupFunction<
+        Pointer<Void> Function(Uint64),
+        Pointer<Void> Function(int)
+      >('malloc');
+  static final void Function(Pointer<Void>) _free = _lib
+      .lookupFunction<
+        Void Function(Pointer<Void>),
+        void Function(Pointer<Void>)
+      >('free');
 
   /// Allocates [size] bytes. Returns a [`Pointer<Void>`] or null on failure.
   static Pointer<Void> malloc(int size) => _malloc(size);
@@ -94,40 +98,52 @@ final class _NativeEngine {
 
   void _bind() {
     _abiVersion = _library.lookupFunction<Int32 Function(), int Function()>(
-      'mornye_js_abi_version');
-    _create = _library.lookupFunction<
-        Pointer<Void> Function(Pointer<Uint8>),
-        Pointer<Void> Function(Pointer<Uint8>)>('mornye_js_create');
-    _load = _library.lookupFunction<
-        Pointer<Uint8> Function(Pointer<Void>, Pointer<Uint8>),
-        Pointer<Uint8> Function(Pointer<Void>, Pointer<Uint8>)>(
-      'mornye_js_load');
-    _invoke = _library.lookupFunction<
-        Pointer<Uint8> Function(
-          Pointer<Void>,
-          Pointer<Uint8>,
-          Pointer<Uint8>,
-        ),
-        Pointer<Uint8> Function(
-          Pointer<Void>,
-          Pointer<Uint8>,
-          Pointer<Uint8>,
-        )>('mornye_js_invoke');
-    _hasExtension = _library.lookupFunction<
-        Int8 Function(Pointer<Void>),
-        int Function(Pointer<Void>)>('mornye_js_has_extension');
-    _setCancelled = _library.lookupFunction<
-        Void Function(Pointer<Void>, Int8),
-        void Function(Pointer<Void>, int)>('mornye_js_set_cancelled');
-    _logs = _library.lookupFunction<
-        Pointer<Uint8> Function(Pointer<Void>),
-        Pointer<Uint8> Function(Pointer<Void>)>('mornye_js_logs');
-    _freeString = _library.lookupFunction<
-        Void Function(Pointer<Uint8>),
-        void Function(Pointer<Uint8>)>('mornye_js_free_string');
-    _destroy = _library.lookupFunction<
-        Void Function(Pointer<Void>),
-        void Function(Pointer<Void>)>('mornye_js_destroy');
+      'mornye_js_abi_version',
+    );
+    _create = _library
+        .lookupFunction<
+          Pointer<Void> Function(Pointer<Uint8>),
+          Pointer<Void> Function(Pointer<Uint8>)
+        >('mornye_js_create');
+    _load = _library
+        .lookupFunction<
+          Pointer<Uint8> Function(Pointer<Void>, Pointer<Uint8>),
+          Pointer<Uint8> Function(Pointer<Void>, Pointer<Uint8>)
+        >('mornye_js_load');
+    _invoke = _library
+        .lookupFunction<
+          Pointer<Uint8> Function(
+            Pointer<Void>,
+            Pointer<Uint8>,
+            Pointer<Uint8>,
+          ),
+          Pointer<Uint8> Function(Pointer<Void>, Pointer<Uint8>, Pointer<Uint8>)
+        >('mornye_js_invoke');
+    _hasExtension = _library
+        .lookupFunction<
+          Int8 Function(Pointer<Void>),
+          int Function(Pointer<Void>)
+        >('mornye_js_has_extension');
+    _setCancelled = _library
+        .lookupFunction<
+          Void Function(Pointer<Void>, Int8),
+          void Function(Pointer<Void>, int)
+        >('mornye_js_set_cancelled');
+    _logs = _library
+        .lookupFunction<
+          Pointer<Uint8> Function(Pointer<Void>),
+          Pointer<Uint8> Function(Pointer<Void>)
+        >('mornye_js_logs');
+    _freeString = _library
+        .lookupFunction<
+          Void Function(Pointer<Uint8>),
+          void Function(Pointer<Uint8>)
+        >('mornye_js_free_string');
+    _destroy = _library
+        .lookupFunction<
+          Void Function(Pointer<Void>),
+          void Function(Pointer<Void>)
+        >('mornye_js_destroy');
   }
 
   /// ABI version the Dart bindings were compiled against.
@@ -391,11 +407,7 @@ final class MornyeFfiEngine implements MornyeJsEngine {
     await _ensureStarted();
     final argsJson = jsonEncode(args);
     try {
-      return await _command({
-        'op': 'invoke',
-        'hook': hook,
-        'args': argsJson,
-      });
+      return await _command({'op': 'invoke', 'hook': hook, 'args': argsJson});
     } on MornyeEngineException catch (e) {
       // Missing hook (engine reports "extension has no hook" or "no extension
       // registered") -> null so the adapter can try the next candidate hook
@@ -415,10 +427,8 @@ final class MornyeFfiEngine implements MornyeJsEngine {
     final commands = _commands;
     if (commands != null) {
       try {
-        await _sendRaw({'op': 'dispose'}).timeout(
-          const Duration(seconds: 5),
-          onTimeout: () => null,
-        );
+        await _sendRaw({'op': 'dispose'})
+            .timeout(const Duration(seconds: 5), onTimeout: () => null);
       } catch (error) {
         // Teardown is best-effort: the isolate is killed below regardless,
         // but the failure is still visible in the attached observatory.
@@ -464,11 +474,10 @@ final class MornyeFfiEngine implements MornyeJsEngine {
   Future<void> _spawnIsolate() async {
     final responsePort = ReceivePort();
 
-    _isolate = await Isolate.spawn(
-      _engineIsolate,
-      (responsePort.sendPort, libraryPath),
-      errorsAreFatal: true,
-    );
+    _isolate = await Isolate.spawn(_engineIsolate, (
+      responsePort.sendPort,
+      libraryPath,
+    ), errorsAreFatal: true);
 
     // A `ReceivePort` is a single-subscription stream, so it can only be
     // listened to once. The handshake and the command replies therefore share

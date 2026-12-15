@@ -88,7 +88,9 @@ class ArtistView extends StatelessWidget {
                             TrackArtwork(
                               uri: heroArt,
                               thumbnailUri: tracks.isNotEmpty
-                                  ? controller.resolvedThumbnailUri(tracks.first)
+                                  ? controller.resolvedThumbnailUri(
+                                      tracks.first,
+                                    )
                                   : null,
                               size: 76,
                               borderRadius: 16,
@@ -138,12 +140,15 @@ class ArtistView extends StatelessWidget {
                               key: const Key('artist_this_is_radio_btn'),
                               size: FButtonSizeVariant.sm,
                               mainAxisSize: MainAxisSize.min,
-                              prefix: const Icon(FLucideIcons.sparkles, size: 15),
+                              prefix: const Icon(
+                                FLucideIcons.sparkles,
+                                size: 15,
+                              ),
                               onPress: tracks.isEmpty
                                   ? null
                                   : () => controller.startRadio(
-                                        seed: tracks.first,
-                                      ),
+                                      seed: tracks.first,
+                                    ),
                               child: Text('This Is $artistName'),
                             ),
                             FButton(
@@ -160,7 +165,10 @@ class ArtistView extends StatelessWidget {
                               size: FButtonSizeVariant.sm,
                               mainAxisSize: MainAxisSize.min,
                               variant: FButtonVariant.outline,
-                              prefix: const Icon(FLucideIcons.shuffle, size: 15),
+                              prefix: const Icon(
+                                FLucideIcons.shuffle,
+                                size: 15,
+                              ),
                               onPress: tracks.isEmpty
                                   ? null
                                   : () {
@@ -269,7 +277,7 @@ class ArtistView extends StatelessWidget {
                           : null,
                       prefix: TrackArtwork(
                         uri: controller.resolvedArtworkUri(track),
-                      thumbnailUri: controller.resolvedThumbnailUri(track),
+                        thumbnailUri: controller.resolvedThumbnailUri(track),
                         size: 40,
                         borderRadius: 6,
                       ),

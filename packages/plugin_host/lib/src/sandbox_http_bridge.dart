@@ -7,11 +7,11 @@ class SandboxHttpBridge {
   SandboxHttpBridge({
     required Iterable<String> allowedDomains,
     http.Client? client,
-  })  : _allowedDomains = allowedDomains
-            .map((d) => d.trim().toLowerCase())
-            .where((d) => d.isNotEmpty)
-            .toSet(),
-        _client = client ?? http.Client();
+  }) : _allowedDomains = allowedDomains
+           .map((d) => d.trim().toLowerCase())
+           .where((d) => d.isNotEmpty)
+           .toSet(),
+       _client = client ?? http.Client();
 
   final Set<String> _allowedDomains;
   final http.Client _client;

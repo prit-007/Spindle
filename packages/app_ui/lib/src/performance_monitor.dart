@@ -13,9 +13,9 @@ final class PerformanceMonitor extends ChangeNotifier {
     bool initialLiteMode = false,
     this.onLiteModeChanged,
     this.logger,
-  })  : _liteMode = initialLiteMode,
-        // ignore: prefer_initializing_formals
-        _attachToScheduler = attachToScheduler {
+  }) : _liteMode = initialLiteMode,
+       // ignore: prefer_initializing_formals
+       _attachToScheduler = attachToScheduler {
     if (_attachToScheduler) {
       SchedulerBinding.instance.addTimingsCallback(_onTimings);
     }

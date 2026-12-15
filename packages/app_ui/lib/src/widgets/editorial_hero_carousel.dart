@@ -122,9 +122,7 @@ class EditorialHeroCarousel extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: const Color(0xCC0B0C10),
                           borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: const Color(0x28FFFFFF),
-                          ),
+                          border: Border.all(color: const Color(0x28FFFFFF)),
                         ),
                         child: Text(
                           item.metaBadge,
@@ -190,8 +188,9 @@ class EditorialHeroCarousel extends StatelessWidget {
                                 shape: BoxShape.circle,
                                 boxShadow: [
                                   BoxShadow(
-                                    color:
-                                        colors.primary.withValues(alpha: 0.38),
+                                    color: colors.primary.withValues(
+                                      alpha: 0.38,
+                                    ),
                                     blurRadius: 12,
                                     offset: const Offset(0, 4),
                                   ),

@@ -9,7 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 const _crossfadeProfile = DspProfile(crossfade: Duration(seconds: 2));
 
 /// Lets queued microtasks/timers started by a snapshot handler settle.
-Future<void> _settle() => Future<void>.delayed(const Duration(milliseconds: 20));
+Future<void> _settle() =>
+    Future<void>.delayed(const Duration(milliseconds: 20));
 
 MpvPlayerSnapshot _playing({
   required String trackId,
@@ -64,55 +65,54 @@ void main() {
     expect(engine.currentState.status, PlaybackStatus.loading);
   });
 
-  test('single-track load uses atomic openItemAtomic (no playlist churn)', () async {
-    await engine.loadQueue(
-      [AudioSourceItem(trackId: 'only', uri: Uri.file('/only.flac'))],
-      startAt: const Duration(seconds: 5),
-    );
-
-    expect(playerA.openAtomicCalls, 1);
-    expect(playerB.openAtomicCalls, 0);
-    expect(playerA.openCalls, 0);
-    expect(playerA.openedAtomicItem?.trackId, 'only');
-    expect(playerA.openedAtomicPlay, isFalse);
-    expect(playerA.openedStartAt, const Duration(seconds: 5));
-  });
-
   test(
-    'loads the selected track atomically and only preloads the next deck '
-    'once the track enters the crossfade window',
+    'single-track load uses atomic openItemAtomic (no playlist churn)',
     () async {
-      final items = [
-        for (var i = 0; i < 463; i++)
-          AudioSourceItem(trackId: 't$i', uri: Uri.file('/music/$i.flac')),
-      ];
+      await engine.loadQueue([
+        AudioSourceItem(trackId: 'only', uri: Uri.file('/only.flac')),
+      ], startAt: const Duration(seconds: 5));
 
-      await engine.setDspChain(_crossfadeProfile);
-      await engine.loadQueue(items, initialIndex: 67);
-      await _settle();
-
-      // Active deck loads t67; the secondary deck is not spun up while the
-      // track is far from its end (dual AudioTrack churn).
       expect(playerA.openAtomicCalls, 1);
-      expect(playerA.openCalls, 0);
-      expect(playerA.openedAtomicItem?.trackId, 't67');
-      expect(playerA.openedAtomicPlay, isFalse);
       expect(playerB.openAtomicCalls, 0);
-
-      // A progress snapshot inside `crossfade + warm-up` preloads t68.
-      playerA.emit(
-        _playing(
-          trackId: 't67',
-          position: const Duration(minutes: 4),
-          duration: const Duration(minutes: 4, seconds: 4),
-        ),
-      );
-      await _settle();
-
-      expect(playerB.openAtomicCalls, 1);
-      expect(playerB.openedAtomicItem?.trackId, 't68');
+      expect(playerA.openCalls, 0);
+      expect(playerA.openedAtomicItem?.trackId, 'only');
+      expect(playerA.openedAtomicPlay, isFalse);
+      expect(playerA.openedStartAt, const Duration(seconds: 5));
     },
   );
+
+  test('loads the selected track atomically and only preloads the next deck '
+      'once the track enters the crossfade window', () async {
+    final items = [
+      for (var i = 0; i < 463; i++)
+        AudioSourceItem(trackId: 't$i', uri: Uri.file('/music/$i.flac')),
+    ];
+
+    await engine.setDspChain(_crossfadeProfile);
+    await engine.loadQueue(items, initialIndex: 67);
+    await _settle();
+
+    // Active deck loads t67; the secondary deck is not spun up while the
+    // track is far from its end (dual AudioTrack churn).
+    expect(playerA.openAtomicCalls, 1);
+    expect(playerA.openCalls, 0);
+    expect(playerA.openedAtomicItem?.trackId, 't67');
+    expect(playerA.openedAtomicPlay, isFalse);
+    expect(playerB.openAtomicCalls, 0);
+
+    // A progress snapshot inside `crossfade + warm-up` preloads t68.
+    playerA.emit(
+      _playing(
+        trackId: 't67',
+        position: const Duration(minutes: 4),
+        duration: const Duration(minutes: 4, seconds: 4),
+      ),
+    );
+    await _settle();
+
+    expect(playerB.openAtomicCalls, 1);
+    expect(playerB.openedAtomicItem?.trackId, 't68');
+  });
 
   test('loadQueue with no items clears both decks back to idle', () async {
     await engine.loadQueue(const []);
@@ -286,81 +286,81 @@ void main() {
     await done;
   });
 
-  test('loadQueue loads selected item atomically when queue unchanged', () async {
-    final items = [
-      AudioSourceItem(trackId: 'a', uri: Uri.file('/a.flac')),
-      AudioSourceItem(trackId: 'b', uri: Uri.file('/b.flac')),
-    ];
-    await engine.loadQueue(items, initialIndex: 0);
-    // Single-deck atomic load: no playlist churn, no eager second deck.
-    expect(playerA.openAtomicCalls, 1);
-    expect(playerB.openAtomicCalls, 0);
-    expect(playerA.openCalls, 0);
-    expect(playerB.openCalls, 0);
-
-    await engine.loadQueue(items, initialIndex: 1);
-    // b is loaded atomically on the active deck.
-    expect(playerA.openCalls, 0);
-    expect(playerA.openAtomicCalls, 2);
-    expect(playerA.openedAtomicItem?.trackId, 'b');
-    expect(engine.currentState.trackId, 'b');
-  });
-
   test(
-    'gapless skip crossfades the prepared deck and preloads the following '
-    'track on the new standby',
+    'loadQueue loads selected item atomically when queue unchanged',
     () async {
       final items = [
         AudioSourceItem(trackId: 'a', uri: Uri.file('/a.flac')),
         AudioSourceItem(trackId: 'b', uri: Uri.file('/b.flac')),
-        AudioSourceItem(trackId: 'c', uri: Uri.file('/c.flac')),
       ];
-      await engine.setDspChain(_crossfadeProfile);
       await engine.loadQueue(items, initialIndex: 0);
-      // a on active deck; standby not created far from the end.
+      // Single-deck atomic load: no playlist churn, no eager second deck.
       expect(playerA.openAtomicCalls, 1);
       expect(playerB.openAtomicCalls, 0);
-      expect(playerA.openedAtomicItem?.trackId, 'a');
+      expect(playerA.openCalls, 0);
+      expect(playerB.openCalls, 0);
 
-      // Enter the crossfade window -> b is preloaded on the standby.
-      playerA.emit(
-        _playing(
-          trackId: 'a',
-          position: const Duration(seconds: 194),
-          duration: const Duration(seconds: 200),
-        ),
-      );
-      await _settle();
-      expect(playerB.openAtomicCalls, 1);
-      expect(playerB.openedAtomicItem?.trackId, 'b');
-
-      await engine.skipToNext();
-      // Crossfade swaps roles: playerB becomes active and starts playing b.
-      expect(playerB.played, 1);
-      playerB.emit(
-        _playing(
-          trackId: 'b',
-          position: Duration.zero,
-          duration: const Duration(seconds: 105),
-        ),
-      );
-      await _settle();
+      await engine.loadQueue(items, initialIndex: 1);
+      // b is loaded atomically on the active deck.
+      expect(playerA.openCalls, 0);
+      expect(playerA.openAtomicCalls, 2);
+      expect(playerA.openedAtomicItem?.trackId, 'b');
       expect(engine.currentState.trackId, 'b');
-
-      // b nears its end -> c is preloaded on the new standby (playerA).
-      playerB.emit(
-        _playing(
-          trackId: 'b',
-          position: const Duration(seconds: 100),
-          duration: const Duration(seconds: 105),
-        ),
-      );
-      await _settle();
-
-      expect(playerA.openAtomicCalls, 2); // a + c
-      expect(playerA.openedAtomicItem?.trackId, 'c');
     },
   );
+
+  test('gapless skip crossfades the prepared deck and preloads the following '
+      'track on the new standby', () async {
+    final items = [
+      AudioSourceItem(trackId: 'a', uri: Uri.file('/a.flac')),
+      AudioSourceItem(trackId: 'b', uri: Uri.file('/b.flac')),
+      AudioSourceItem(trackId: 'c', uri: Uri.file('/c.flac')),
+    ];
+    await engine.setDspChain(_crossfadeProfile);
+    await engine.loadQueue(items, initialIndex: 0);
+    // a on active deck; standby not created far from the end.
+    expect(playerA.openAtomicCalls, 1);
+    expect(playerB.openAtomicCalls, 0);
+    expect(playerA.openedAtomicItem?.trackId, 'a');
+
+    // Enter the crossfade window -> b is preloaded on the standby.
+    playerA.emit(
+      _playing(
+        trackId: 'a',
+        position: const Duration(seconds: 194),
+        duration: const Duration(seconds: 200),
+      ),
+    );
+    await _settle();
+    expect(playerB.openAtomicCalls, 1);
+    expect(playerB.openedAtomicItem?.trackId, 'b');
+
+    await engine.skipToNext();
+    // Crossfade swaps roles: playerB becomes active and starts playing b.
+    expect(playerB.played, 1);
+    playerB.emit(
+      _playing(
+        trackId: 'b',
+        position: Duration.zero,
+        duration: const Duration(seconds: 105),
+      ),
+    );
+    await _settle();
+    expect(engine.currentState.trackId, 'b');
+
+    // b nears its end -> c is preloaded on the new standby (playerA).
+    playerB.emit(
+      _playing(
+        trackId: 'b',
+        position: const Duration(seconds: 100),
+        duration: const Duration(seconds: 105),
+      ),
+    );
+    await _settle();
+
+    expect(playerA.openAtomicCalls, 2); // a + c
+    expect(playerA.openedAtomicItem?.trackId, 'c');
+  });
 
   test('keeps a single deck when crossfade is disabled', () async {
     var created = 0;
@@ -438,24 +438,21 @@ void main() {
     },
   );
 
-  test(
-    'C1: gapless mode (crossfade=zero) produces zero volume-ramp calls on skipToNext',
-    () async {
-      await engine.setDspChain(const DspProfile(crossfade: Duration.zero));
-      await engine.loadQueue([
-        AudioSourceItem(trackId: 'a', uri: Uri.file('/a.flac')),
-        AudioSourceItem(trackId: 'b', uri: Uri.file('/b.flac')),
-      ], initialIndex: 0);
-      playerA.volumeRamps.clear();
-      playerB.volumeRamps.clear();
+  test('C1: gapless mode (crossfade=zero) produces zero volume-ramp calls on skipToNext', () async {
+    await engine.setDspChain(const DspProfile(crossfade: Duration.zero));
+    await engine.loadQueue([
+      AudioSourceItem(trackId: 'a', uri: Uri.file('/a.flac')),
+      AudioSourceItem(trackId: 'b', uri: Uri.file('/b.flac')),
+    ], initialIndex: 0);
+    playerA.volumeRamps.clear();
+    playerB.volumeRamps.clear();
 
-      await engine.skipToNext();
+    await engine.skipToNext();
 
-      expect(playerA.volumeRamps.where((v) => v < 100.0), isEmpty);
-      expect(playerB.volumeRamps, isEmpty);
-      expect(playerA.openedAtomicItem?.trackId, 'b');
-    },
-  );
+    expect(playerA.volumeRamps.where((v) => v < 100.0), isEmpty);
+    expect(playerB.volumeRamps, isEmpty);
+    expect(playerA.openedAtomicItem?.trackId, 'b');
+  });
 
   test(
     'C1: crossfade mode ramps volume over configured crossfade duration',

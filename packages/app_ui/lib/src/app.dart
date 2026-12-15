@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:forui/forui.dart';
-import 'package:material_ui/material_ui.dart' show MaterialApp, MaterialPageRoute;
+import 'package:material_ui/material_ui.dart'
+    show MaterialApp, MaterialPageRoute;
 
 import 'package:app_ui/src/l10n/app_localizations.dart';
 import 'package:app_ui/src/logging/app_logger.dart';
@@ -88,6 +89,7 @@ class _MusicPlayerAppState extends State<MusicPlayerApp>
       _logger.warning('Display: high refresh rate unavailable', error, stack);
     }
   }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);

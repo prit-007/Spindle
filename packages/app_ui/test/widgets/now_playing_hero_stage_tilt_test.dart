@@ -5,12 +5,9 @@ import 'package:forui/forui.dart';
 
 void main() {
   Widget wrap(Widget child) => Directionality(
-        textDirection: TextDirection.ltr,
-        child: FTheme(
-          data: buildStudioDarkTheme(touch: true),
-          child: child,
-        ),
-      );
+    textDirection: TextDirection.ltr,
+    child: FTheme(data: buildStudioDarkTheme(touch: true), child: child),
+  );
 
   testWidgets(
     'NowPlayingHeroStage renders sleeve tilt and specular sheen painter',

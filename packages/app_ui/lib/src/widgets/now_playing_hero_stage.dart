@@ -76,7 +76,8 @@ class _NowPlayingHeroStageState extends State<NowPlayingHeroStage> {
   void _cycleMode() {
     HapticFeedback.selectionClick();
     setState(() {
-      _mode = _HeroStageMode.values[(_mode.index + 1) % _HeroStageMode.values.length];
+      _mode = _HeroStageMode
+          .values[(_mode.index + 1) % _HeroStageMode.values.length];
     });
   }
 
@@ -153,8 +154,8 @@ class _NowPlayingHeroStageState extends State<NowPlayingHeroStage> {
                   valueListenable: _tilt,
                   builder: (context, tilt, _) {
                     // ±4° rotation on X and Y axes based on tilt
-                    final tiltXRad = tilt.dy * 0.07;    // pitch (up/down)
-                    final tiltYRad = -tilt.dx * 0.07;   // yaw (left/right)
+                    final tiltXRad = tilt.dy * 0.07; // pitch (up/down)
+                    final tiltYRad = -tilt.dx * 0.07; // yaw (left/right)
                     final matrix = Matrix4.identity()
                       ..setEntry(3, 2, 0.001) // perspective
                       ..rotateX(tiltXRad)
@@ -311,7 +312,9 @@ class SpecularSheenPainter extends CustomPainter {
     if (size.width <= 0 || size.height <= 0) return;
 
     final center = size.center(Offset.zero);
-    final diagonal = math.sqrt(size.width * size.width + size.height * size.height);
+    final diagonal = math.sqrt(
+      size.width * size.width + size.height * size.height,
+    );
 
     // Sheen band: a soft diagonal gradient that shifts with tilt.
     // When tiltX > 0 (tilted right), sheen moves toward top-left.
@@ -335,8 +338,7 @@ class SpecularSheenPainter extends CustomPainter {
     canvas.save();
     canvas.translate(sheenCenter.dx, sheenCenter.dy);
     canvas.rotate(math.pi / 4);
-    final sheenPaint = Paint()
-      ..blendMode = BlendMode.screen;
+    final sheenPaint = Paint()..blendMode = BlendMode.screen;
     sheenPaint.shader = sheenGradient.createShader(
       Rect.fromCenter(
         center: Offset.zero,
@@ -359,18 +361,15 @@ class SpecularSheenPainter extends CustomPainter {
       center: Alignment.center,
       radius: 0.85,
       colors: [
-        const Color(0xFF000000).withValues(alpha: 0.08 + (tiltX.abs() + tiltY.abs()) * 0.04),
+        const Color(0xFF000000)
+            .withValues(alpha: 0.08 + (tiltX.abs() + tiltY.abs()) * 0.04),
         const Color(0x00000000),
       ],
       stops: const [0.5, 1.0],
     );
-    final vignettePaint = Paint()
-      ..blendMode = BlendMode.darken;
+    final vignettePaint = Paint()..blendMode = BlendMode.darken;
     vignettePaint.shader = vignette.createShader(Offset.zero & size);
-    canvas.drawRect(
-      Offset.zero & size,
-      vignettePaint,
-    );
+    canvas.drawRect(Offset.zero & size, vignettePaint);
   }
 
   @override

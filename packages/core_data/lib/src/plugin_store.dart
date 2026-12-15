@@ -47,87 +47,86 @@ final class DriftPluginStore {
   final AppDatabase db;
 
   Future<void> saveInstalled(InstalledPluginRecord record) async {
-    await db.into(db.installedPlugins).insertOnConflictUpdate(
-      InstalledPluginsCompanion.insert(
-        pluginId: record.pluginId,
-        manifestJson: record.manifestJson,
-        installDirPath: record.installDirPath,
-        enabled: Value(record.enabled),
-        priorityOrder: Value(record.priorityOrder),
-        configJson: Value(record.configJson),
-        installedAtMs: record.installedAtMs == 0
-            ? DateTime.now().millisecondsSinceEpoch
-            : record.installedAtMs,
-      ),
-    );
+    await db
+        .into(db.installedPlugins)
+        .insertOnConflictUpdate(
+          InstalledPluginsCompanion.insert(
+            pluginId: record.pluginId,
+            manifestJson: record.manifestJson,
+            installDirPath: record.installDirPath,
+            enabled: Value(record.enabled),
+            priorityOrder: Value(record.priorityOrder),
+            configJson: Value(record.configJson),
+            installedAtMs: record.installedAtMs == 0
+                ? DateTime.now().millisecondsSinceEpoch
+                : record.installedAtMs,
+          ),
+        );
   }
 
   Future<List<InstalledPluginRecord>> allInstalled() async {
-    final rows = await (db.select(db.installedPlugins)..orderBy([
-          (t) => OrderingTerm.asc(t.priorityOrder),
-          (t) => OrderingTerm.asc(t.pluginId),
-        ]))
-        .get();
+    final rows =
+        await (db.select(db.installedPlugins)..orderBy([
+              (t) => OrderingTerm.asc(t.priorityOrder),
+              (t) => OrderingTerm.asc(t.pluginId),
+            ]))
+            .get();
     return [for (final row in rows) _toRecord(row)];
   }
 
   Future<InstalledPluginRecord?> installed(String pluginId) async {
-    final row = await (db.select(db.installedPlugins)..where(
-          (t) => t.pluginId.equals(pluginId),
-        ))
-        .getSingleOrNull();
+    final row = await (db.select(
+      db.installedPlugins,
+    )..where((t) => t.pluginId.equals(pluginId))).getSingleOrNull();
     return row == null ? null : _toRecord(row);
   }
 
   Future<void> setEnabled(String pluginId, bool enabled) async {
-    await (db.update(db.installedPlugins)..where(
-          (t) => t.pluginId.equals(pluginId),
-        ))
+    await (db.update(db.installedPlugins)
+          ..where((t) => t.pluginId.equals(pluginId)))
         .write(InstalledPluginsCompanion(enabled: Value(enabled)));
   }
 
   Future<void> setPriorityOrder(List<String> pluginIds) async {
     await db.transaction(() async {
       for (final (index, pluginId) in pluginIds.indexed) {
-        await (db.update(db.installedPlugins)..where(
-              (t) => t.pluginId.equals(pluginId),
-            ))
+        await (db.update(db.installedPlugins)
+              ..where((t) => t.pluginId.equals(pluginId)))
             .write(InstalledPluginsCompanion(priorityOrder: Value(index)));
       }
     });
   }
 
   Future<void> saveConfig(String pluginId, String configJson) async {
-    await (db.update(db.installedPlugins)..where(
-          (t) => t.pluginId.equals(pluginId),
-        ))
+    await (db.update(db.installedPlugins)
+          ..where((t) => t.pluginId.equals(pluginId)))
         .write(InstalledPluginsCompanion(configJson: Value(configJson)));
   }
 
   Future<void> removeInstalled(String pluginId) async {
-    await (db.delete(db.installedPlugins)..where(
-          (t) => t.pluginId.equals(pluginId),
-        ))
-        .go();
+    await (db.delete(
+      db.installedPlugins,
+    )..where((t) => t.pluginId.equals(pluginId))).go();
   }
 
   Future<void> saveRepository(PluginRepositoryRecord record) async {
-    await db.into(db.pluginRepositories).insertOnConflictUpdate(
-      PluginRepositoriesCompanion.insert(
-        url: record.url,
-        name: record.name,
-        lastSyncedAtMs: Value(
-          record.lastSyncedAtMs ?? DateTime.now().millisecondsSinceEpoch,
-        ),
-      ),
-    );
+    await db
+        .into(db.pluginRepositories)
+        .insertOnConflictUpdate(
+          PluginRepositoriesCompanion.insert(
+            url: record.url,
+            name: record.name,
+            lastSyncedAtMs: Value(
+              record.lastSyncedAtMs ?? DateTime.now().millisecondsSinceEpoch,
+            ),
+          ),
+        );
   }
 
   Future<List<PluginRepositoryRecord>> allRepositories() async {
-    final rows = await (db.select(db.pluginRepositories)..orderBy([
-          (t) => OrderingTerm.asc(t.name),
-        ]))
-        .get();
+    final rows = await (db.select(
+      db.pluginRepositories,
+    )..orderBy([(t) => OrderingTerm.asc(t.name)])).get();
     return [
       for (final row in rows)
         PluginRepositoryRecord(
@@ -139,10 +138,9 @@ final class DriftPluginStore {
   }
 
   Future<void> removeRepository(String url) async {
-    await (db.delete(db.pluginRepositories)..where(
-          (t) => t.url.equals(url),
-        ))
-        .go();
+    await (db.delete(
+      db.pluginRepositories,
+    )..where((t) => t.url.equals(url))).go();
   }
 
   InstalledPluginRecord _toRecord(InstalledPluginRow row) =>

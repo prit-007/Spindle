@@ -13,6 +13,7 @@
 
 // Placeholder substituted for every redacted value.
 const String _redactionPlaceholder = '[REDACTED]';
+
 /// `Authorization: <scheme> <credential>` headers.
 final RegExp _authorizationPattern = RegExp(
   r'(\bauthorization\b\s*[:=]\s*)(bearer\s+)?([^\s,;]+)',
@@ -59,8 +60,7 @@ String redactSecrets(String value) {
 
   var result = value.replaceAllMapped(
     _authorizationPattern,
-    (match) =>
-        '${match.group(1)}${match.group(2) ?? ''}$_redactionPlaceholder',
+    (match) => '${match.group(1)}${match.group(2) ?? ''}$_redactionPlaceholder',
   );
 
   result = result.replaceAllMapped(

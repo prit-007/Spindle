@@ -60,15 +60,14 @@ final class PlaybackSnapshot {
     Duration? duration,
     Duration? buffered,
     String? error,
-  }) =>
-      PlaybackSnapshot(
-        trackId: trackId ?? this.trackId,
-        status: status ?? this.status,
-        position: position ?? this.position,
-        duration: duration ?? this.duration,
-        buffered: buffered ?? this.buffered,
-        error: error ?? this.error,
-      );
+  }) => PlaybackSnapshot(
+    trackId: trackId ?? this.trackId,
+    status: status ?? this.status,
+    position: position ?? this.position,
+    duration: duration ?? this.duration,
+    buffered: buffered ?? this.buffered,
+    error: error ?? this.error,
+  );
 
   /// Convenience flag for UI bindings.
   bool get isPlaying => status == PlaybackStatus.playing;
@@ -199,15 +198,63 @@ final class DspProfile {
   }) {
     final gains = switch (preset) {
       EqPreset.flat => const <double>[0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      EqPreset.bassBoost => const <double>[5.5, 4.5, 3.0, 1.5, 0, 0, 0, 0.5, 1.0, 1.0],
-      EqPreset.vocal => const <double>[-2.0, -1.5, 0, 1.5, 3.0, 3.5, 2.5, 1.0, 0, -1.0],
-      EqPreset.studio => const <double>[2.0, 1.5, 0.5, 0, -0.5, 0, 1.0, 2.0, 2.5, 2.0],
-      EqPreset.lateNight => const <double>[3.0, 2.0, 1.0, 0, -1.0, -1.0, 0, 1.5, 2.0, 1.0],
+      EqPreset.bassBoost => const <double>[
+        5.5,
+        4.5,
+        3.0,
+        1.5,
+        0,
+        0,
+        0,
+        0.5,
+        1.0,
+        1.0,
+      ],
+      EqPreset.vocal => const <double>[
+        -2.0,
+        -1.5,
+        0,
+        1.5,
+        3.0,
+        3.5,
+        2.5,
+        1.0,
+        0,
+        -1.0,
+      ],
+      EqPreset.studio => const <double>[
+        2.0,
+        1.5,
+        0.5,
+        0,
+        -0.5,
+        0,
+        1.0,
+        2.0,
+        2.5,
+        2.0,
+      ],
+      EqPreset.lateNight => const <double>[
+        3.0,
+        2.0,
+        1.0,
+        0,
+        -1.0,
+        -1.0,
+        0,
+        1.5,
+        2.0,
+        1.0,
+      ],
     };
     return DspProfile(
       eqBands: [
         for (var i = 0; i < standardFrequenciesHz.length; i++)
-          EqBand(frequencyHz: standardFrequenciesHz[i], gainDb: gains[i], q: 1.4),
+          EqBand(
+            frequencyHz: standardFrequenciesHz[i],
+            gainDb: gains[i],
+            q: 1.4,
+          ),
       ],
       loudnessNormalization: loudnessNormalization,
       limiter: limiter,
@@ -290,8 +337,7 @@ final class DspProfile {
     bool? silenceTrimmer,
   }) => DspProfile(
     eqBands: eqBands ?? this.eqBands,
-    loudnessNormalization:
-        loudnessNormalization ?? this.loudnessNormalization,
+    loudnessNormalization: loudnessNormalization ?? this.loudnessNormalization,
     limiter: limiter ?? this.limiter,
     crossfade: crossfade ?? this.crossfade,
     playbackSpeed: playbackSpeed ?? this.playbackSpeed,

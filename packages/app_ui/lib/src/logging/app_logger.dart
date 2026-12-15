@@ -50,9 +50,8 @@ final class AppLogger {
   Talker get talker => _talker;
 
   /// All captured log/error/exception records, newest first.
-  List<TalkerData> get history => List<TalkerData>.unmodifiable(
-        _talker.history.reversed,
-      );
+  List<TalkerData> get history =>
+      List<TalkerData>.unmodifiable(_talker.history.reversed);
 
   /// Count of records currently stored.
   int get count => _talker.history.length;
@@ -86,11 +85,12 @@ final class AppLogger {
   /// [Talker.configure] is required (rather than assigning `settings`
   /// directly) so the history store picks up the new limit.
   set maxHistoryItems(int value) => _talker.configure(
-        settings: _talker.settings.copyWith(maxHistoryItems: value),
-      );
+    settings: _talker.settings.copyWith(maxHistoryItems: value),
+  );
 
   /// Log a generic message.
-  void log(dynamic message, {
+  void log(
+    dynamic message, {
     LogLevel logLevel = LogLevel.debug,
     Object? exception,
     StackTrace? stackTrace,
@@ -179,11 +179,7 @@ final class AppLogger {
 
   /// Handle a caught exception + stack trace and record it at error level.
   void handle(Object exception, [StackTrace? stackTrace, dynamic msg]) {
-    _talker.handle(
-      exception,
-      stackTrace,
-      msg == null ? null : _redact(msg),
-    );
+    _talker.handle(exception, stackTrace, msg == null ? null : _redact(msg));
   }
 
   /// Renders a shareable plain-text log bundle.

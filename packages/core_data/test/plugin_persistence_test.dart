@@ -12,7 +12,8 @@ void main() {
     await store.saveInstalled(
       const InstalledPluginRecord(
         pluginId: 'amazon',
-        manifestJson: '{"id":"amazon","name":"Amazon Music","version":"2.3.21"}',
+        manifestJson:
+            '{"id":"amazon","name":"Amazon Music","version":"2.3.21"}',
         installDirPath: '/plugins/amazon',
         enabled: true,
         priorityOrder: 2,
@@ -41,37 +42,36 @@ void main() {
     expect(reloaded.last.manifestJson, contains('Amazon Music'));
   });
 
-  test('DriftPluginStore toggles, reorders, and removes installed plugins', () async {
-    final db = openMemoryDb();
-    addTearDown(db.close);
-    final store = DriftPluginStore(db);
+  test(
+    'DriftPluginStore toggles, reorders, and removes installed plugins',
+    () async {
+      final db = openMemoryDb();
+      addTearDown(db.close);
+      final store = DriftPluginStore(db);
 
-    for (final entry in [
-      ('a', 0),
-      ('b', 1),
-      ('c', 2),
-    ]) {
-      await store.saveInstalled(
-        InstalledPluginRecord(
-          pluginId: entry.$1,
-          manifestJson: '{"id":"${entry.$1}"}',
-          installDirPath: '/plugins/${entry.$1}',
-          priorityOrder: entry.$2,
-        ),
-      );
-    }
+      for (final entry in [('a', 0), ('b', 1), ('c', 2)]) {
+        await store.saveInstalled(
+          InstalledPluginRecord(
+            pluginId: entry.$1,
+            manifestJson: '{"id":"${entry.$1}"}',
+            installDirPath: '/plugins/${entry.$1}',
+            priorityOrder: entry.$2,
+          ),
+        );
+      }
 
-    await store.setEnabled('b', false);
-    expect((await store.installed('b'))!.enabled, isFalse);
+      await store.setEnabled('b', false);
+      expect((await store.installed('b'))!.enabled, isFalse);
 
-    await store.setPriorityOrder(['c', 'a', 'b']);
-    final ordered = await store.allInstalled();
-    expect(ordered.map((p) => p.pluginId), ['c', 'a', 'b']);
+      await store.setPriorityOrder(['c', 'a', 'b']);
+      final ordered = await store.allInstalled();
+      expect(ordered.map((p) => p.pluginId), ['c', 'a', 'b']);
 
-    await store.removeInstalled('a');
-    expect(await store.allInstalled(), hasLength(2));
-    expect(await store.installed('a'), isNull);
-  });
+      await store.removeInstalled('a');
+      expect(await store.allInstalled(), hasLength(2));
+      expect(await store.installed('a'), isNull);
+    },
+  );
 
   test('DriftPluginStore persists plugin repositories', () async {
     final db = openMemoryDb();

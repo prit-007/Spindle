@@ -33,7 +33,8 @@ void main() {
     return file.uri;
   }
 
-  Future<Map<String, ({String? thumbnailUri, String? artworkUri})>> rows() async {
+  Future<Map<String, ({String? thumbnailUri, String? artworkUri})>>
+  rows() async {
     final records = await db.select(db.tracks).get();
     return {
       for (final row in records)
@@ -45,24 +46,28 @@ void main() {
     'generates thumbnails only for rows with artwork and no thumbnail',
     () async {
       final cover = await writeCover('cover.png');
-      await db.into(db.tracks).insert(
-        TracksCompanion.insert(
-          id: 'missing',
-          title: 'Missing',
-          artworkUri: Value(cover.toString()),
-        ),
-      );
-      await db.into(db.tracks).insert(
-        TracksCompanion.insert(
-          id: 'has',
-          title: 'Has',
-          artworkUri: Value(cover.toString()),
-          thumbnailUri: Value(Uri.file('/existing.jpg').toString()),
-        ),
-      );
-      await db.into(db.tracks).insert(
-        TracksCompanion.insert(id: 'none', title: 'None'),
-      );
+      await db
+          .into(db.tracks)
+          .insert(
+            TracksCompanion.insert(
+              id: 'missing',
+              title: 'Missing',
+              artworkUri: Value(cover.toString()),
+            ),
+          );
+      await db
+          .into(db.tracks)
+          .insert(
+            TracksCompanion.insert(
+              id: 'has',
+              title: 'Has',
+              artworkUri: Value(cover.toString()),
+              thumbnailUri: Value(Uri.file('/existing.jpg').toString()),
+            ),
+          );
+      await db
+          .into(db.tracks)
+          .insert(TracksCompanion.insert(id: 'none', title: 'None'));
 
       final generated = await ArtworkThumbnailBackfill(
         db,
@@ -72,10 +77,7 @@ void main() {
       expect(generated, 1);
       final result = await rows();
       expect(result['missing']!.thumbnailUri, isNotNull);
-      expect(
-        result['has']!.thumbnailUri,
-        Uri.file('/existing.jpg').toString(),
-      );
+      expect(result['has']!.thumbnailUri, Uri.file('/existing.jpg').toString());
       expect(result['none']!.thumbnailUri, isNull);
 
       // Idempotent: second pass has nothing left to do.
@@ -84,15 +86,17 @@ void main() {
   );
 
   test('skips unreadable artwork without throwing', () async {
-    await db.into(db.tracks).insert(
-      TracksCompanion.insert(
-        id: 'broken',
-        title: 'Broken',
-        artworkUri: Value(
-          Uri.file('${tempDir.path}/missing.png').toString(),
-        ),
-      ),
-    );
+    await db
+        .into(db.tracks)
+        .insert(
+          TracksCompanion.insert(
+            id: 'broken',
+            title: 'Broken',
+            artworkUri: Value(
+              Uri.file('${tempDir.path}/missing.png').toString(),
+            ),
+          ),
+        );
 
     expect(await ArtworkThumbnailBackfill(db, cache).backfillMissing(), 0);
     expect((await rows())['broken']!.thumbnailUri, isNull);
@@ -101,15 +105,20 @@ void main() {
   test('respects the per-run limit', () async {
     final cover = await writeCover('same.png');
     for (var i = 0; i < 3; i++) {
-      await db.into(db.tracks).insert(
-        TracksCompanion.insert(
-          id: 't$i',
-          title: 'T$i',
-          artworkUri: Value(cover.toString()),
-        ),
-      );
+      await db
+          .into(db.tracks)
+          .insert(
+            TracksCompanion.insert(
+              id: 't$i',
+              title: 'T$i',
+              artworkUri: Value(cover.toString()),
+            ),
+          );
     }
 
-    expect(await ArtworkThumbnailBackfill(db, cache).backfillMissing(limit: 1), 1);
+    expect(
+      await ArtworkThumbnailBackfill(db, cache).backfillMissing(limit: 1),
+      1,
+    );
   });
 }

@@ -32,7 +32,12 @@ class LibraryView extends StatefulWidget {
   });
 
   final PlayerController controller;
-  final void Function(String albumTitle, List<Track> tracks, [Rect? sourceRect])? onOpenAlbum;
+  final void Function(
+    String albumTitle,
+    List<Track> tracks, [
+    Rect? sourceRect,
+  ])?
+  onOpenAlbum;
   final VoidCallback? onPickFolders;
   final VoidCallback? onOpenSources;
 
@@ -67,8 +72,8 @@ class _LibraryViewState extends State<LibraryView> {
         MetadataCleaner.clean(track.artist),
       ),
       LibrarySortMode.album => MetadataCleaner.clean(track.album ?? ''),
-      LibrarySortMode.title || LibrarySortMode.recentlyAdded =>
-        MetadataCleaner.clean(track.title),
+      LibrarySortMode.title ||
+      LibrarySortMode.recentlyAdded => MetadataCleaner.clean(track.title),
       LibrarySortMode.year => '',
     };
     return computeTrackSortKey(raw);
@@ -119,8 +124,8 @@ class _LibraryViewState extends State<LibraryView> {
   /// range. Wide viewports render [child] unwrapped.
   Widget _pullDownIfNeeded(BuildContext context, Widget child) =>
       MediaQuery.sizeOf(context).width < 840
-          ? ReachabilityPullDown(child: child)
-          : child;
+      ? ReachabilityPullDown(child: child)
+      : child;
 
   Widget _buildContent(BuildContext context) {
     final tracks = widget.controller.sortedLibraryTracks;
@@ -194,7 +199,10 @@ class _LibraryViewState extends State<LibraryView> {
                   Text(
                     'Scan your device storage to import local FLAC, MP3, and WAV files.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: colors.mutedForeground, fontSize: 13),
+                    style: TextStyle(
+                      color: colors.mutedForeground,
+                      fontSize: 13,
+                    ),
                   ),
                   const SizedBox(height: 16),
                   Wrap(
@@ -241,7 +249,9 @@ class _LibraryViewState extends State<LibraryView> {
     final mostPlayed = widget.controller.mostPlayedTracks;
     final artistByCanonical = <String, String>{};
     for (final t in tracks) {
-      for (final a in MultiArtistParser.parse(MetadataCleaner.clean(t.artist))) {
+      for (final a in MultiArtistParser.parse(
+        MetadataCleaner.clean(t.artist),
+      )) {
         final key = MultiArtistParser.canonicalKey(a);
         if (key.isNotEmpty) {
           artistByCanonical.putIfAbsent(key, () => a);
@@ -274,7 +284,8 @@ class _LibraryViewState extends State<LibraryView> {
         _sectionKeys.putIfAbsent(s, () => GlobalKey());
       }
     }
-    final isYearSort = widget.controller.librarySortMode == LibrarySortMode.year;
+    final isYearSort =
+        widget.controller.librarySortMode == LibrarySortMode.year;
     final railLabels = isYearSort
         ? const ['20s', '10s', '00s', '90s', '80s', '70s']
         : (presentSections.length >= 2
@@ -322,8 +333,9 @@ class _LibraryViewState extends State<LibraryView> {
       }
       final rowExtent = _compactRows ? 44.0 : 82.0;
       final sectionsBefore = presentSections.indexOf(targetSection ?? '');
-      final sectionHeaderExtra =
-          showSectionHeaders && sectionsBefore > 0 ? sectionsBefore * 28.0 : 0.0;
+      final sectionHeaderExtra = showSectionHeaders && sectionsBefore > 0
+          ? sectionsBefore * 28.0
+          : 0.0;
       final headerOffset = _tracksStartOffset();
       unawaited(
         _tracksScrollController.animateTo(
@@ -387,85 +399,84 @@ class _LibraryViewState extends State<LibraryView> {
                   ),
                 ),
                 ...switch (_tab) {
-                  _LibraryTab.tracks => filteredTracks.isEmpty
-                      ? [
-                          SliverToBoxAdapter(
-                            child: _filterEmptyState(colors),
+                  _LibraryTab.tracks =>
+                    filteredTracks.isEmpty
+                        ? [SliverToBoxAdapter(child: _filterEmptyState(colors))]
+                        : _tracksSlivers(
+                            context,
+                            filteredTracks,
+                            distinctArtists: distinctArtists,
                           ),
-                        ]
-                      : _tracksSlivers(
-                          context,
-                          filteredTracks,
-                          distinctArtists: distinctArtists,
-                        ),
                   _LibraryTab.albums => _albumsSlivers(context, tracks),
                   _LibraryTab.artists => _artistsSlivers(context, tracks),
-                  _LibraryTab.playlists => playlists.isEmpty
-                      ? [
-                          SliverToBoxAdapter(
-                            child: _playlistsEmptyState(colors),
-                          ),
-                        ]
-                      : [
-                          SliverPadding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            sliver: SliverList.separated(
-                              itemCount: playlists.length,
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(height: 8),
-                              itemBuilder: (context, index) {
-                                final playlist = playlists[index];
-                                return FTile(
-                                  title: Text(
-                                    playlist.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
+                  _LibraryTab.playlists =>
+                    playlists.isEmpty
+                        ? [
+                            SliverToBoxAdapter(
+                              child: _playlistsEmptyState(colors),
+                            ),
+                          ]
+                        : [
+                            SliverPadding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              sliver: SliverList.separated(
+                                itemCount: playlists.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 8),
+                                itemBuilder: (context, index) {
+                                  final playlist = playlists[index];
+                                  return FTile(
+                                    title: Text(
+                                      playlist.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
-                                  ),
-                                  subtitle: Text(
-                                    '${playlist.length} ${playlist.length == 1 ? 'track' : 'tracks'}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: colors.mutedForeground,
-                                      fontSize: 12,
+                                    subtitle: Text(
+                                      '${playlist.length} ${playlist.length == 1 ? 'track' : 'tracks'}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: colors.mutedForeground,
+                                        fontSize: 12,
+                                      ),
                                     ),
-                                  ),
-                                  prefix: TrackArtwork(
-                                    uri: playlist.tracks.isNotEmpty
-                                        ? widget.controller
-                                            .resolvedArtworkUri(
-                                              playlist.tracks.first,
-                                            )
-                                        : null,
-                                    thumbnailUri: playlist.tracks.isNotEmpty
-                                        ? widget.controller
-                                            .resolvedThumbnailUri(
-                                              playlist.tracks.first,
-                                            )
-                                        : null,
-                                    size: 42,
-                                    borderRadius: 8,
-                                  ),
-                                  onPress: playlist.tracks.isNotEmpty
-                                      ? () => Navigator.push(
+                                    prefix: TrackArtwork(
+                                      uri: playlist.tracks.isNotEmpty
+                                          ? widget.controller
+                                                .resolvedArtworkUri(
+                                                  playlist.tracks.first,
+                                                )
+                                          : null,
+                                      thumbnailUri: playlist.tracks.isNotEmpty
+                                          ? widget.controller
+                                                .resolvedThumbnailUri(
+                                                  playlist.tracks.first,
+                                                )
+                                          : null,
+                                      size: 42,
+                                      borderRadius: 8,
+                                    ),
+                                    onPress: playlist.tracks.isNotEmpty
+                                        ? () => Navigator.push(
                                             context,
                                             MaterialPageRoute(
                                               builder: (_) => PlaylistView(
-                                                controller:
-                                                    widget.controller,
+                                                controller: widget.controller,
                                                 playlistId: playlist.id,
                                               ),
                                             ),
                                           )
-                                      : null,
-                                );
-                              },
+                                        : null,
+                                  );
+                                },
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
                   _LibraryTab.folders => [
                     SliverPadding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -485,7 +496,8 @@ class _LibraryViewState extends State<LibraryView> {
                 right: 4,
                 child: AlphabetScrubRail(
                   labels: railLabels,
-                  currentSection: _activeSectionLabel ??
+                  currentSection:
+                      _activeSectionLabel ??
                       (presentSections.isNotEmpty
                           ? presentSections.first
                           : null),
@@ -785,8 +797,7 @@ class _LibraryViewState extends State<LibraryView> {
                     key: Key('library_filter_source_$source'),
                     label: source,
                     selected: currentSource == source,
-                    onSelect: () =>
-                        controller.setLibrarySourceFilter(source),
+                    onSelect: () => controller.setLibrarySourceFilter(source),
                   ),
               ],
             ),
@@ -811,7 +822,8 @@ class _LibraryViewState extends State<LibraryView> {
                     key: Key('library_filter_format_$format'),
                     label: format,
                     selected: currentFormats.contains(format),
-                    onSelect: () => controller.toggleLibraryFormatFilter(format),
+                    onSelect: () =>
+                        controller.toggleLibraryFormatFilter(format),
                   ),
               ],
             ),
@@ -956,7 +968,8 @@ class _LibraryViewState extends State<LibraryView> {
                         children: [
                           TrackArtwork(
                             uri: widget.controller.resolvedArtworkUri(track),
-                            thumbnailUri: widget.controller.resolvedThumbnailUri(track),
+                            thumbnailUri: widget.controller
+                                .resolvedThumbnailUri(track),
                             size: 46,
                             borderRadius: 6,
                           ),
@@ -1083,7 +1096,8 @@ class _LibraryViewState extends State<LibraryView> {
             final section = _sectionLabelForTrack(track);
             final isFirstInSection =
                 showSectionHeaders &&
-                (index == 0 || _sectionLabelForTrack(tracks[index - 1]) != section);
+                (index == 0 ||
+                    _sectionLabelForTrack(tracks[index - 1]) != section);
             Widget wrapSection(Widget row) {
               if (!isFirstInSection) return row;
               return Column(
@@ -1119,213 +1133,254 @@ class _LibraryViewState extends State<LibraryView> {
                 ],
               );
             }
+
             if (_compactRows) {
               final mins = track.duration.inMinutes;
-              final secs =
-                  (track.duration.inSeconds % 60).toString().padLeft(2, '0');
-              return wrapSection(RepaintBoundary(
-                child: GestureDetector(
-                  onTap: () => widget.controller.playTrack(track),
-                  onLongPress: () => showTrackActionSheet(
-                    context,
-                    controller: widget.controller,
-                    track: track,
-                    onOpenAlbum: widget.onOpenAlbum,
-                  ),
-                  child: Container(
-                    key: Key('compact_track_row_${track.id}'),
-                    height: 38,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    decoration: BoxDecoration(
-                      color: isCurrent
-                          ? accent.withValues(alpha: 0.14)
-                          : colors.secondary.withValues(alpha: 0.55),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: isCurrent
-                            ? accent.withValues(alpha: 0.45)
-                            : colors.border.withValues(alpha: 0.45),
-                      ),
+              final secs = (track.duration.inSeconds % 60).toString().padLeft(
+                2,
+                '0',
+              );
+              return wrapSection(
+                RepaintBoundary(
+                  child: GestureDetector(
+                    onTap: () => widget.controller.playTrack(track),
+                    onLongPress: () => showTrackActionSheet(
+                      context,
+                      controller: widget.controller,
+                      track: track,
+                      onOpenAlbum: widget.onOpenAlbum,
                     ),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 28,
-                          child: Text(
-                            '${index + 1}',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontFeatures: const [FontFeature.tabularFigures()],
-                              color: isCurrent ? accent : colors.mutedForeground,
-                            ),
-                          ),
+                    child: Container(
+                      key: Key('compact_track_row_${track.id}'),
+                      height: 38,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      decoration: BoxDecoration(
+                        color: isCurrent
+                            ? accent.withValues(alpha: 0.14)
+                            : colors.secondary.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: isCurrent
+                              ? accent.withValues(alpha: 0.45)
+                              : colors.border.withValues(alpha: 0.45),
                         ),
-                        Expanded(
-                          flex: 3,
-                          child: Text(
-                            MetadataCleaner.clean(track.title),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight:
-                                  isCurrent ? FontWeight.w700 : FontWeight.w500,
-                              color: isCurrent ? accent : colors.foreground,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          flex: 2,
-                          child: Text(
-                            MultiArtistParser.normalizeDisplay(
-                              MetadataCleaner.clean(track.artist),
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: colors.mutedForeground,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        if (qualityTag.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
+                      ),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 28,
                             child: Text(
-                              qualityTag,
+                              '${index + 1}',
                               style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
+                                fontSize: 11,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                                color: isCurrent
+                                    ? accent
+                                    : colors.mutedForeground,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            flex: 3,
+                            child: Text(
+                              MetadataCleaner.clean(track.title),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: isCurrent
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: isCurrent ? accent : colors.foreground,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 2,
+                            child: Text(
+                              MultiArtistParser.normalizeDisplay(
+                                MetadataCleaner.clean(track.artist),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
                                 color: colors.mutedForeground,
                               ),
                             ),
                           ),
-                        Text(
-                          '$mins:$secs',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                            color: colors.mutedForeground,
+                          const SizedBox(width: 8),
+                          if (qualityTag.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: Text(
+                                qualityTag,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: colors.mutedForeground,
+                                ),
+                              ),
+                            ),
+                          Text(
+                            '$mins:$secs',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                              color: colors.mutedForeground,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ));
+              );
             }
             final artistLabel = MultiArtistParser.normalizeDisplay(
               MetadataCleaner.clean(track.artist),
             );
             final albumLabel =
                 track.album != null && track.album!.trim().isNotEmpty
-                    ? MetadataCleaner.clean(track.album!)
-                    : null;
+                ? MetadataCleaner.clean(track.album!)
+                : null;
             final subtitleParts = <String>[
               artistLabel,
               ?albumLabel,
               if (qualityTag.isNotEmpty) qualityTag,
             ];
-            return wrapSection(RepaintBoundary(
-              child: GestureDetector(
-                onLongPress: () => showTrackActionSheet(
-                  context,
-                  controller: widget.controller,
-                  track: track,
-                  onOpenAlbum: widget.onOpenAlbum,
-                ),
-                child: FTile(
-                  title: Text(
-                    MetadataCleaner.clean(track.title),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: isCurrent
-                        ? TextStyle(color: accent, fontWeight: FontWeight.w600)
-                        : null,
+            return wrapSection(
+              RepaintBoundary(
+                child: GestureDetector(
+                  onLongPress: () => showTrackActionSheet(
+                    context,
+                    controller: widget.controller,
+                    track: track,
+                    onOpenAlbum: widget.onOpenAlbum,
                   ),
-                  subtitle: Text(
-                    subtitleParts.join(' • '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  prefix: TrackArtwork(
-                    uri: widget.controller.resolvedArtworkUri(track),
-                    thumbnailUri: widget.controller.resolvedThumbnailUri(track),
-                    size: 42,
-                    borderRadius: 6,
-                    icon: isCurrent ? FLucideIcons.volume2 : FLucideIcons.music,
-                    active: isCurrent,
-                    colorSeed: track.album ?? track.artist,
-                  ),
-                  details: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (track.sourceId != 'local') ...[
-                        FBadge(
-                          variant: FBadgeVariant.secondary,
-                          child: Text(track.sourceId.toUpperCase()),
-                        ),
-                        const SizedBox(width: 6),
-                      ],
-                      if (isCurrent) ...[
-                        AudioEqualizerBars(
-                          isPlaying: widget.controller.isPlaying,
-                          color: accent,
-                          size: 14,
-                        ),
-                        const SizedBox(width: 6),
-                      ],
-                      Text(
-                        _format(track.duration),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontFeatures: [FontFeature.tabularFigures()],
-                        ),
+                  child: FTile(
+                    title: Text(
+                      MetadataCleaner.clean(track.title),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: isCurrent
+                          ? TextStyle(
+                              color: accent,
+                              fontWeight: FontWeight.w600,
+                            )
+                          : null,
+                    ),
+                    subtitle: Text(
+                      subtitleParts.join(' • '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    prefix: TrackArtwork(
+                      uri: widget.controller.resolvedArtworkUri(track),
+                      thumbnailUri: widget.controller.resolvedThumbnailUri(
+                        track,
                       ),
-                      const SizedBox(width: 2),
-                      FPopoverMenu(
-                        menu: [
-                          FItemGroup(
-                            children: [
-                              FItem(
-                                prefix: const Icon(FLucideIcons.listPlus, size: 15),
-                                title: const Text('Play next'),
-                                onPress: () => widget.controller.playNext(track),
-                              ),
-                              FItem(
-                                prefix: const Icon(FLucideIcons.plus, size: 15),
-                                title: const Text('Add to queue'),
-                                onPress: () => widget.controller.addToQueue(track),
-                              ),
-                              FItem(
-                                prefix: const Icon(FLucideIcons.radio, size: 15),
-                                title: const Text('Start radio'),
-                                onPress: () => widget.controller.startRadio(seed: track),
-                              ),
-                              FItem(
-                                prefix: const Icon(FLucideIcons.sparkles, size: 15),
-                                title: const Text('More like this (AI)'),
-                                onPress: () =>
-                                    widget.controller.startSimilarRadio(track),
-                              ),
-                            ],
+                      size: 42,
+                      borderRadius: 6,
+                      icon: isCurrent
+                          ? FLucideIcons.volume2
+                          : FLucideIcons.music,
+                      active: isCurrent,
+                      colorSeed: track.album ?? track.artist,
+                    ),
+                    details: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (track.sourceId != 'local') ...[
+                          FBadge(
+                            variant: FBadgeVariant.secondary,
+                            child: Text(track.sourceId.toUpperCase()),
                           ),
+                          const SizedBox(width: 6),
                         ],
-                        builder: (context, popoverController, _) => FButton.icon(
-                          variant: FButtonVariant.ghost,
-                          size: FButtonSizeVariant.xs,
-                          onPress: popoverController.toggle,
-                          child: const Icon(FLucideIcons.ellipsisVertical, size: 16),
+                        if (isCurrent) ...[
+                          AudioEqualizerBars(
+                            isPlaying: widget.controller.isPlaying,
+                            color: accent,
+                            size: 14,
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Text(
+                          _format(track.duration),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 2),
+                        FPopoverMenu(
+                          menu: [
+                            FItemGroup(
+                              children: [
+                                FItem(
+                                  prefix: const Icon(
+                                    FLucideIcons.listPlus,
+                                    size: 15,
+                                  ),
+                                  title: const Text('Play next'),
+                                  onPress: () =>
+                                      widget.controller.playNext(track),
+                                ),
+                                FItem(
+                                  prefix: const Icon(
+                                    FLucideIcons.plus,
+                                    size: 15,
+                                  ),
+                                  title: const Text('Add to queue'),
+                                  onPress: () =>
+                                      widget.controller.addToQueue(track),
+                                ),
+                                FItem(
+                                  prefix: const Icon(
+                                    FLucideIcons.radio,
+                                    size: 15,
+                                  ),
+                                  title: const Text('Start radio'),
+                                  onPress: () =>
+                                      widget.controller.startRadio(seed: track),
+                                ),
+                                FItem(
+                                  prefix: const Icon(
+                                    FLucideIcons.sparkles,
+                                    size: 15,
+                                  ),
+                                  title: const Text('More like this (AI)'),
+                                  onPress: () => widget.controller
+                                      .startSimilarRadio(track),
+                                ),
+                              ],
+                            ),
+                          ],
+                          builder: (context, popoverController, _) =>
+                              FButton.icon(
+                                variant: FButtonVariant.ghost,
+                                size: FButtonSizeVariant.xs,
+                                onPress: popoverController.toggle,
+                                child: const Icon(
+                                  FLucideIcons.ellipsisVertical,
+                                  size: 16,
+                                ),
+                              ),
+                        ),
+                      ],
+                    ),
+                    onPress: () =>
+                        widget.controller.playTracks(tracks, startIndex: index),
                   ),
-                  onPress: () => widget.controller.playTracks(tracks, startIndex: index),
                 ),
               ),
-            ));
+            );
           },
         ),
       ),
@@ -1355,60 +1410,62 @@ class _LibraryViewState extends State<LibraryView> {
             crossAxisSpacing: 12,
             childAspectRatio: 0.78,
           ),
-          delegate: SliverChildBuilderDelegate(
-            (context, index) {
-              final albumTitle = entries[index].key;
-              final albumTracks = entries[index].value;
-              final lead = albumTracks.first;
-              return GestureDetector(
-                onTap: () {
-                  if (widget.onOpenAlbum != null) {
-                    widget.onOpenAlbum!(albumTitle, albumTracks, captureSourceRect(context));
-                  } else {
-                    widget.controller.playTracks(albumTracks);
-                  }
-                },
-                child: FCard(
-                  child: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Center(
-                            child: TrackArtwork(
-                              uri: widget.controller.resolvedArtworkUri(lead),
-                              thumbnailUri: widget.controller.resolvedThumbnailUri(lead),
-                              size: 132,
-                              borderRadius: 10,
-                              icon: FLucideIcons.disc3,
-                            ),
+          delegate: SliverChildBuilderDelegate((context, index) {
+            final albumTitle = entries[index].key;
+            final albumTracks = entries[index].value;
+            final lead = albumTracks.first;
+            return GestureDetector(
+              onTap: () {
+                if (widget.onOpenAlbum != null) {
+                  widget.onOpenAlbum!(
+                    albumTitle,
+                    albumTracks,
+                    captureSourceRect(context),
+                  );
+                } else {
+                  widget.controller.playTracks(albumTracks);
+                }
+              },
+              child: FCard(
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Center(
+                          child: TrackArtwork(
+                            uri: widget.controller.resolvedArtworkUri(lead),
+                            thumbnailUri: widget.controller
+                                .resolvedThumbnailUri(lead),
+                            size: 132,
+                            borderRadius: 10,
+                            icon: FLucideIcons.disc3,
                           ),
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          albumTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        albumTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        '${MultiArtistParser.normalizeDisplay(MetadataCleaner.clean(lead.artist))} • ${albumTracks.length} ${albumTracks.length == 1 ? 'track' : 'tracks'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colors.mutedForeground,
                         ),
-                        Text(
-                          '${MultiArtistParser.normalizeDisplay(MetadataCleaner.clean(lead.artist))} • ${albumTracks.length} ${albumTracks.length == 1 ? 'track' : 'tracks'}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: colors.mutedForeground,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-              );
-            },
-            childCount: entries.length,
-          ),
+              ),
+            );
+          }, childCount: entries.length),
         ),
       ),
     ];
@@ -1418,9 +1475,15 @@ class _LibraryViewState extends State<LibraryView> {
     final colors = context.theme.colors;
     final grouped = <String, ({String displayName, List<Track> tracks})>{};
     for (final track in tracks) {
-      final parsed = MultiArtistParser.parse(MetadataCleaner.clean(track.artist));
+      final parsed = MultiArtistParser.parse(
+        MetadataCleaner.clean(track.artist),
+      );
       final names = parsed.isEmpty
-          ? [MultiArtistParser.normalizeDisplay(MetadataCleaner.clean(track.artist))]
+          ? [
+              MultiArtistParser.normalizeDisplay(
+                MetadataCleaner.clean(track.artist),
+              ),
+            ]
           : parsed;
       for (final name in names) {
         final key = MultiArtistParser.canonicalKey(name);
@@ -1435,9 +1498,8 @@ class _LibraryViewState extends State<LibraryView> {
     }
     final entries = grouped.values.toList()
       ..sort(
-        (a, b) => a.displayName.toLowerCase().compareTo(
-          b.displayName.toLowerCase(),
-        ),
+        (a, b) =>
+            a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase()),
       );
 
     return [
@@ -1450,87 +1512,89 @@ class _LibraryViewState extends State<LibraryView> {
           itemBuilder: (context, index) {
             final artist = entries[index].displayName;
             final artistTracks = entries[index].tracks;
-        return FTileGroup(
-          label: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  artist,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              FButton(
-                key: Key('open_artist_$artist'),
-                size: FButtonSizeVariant.xs,
-                mainAxisSize: MainAxisSize.min,
-                variant: FButtonVariant.ghost,
-                onPress: () => Navigator.of(context).push(
-                  PageRouteBuilder<void>(
-                    pageBuilder: (_, _, _) => ArtistView(
-                      artistName: artist,
-                      tracks: artistTracks,
-                      controller: widget.controller,
-                      onOpenAlbum: widget.onOpenAlbum,
+            return FTileGroup(
+              label: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    transitionsBuilder: (_, animation, _, child) =>
-                        FadeTransition(opacity: animation, child: child),
                   ),
-                ),
-                child: const Text('Stage →'),
+                  FButton(
+                    key: Key('open_artist_$artist'),
+                    size: FButtonSizeVariant.xs,
+                    mainAxisSize: MainAxisSize.min,
+                    variant: FButtonVariant.ghost,
+                    onPress: () => Navigator.of(context).push(
+                      PageRouteBuilder<void>(
+                        pageBuilder: (_, _, _) => ArtistView(
+                          artistName: artist,
+                          tracks: artistTracks,
+                          controller: widget.controller,
+                          onOpenAlbum: widget.onOpenAlbum,
+                        ),
+                        transitionsBuilder: (_, animation, _, child) =>
+                            FadeTransition(opacity: animation, child: child),
+                      ),
+                    ),
+                    child: const Text('Stage →'),
+                  ),
+                  const SizedBox(width: 6),
+                  FBadge(
+                    variant: FBadgeVariant.secondary,
+                    child: Text('${artistTracks.length}'),
+                  ),
+                ],
               ),
-              const SizedBox(width: 6),
-              FBadge(
-                variant: FBadgeVariant.secondary,
-                child: Text('${artistTracks.length}'),
-              ),
-            ],
-          ),
-          children: [
-            for (final (trackIndex, track) in artistTracks.indexed) ...[
-              FTile(
-                title: Text(
-                  track.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: track.album != null
-                    ? Text(
-                        track.album!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      )
-                    : null,
-                prefix: TrackArtwork(
-                  uri: widget.controller.resolvedArtworkUri(track),
-                  thumbnailUri: widget.controller.resolvedThumbnailUri(track),
-                  size: 38,
-                  borderRadius: 6,
-                ),
-                details: track.id == widget.controller.currentTrack?.id
-                    ? Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          AudioEqualizerBars(
-                            isPlaying: widget.controller.isPlaying,
-                            color: widget.controller.activeAccentColor(
-                              colors.primary,
-                            ),
-                            size: 14,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(_format(track.duration)),
-                        ],
-                      )
-                    : Text(_format(track.duration)),
-                onPress: () => widget.controller.playTracks(
-                  artistTracks,
-                  startIndex: trackIndex,
-                ),
-              ),
-            ],
-          ],
-        );
+              children: [
+                for (final (trackIndex, track) in artistTracks.indexed) ...[
+                  FTile(
+                    title: Text(
+                      track.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: track.album != null
+                        ? Text(
+                            track.album!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          )
+                        : null,
+                    prefix: TrackArtwork(
+                      uri: widget.controller.resolvedArtworkUri(track),
+                      thumbnailUri: widget.controller.resolvedThumbnailUri(
+                        track,
+                      ),
+                      size: 38,
+                      borderRadius: 6,
+                    ),
+                    details: track.id == widget.controller.currentTrack?.id
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              AudioEqualizerBars(
+                                isPlaying: widget.controller.isPlaying,
+                                color: widget.controller.activeAccentColor(
+                                  colors.primary,
+                                ),
+                                size: 14,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(_format(track.duration)),
+                            ],
+                          )
+                        : Text(_format(track.duration)),
+                    onPress: () => widget.controller.playTracks(
+                      artistTracks,
+                      startIndex: trackIndex,
+                    ),
+                  ),
+                ],
+              ],
+            );
           },
         ),
       ),
@@ -1565,9 +1629,7 @@ class _LibraryViewState extends State<LibraryView> {
           variant: FButtonVariant.secondary,
           mainAxisSize: MainAxisSize.min,
           onPress: () => widget.controller.setLibrarySourceFilter(null),
-          child: Text(
-            'Source: ${source == 'local' ? 'Local' : source} ×',
-          ),
+          child: Text('Source: ${source == 'local' ? 'Local' : source} ×'),
         ),
       if (artist != null)
         FButton(
@@ -1681,8 +1743,9 @@ class _LibraryViewState extends State<LibraryView> {
 
     for (final track in tracks) {
       final segs = track.uri?.pathSegments ?? const <String>[];
-      final dirSegs =
-          segs.length > 1 ? segs.sublist(0, segs.length - 1) : const <String>[];
+      final dirSegs = segs.length > 1
+          ? segs.sublist(0, segs.length - 1)
+          : const <String>[];
       if (dirSegs.length < _folderSegments.length) continue;
       var matchesPrefix = true;
       for (var i = 0; i < _folderSegments.length; i++) {
@@ -1747,8 +1810,10 @@ class _LibraryViewState extends State<LibraryView> {
                     size: FButtonSizeVariant.xs,
                     mainAxisSize: MainAxisSize.min,
                     prefix: const Icon(FLucideIcons.play, size: 14),
-                    onPress: () =>
-                        widget.controller.playTracks(folderPlayQueue, startIndex: 0),
+                    onPress: () => widget.controller.playTracks(
+                      folderPlayQueue,
+                      startIndex: 0,
+                    ),
                     child: const Text('Play Folder'),
                   ),
               ],
@@ -1775,14 +1840,10 @@ class _LibraryViewState extends State<LibraryView> {
               return Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: FTile(
-                  prefix: Icon(
-                    FLucideIcons.folder,
-                    color: colors.primary,
-                  ),
+                  prefix: Icon(FLucideIcons.folder, color: colors.primary),
                   title: Text(item),
                   suffix: const Icon(FLucideIcons.chevronRight, size: 16),
-                  onPress: () =>
-                      setState(() => _folderSegments.add(item)),
+                  onPress: () => setState(() => _folderSegments.add(item)),
                 ),
               );
             }

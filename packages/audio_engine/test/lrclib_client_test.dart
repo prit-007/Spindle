@@ -11,14 +11,13 @@ Track _track({
   String title = 'Song',
   String artist = 'Artist',
   int durationSeconds = 120,
-}) =>
-    Track(
-      id: id,
-      title: title,
-      artist: artist,
-      duration: Duration(seconds: durationSeconds),
-      uri: Uri.file('/music/$id.flac'),
-    );
+}) => Track(
+  id: id,
+  title: title,
+  artist: artist,
+  duration: Duration(seconds: durationSeconds),
+  uri: Uri.file('/music/$id.flac'),
+);
 
 void main() {
   group('LrclibClient normalization', () {
@@ -63,9 +62,15 @@ void main() {
       expect(payload.lines, hasLength(2));
       expect(payload.lines.first.text, 'Hello');
       expect(payload.lines.first.start, Duration.zero);
-      expect(payload.lines.first.end, const Duration(seconds: 2, milliseconds: 500));
+      expect(
+        payload.lines.first.end,
+        const Duration(seconds: 2, milliseconds: 500),
+      );
       expect(payload.lines.last.text, 'World');
-      expect(payload.lines.last.start, const Duration(seconds: 2, milliseconds: 500));
+      expect(
+        payload.lines.last.start,
+        const Duration(seconds: 2, milliseconds: 500),
+      );
       expect(payload.lines.last.end, isNull);
     });
 
@@ -93,10 +98,7 @@ void main() {
     test('treats instrumental as a miss', () async {
       final client = LrclibClient(
         client: MockClient((req) async {
-          return Response(
-            jsonEncode({'instrumental': true}),
-            200,
-          );
+          return Response(jsonEncode({'instrumental': true}), 200);
         }),
       );
 
@@ -157,62 +159,68 @@ void main() {
       expect(await client.fetch(_track()), isNull);
     });
 
-    test('parses syncedLyrics from LRCLIB /api/get and falls back to /api/search', () async {
-      final paths = <String>[];
-      final client = LrclibClient(
-        client: MockClient((req) async {
-          paths.add(req.url.path);
-          if (req.url.path == '/api/get' || req.url.path == '/api/v2/search') {
+    test(
+      'parses syncedLyrics from LRCLIB /api/get and falls back to /api/search',
+      () async {
+        final paths = <String>[];
+        final client = LrclibClient(
+          client: MockClient((req) async {
+            paths.add(req.url.path);
+            if (req.url.path == '/api/get' ||
+                req.url.path == '/api/v2/search') {
+              return Response('null', 404);
+            }
+            if (req.url.path == '/api/search') {
+              return Response(
+                jsonEncode([
+                  {
+                    'syncedLyrics': '[00:01.50]Synced line',
+                    'plainLyrics': 'Synced line',
+                    'instrumental': false,
+                  },
+                ]),
+                200,
+              );
+            }
             return Response('null', 404);
-          }
-          if (req.url.path == '/api/search') {
-            return Response(
-              jsonEncode([
-                {
-                  'syncedLyrics': '[00:01.50]Synced line',
-                  'plainLyrics': 'Synced line',
-                  'instrumental': false,
-                },
-              ]),
+          }),
+        );
+
+        final payload = await client.fetch(_track());
+        expect(payload, isNotNull);
+        expect(payload!.lines, hasLength(1));
+        expect(payload.lines.first.text, 'Synced line');
+        expect(paths, contains('/api/search'));
+      },
+    );
+
+    test(
+      'decodes UTF-8 multilingual lyrics even when charset header is omitted',
+      () async {
+        final utf8Bytes = utf8.encode(
+          jsonEncode({
+            'syncedLyrics': '[00:01.00]जान से गुज़रते हैं\n[00:04.00]جان سے گزرتے ہیں\n[00:07.00]夜に駆ける',
+            'instrumental': false,
+          }),
+        );
+        final client = LrclibClient(
+          client: MockClient((req) async {
+            return Response.bytes(
+              utf8Bytes,
               200,
+              headers: {'content-type': 'application/json'},
             );
-          }
-          return Response('null', 404);
-        }),
-      );
+          }),
+        );
 
-      final payload = await client.fetch(_track());
-      expect(payload, isNotNull);
-      expect(payload!.lines, hasLength(1));
-      expect(payload.lines.first.text, 'Synced line');
-      expect(paths, contains('/api/search'));
-    });
-
-    test('decodes UTF-8 multilingual lyrics even when charset header is omitted', () async {
-      final utf8Bytes = utf8.encode(
-        jsonEncode({
-          'syncedLyrics':
-              '[00:01.00]जान से गुज़रते हैं\n[00:04.00]جان سے گزرتے ہیں\n[00:07.00]夜に駆ける',
-          'instrumental': false,
-        }),
-      );
-      final client = LrclibClient(
-        client: MockClient((req) async {
-          return Response.bytes(
-            utf8Bytes,
-            200,
-            headers: {'content-type': 'application/json'},
-          );
-        }),
-      );
-
-      final payload = await client.fetch(_track());
-      expect(payload, isNotNull);
-      expect(payload!.lines.map((l) => l.text).toList(), [
-        'जान से गुज़रते हैं',
-        'جان سے گزرتے ہیں',
-        '夜に駆ける',
-      ]);
-    });
+        final payload = await client.fetch(_track());
+        expect(payload, isNotNull);
+        expect(payload!.lines.map((l) => l.text).toList(), [
+          'जान से गुज़रते हैं',
+          'جان سے گزرتے ہیں',
+          '夜に駆ける',
+        ]);
+      },
+    );
   });
 }

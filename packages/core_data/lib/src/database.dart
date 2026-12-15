@@ -10,7 +10,8 @@ class Tracks extends Table {
   TextColumn get sourceId => text().withDefault(const Constant('local'))();
   TextColumn get uri => text().unique().nullable()();
   TextColumn get title => text()();
-  TextColumn get artist => text().withDefault(const Constant('Unknown Artist'))();
+  TextColumn get artist =>
+      text().withDefault(const Constant('Unknown Artist'))();
   TextColumn get album => text().nullable()();
   TextColumn get composer => text().nullable()();
   IntColumn get durationMs => integer().withDefault(const Constant(0))();
@@ -42,8 +43,9 @@ class Tracks extends Table {
 @DataClassName('QueueEntryRow')
 class QueueEntries extends Table {
   IntColumn get positionIndex => integer()();
-  TextColumn get trackId => text()
-      .customConstraint('NOT NULL REFERENCES tracks (id) ON DELETE CASCADE')();
+  TextColumn get trackId => text().customConstraint(
+    'NOT NULL REFERENCES tracks (id) ON DELETE CASCADE',
+  )();
 
   @override
   String get tableName => 'queue_entries';
@@ -57,7 +59,8 @@ class PlaybackSessions extends Table {
   IntColumn get singletonId => integer().withDefault(const Constant(1))();
   IntColumn get activeIndex => integer().withDefault(const Constant(0))();
   IntColumn get positionMs => integer().withDefault(const Constant(0))();
-  BoolColumn get shuffleEnabled => boolean().withDefault(const Constant(false))();
+  BoolColumn get shuffleEnabled =>
+      boolean().withDefault(const Constant(false))();
   IntColumn get repeatMode => intEnum<RepeatMode>()();
   IntColumn get updatedAtMs => integer()();
 
@@ -124,8 +127,9 @@ class Playlists extends Table {
 
 @DataClassName('PlaylistEntryRow')
 class PlaylistEntries extends Table {
-  TextColumn get playlistId =>
-      text().customConstraint('NOT NULL REFERENCES playlists (id) ON DELETE CASCADE')();
+  TextColumn get playlistId => text().customConstraint(
+    'NOT NULL REFERENCES playlists (id) ON DELETE CASCADE',
+  )();
   TextColumn get trackId => text()();
   IntColumn get positionIndex => integer()();
 
@@ -187,7 +191,6 @@ class LayoutConfigs extends Table {
   @override
   Set<Column<Object>> get primaryKey => {screenId};
 }
-
 
 @DataClassName('InstalledPluginRow')
 class InstalledPlugins extends Table {

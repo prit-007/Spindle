@@ -32,18 +32,19 @@ class _ReachabilityPullDownState extends State<ReachabilityPullDown>
   @override
   void initState() {
     super.initState();
-    _springBackController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 240),
-    )..addListener(() {
-        setState(() {
-          _visualOffset = _rawPull * (1.0 - _springBackController.value);
-          if (_springBackController.isCompleted) {
-            _rawPull = 0.0;
-            _visualOffset = 0.0;
-          }
+    _springBackController =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 240),
+        )..addListener(() {
+          setState(() {
+            _visualOffset = _rawPull * (1.0 - _springBackController.value);
+            if (_springBackController.isCompleted) {
+              _rawPull = 0.0;
+              _visualOffset = 0.0;
+            }
+          });
         });
-      });
   }
 
   double _dampedOffset(double raw) {

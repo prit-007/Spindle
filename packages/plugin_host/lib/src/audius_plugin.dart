@@ -12,9 +12,13 @@ class AudiusPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
   AudiusPlugin({
     AllowlistedHttpClient? httpClient,
     this.appName = 'musicplayer',
-  }) : _http = httpClient ??
+  }) : _http =
+           httpClient ??
            AllowlistedHttpClient(
-             allowedDomains: const {'api.audius.co', 'discoveryprovider.audius.co'},
+             allowedDomains: const {
+               'api.audius.co',
+               'discoveryprovider.audius.co',
+             },
            );
 
   final AllowlistedHttpClient _http;
@@ -51,12 +55,13 @@ class AudiusPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     String providerTrackId, {
     AudioQuality preferred = AudioQuality.high,
   }) async {
-    final uri = Uri.https('api.audius.co', '/v1/tracks/$providerTrackId/stream', {
-      'app_name': appName,
-    });
+    final uri = Uri.https(
+      'api.audius.co',
+      '/v1/tracks/$providerTrackId/stream',
+      {'app_name': appName},
+    );
     return ResolvedStream(url: uri, quality: preferred);
   }
-
 
   @override
   Future<List<Track>> fetchChartOrFeed(String feedId) async {

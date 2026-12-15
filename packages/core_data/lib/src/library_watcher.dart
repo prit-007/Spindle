@@ -43,22 +43,19 @@ final class LibraryFolderWatcher {
     stop();
     final dir = Directory(rootPath);
     if (!dir.existsSync()) return;
-    _subscription = dir.watch(recursive: true).listen(
-      (event) {
-        if (!isAudioPath(event.path)) return;
-        _debounceTimer?.cancel();
-        _debounceTimer = Timer(debounce, () {
-          if (_running) return;
-          _running = true;
-          unawaited(
-            onChange().whenComplete(() {
-              _running = false;
-            }),
-          );
-        });
-      },
-      onError: (_) {},
-    );
+    _subscription = dir.watch(recursive: true).listen((event) {
+      if (!isAudioPath(event.path)) return;
+      _debounceTimer?.cancel();
+      _debounceTimer = Timer(debounce, () {
+        if (_running) return;
+        _running = true;
+        unawaited(
+          onChange().whenComplete(() {
+            _running = false;
+          }),
+        );
+      });
+    }, onError: (_) {});
   }
 
   void stop() {

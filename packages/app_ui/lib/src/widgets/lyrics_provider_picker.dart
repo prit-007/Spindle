@@ -10,10 +10,7 @@ import 'package:forui/forui.dart';
 /// toggles, and up/down controls for reordering. Changes are applied immediately
 /// as the user interacts (no separate save/cancel).
 class LyricsProviderPicker extends StatelessWidget {
-  const LyricsProviderPicker({
-    required this.controller,
-    super.key,
-  });
+  const LyricsProviderPicker({required this.controller, super.key});
 
   final PlayerController controller;
 
@@ -67,10 +64,7 @@ class LyricsProviderPicker extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             'Providers are tried in order. The first one with matching lyrics wins.',
-            style: TextStyle(
-              fontSize: 13,
-              color: colors.mutedForeground,
-            ),
+            style: TextStyle(fontSize: 13, color: colors.mutedForeground),
           ),
           const SizedBox(height: 16),
           ...providers.asMap().entries.map((entry) {
@@ -142,10 +136,7 @@ class _ProviderRow extends StatelessWidget {
       ),
       subtitle: Text(
         '${_label(provider.type)} · priority ${provider.priority + 1}',
-        style: TextStyle(
-          fontSize: 11,
-          color: colors.mutedForeground,
-        ),
+        style: TextStyle(fontSize: 11, color: colors.mutedForeground),
       ),
       prefix: FSwitch(
         key: Key('provider_switch_${provider.name}'),

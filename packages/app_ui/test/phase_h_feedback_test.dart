@@ -17,37 +17,40 @@ Widget _wrapWithApp(Widget child) {
 }
 
 void main() {
-  test('H1: UndoController 4s expiry and replacement semantics with fake clock', () async {
-    var now = DateTime(2026, 1, 1, 12, 0, 0);
-    final undo = UndoController(clock: () => now);
+  test(
+    'H1: UndoController 4s expiry and replacement semantics with fake clock',
+    () async {
+      var now = DateTime(2026, 1, 1, 12, 0, 0);
+      final undo = UndoController(clock: () => now);
 
-    var restoredFirst = false;
-    var restoredSecond = false;
-    undo.register(label: 'First', undo: () => restoredFirst = true);
-    expect(undo.hasPendingUndo, isTrue);
+      var restoredFirst = false;
+      var restoredSecond = false;
+      undo.register(label: 'First', undo: () => restoredFirst = true);
+      expect(undo.hasPendingUndo, isTrue);
 
-    // Second action replaces first
-    undo.register(label: 'Second', undo: () => restoredSecond = true);
-    expect(undo.current?.label, 'Second');
+      // Second action replaces first
+      undo.register(label: 'Second', undo: () => restoredSecond = true);
+      expect(undo.current?.label, 'Second');
 
-    // Still valid at 3.9s
-    now = now.add(const Duration(milliseconds: 3900));
-    expect(undo.hasPendingUndo, isTrue);
+      // Still valid at 3.9s
+      now = now.add(const Duration(milliseconds: 3900));
+      expect(undo.hasPendingUndo, isTrue);
 
-    // Expired at 4.0s
-    now = now.add(const Duration(milliseconds: 100));
-    expect(undo.hasPendingUndo, isFalse);
-    expect(await undo.undo(), isFalse);
-    expect(restoredFirst, isFalse);
-    expect(restoredSecond, isFalse);
+      // Expired at 4.0s
+      now = now.add(const Duration(milliseconds: 100));
+      expect(undo.hasPendingUndo, isFalse);
+      expect(await undo.undo(), isFalse);
+      expect(restoredFirst, isFalse);
+      expect(restoredSecond, isFalse);
 
-    // Valid undo restores state
-    undo.register(label: 'Restorable', undo: () => restoredSecond = true);
-    expect(await undo.undo(), isTrue);
-    expect(restoredSecond, isTrue);
-    expect(undo.hasPendingUndo, isFalse);
-    undo.dispose();
-  });
+      // Valid undo restores state
+      undo.register(label: 'Restorable', undo: () => restoredSecond = true);
+      expect(await undo.undo(), isTrue);
+      expect(restoredSecond, isTrue);
+      expect(undo.hasPendingUndo, isFalse);
+      undo.dispose();
+    },
+  );
 
   test('H1: PlayerController queue removal and dontRecommend register undo closures', () async {
     final controller = PlayerController();
@@ -88,9 +91,13 @@ void main() {
       );
       addTearDown(controller.dispose);
       controller.setFreeStorageBytes(500 * 1024 * 1024); // < 1 GB
-      controller.setCacheLimitBytes(300 * 1024 * 1024); // cache is 610 MB > 300 MB
+      controller.setCacheLimitBytes(
+        300 * 1024 * 1024,
+      ); // cache is 610 MB > 300 MB
 
-      await tester.pumpWidget(_wrapWithApp(CacheManagementView(controller: controller)));
+      await tester.pumpWidget(
+        _wrapWithApp(CacheManagementView(controller: controller)),
+      );
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('low_storage_warning')), findsOneWidget);
@@ -105,7 +112,10 @@ void main() {
       await tester.pumpAndSettle();
 
       // Confirmation dialog shown; not cleared yet
-      expect(find.byKey(const Key('confirm_dialog_proceed_btn')), findsOneWidget);
+      expect(
+        find.byKey(const Key('confirm_dialog_proceed_btn')),
+        findsOneWidget,
+      );
       expect(artworkCleared, isFalse);
 
       await tester.tap(find.byKey(const Key('confirm_dialog_proceed_btn')));
@@ -126,7 +136,9 @@ void main() {
       );
       addTearDown(controller.dispose);
 
-      await tester.pumpWidget(_wrapWithApp(BackupRestoreView(controller: controller)));
+      await tester.pumpWidget(
+        _wrapWithApp(BackupRestoreView(controller: controller)),
+      );
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(FTextField).first, '/tmp/backup.json');
@@ -140,7 +152,10 @@ void main() {
       await tester.tap(find.byKey(const Key('backup_import_btn')));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('confirm_dialog_proceed_btn')), findsOneWidget);
+      expect(
+        find.byKey(const Key('confirm_dialog_proceed_btn')),
+        findsOneWidget,
+      );
       expect(imported, isFalse);
 
       await tester.tap(find.byKey(const Key('confirm_dialog_proceed_btn')));
@@ -168,12 +183,20 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('offline_local_only_banner')), findsOneWidget);
+      expect(
+        find.byKey(const Key('offline_local_only_banner')),
+        findsOneWidget,
+      );
       expect(find.text('Offline. Showing local music.'), findsOneWidget);
 
-      await tester.pumpWidget(_wrapWithApp(LibraryView(controller: controller)));
+      await tester.pumpWidget(
+        _wrapWithApp(LibraryView(controller: controller)),
+      );
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('offline_local_only_banner')), findsOneWidget);
+      expect(
+        find.byKey(const Key('offline_local_only_banner')),
+        findsOneWidget,
+      );
     },
   );
 }

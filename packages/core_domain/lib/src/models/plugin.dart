@@ -188,8 +188,9 @@ final class PluginManifest {
     String defaultAuthor = 'External',
     bool isExternal = true,
   }) {
-    final explicitId =
-        (json['id'] ?? json['packageName'] ?? json['slug'])?.toString().trim();
+    final explicitId = (json['id'] ?? json['packageName'] ?? json['slug'])
+        ?.toString()
+        .trim();
     final displayName =
         (json['displayName'] ?? json['display_name'] ?? json['title'])
             ?.toString()
@@ -282,10 +283,7 @@ final class PluginManifest {
       .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
       .replaceAll(RegExp(r'^_+|_+$'), '');
 
-  static void _collectCapabilities(
-    Object? raw,
-    Set<PluginCapability> into,
-  ) {
+  static void _collectCapabilities(Object? raw, Set<PluginCapability> into) {
     if (raw is! Iterable) {
       return;
     }
@@ -300,34 +298,39 @@ final class PluginManifest {
   static PluginCapability? _capabilityFromName(String raw) {
     final normalized = raw.trim().toLowerCase().replaceAll('-', '_');
     return switch (normalized) {
-      'metadata_provider' || 'metadataprovider' || 'metadata' || 'search' =>
-        PluginCapability.metadataProvider,
+      'metadata_provider' ||
+      'metadataprovider' ||
+      'metadata' ||
+      'search' => PluginCapability.metadataProvider,
       'download_provider' ||
       'audio_source' ||
       'audiosource' ||
       'stream_provider' ||
       'audio' ||
-      'stream' =>
-        PluginCapability.audioSource,
-      'lyrics_provider' || 'lyricsprovider' || 'lyrics' =>
-        PluginCapability.lyricsProvider,
+      'stream' => PluginCapability.audioSource,
+      'lyrics_provider' ||
+      'lyricsprovider' ||
+      'lyrics' => PluginCapability.lyricsProvider,
       'chart_provider' ||
       'chartprovider' ||
       'charts' ||
       'home_feed' ||
-      'feed' =>
-        PluginCapability.chartProvider,
-      'search_suggestions' || 'searchsuggestions' || 'suggestions' =>
-        PluginCapability.searchSuggestionProvider,
-      'content_importer' || 'contentimporter' || 'import' =>
-        PluginCapability.contentImporter,
-      'live_stream' || 'livestream' || 'radio' =>
-        PluginCapability.liveStreamProvider,
+      'feed' => PluginCapability.chartProvider,
+      'search_suggestions' ||
+      'searchsuggestions' ||
+      'suggestions' => PluginCapability.searchSuggestionProvider,
+      'content_importer' ||
+      'contentimporter' ||
+      'import' => PluginCapability.contentImporter,
+      'live_stream' ||
+      'livestream' ||
+      'radio' => PluginCapability.liveStreamProvider,
       'scrobbler' || 'scrobble' => PluginCapability.scrobbler,
       'contentresolver' => PluginCapability.contentResolver,
-      _ => PluginCapability.values
-          .where((value) => value.name.toLowerCase() == normalized)
-          .firstOrNull,
+      _ =>
+        PluginCapability.values
+            .where((value) => value.name.toLowerCase() == normalized)
+            .firstOrNull,
     };
   }
 

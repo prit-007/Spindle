@@ -42,32 +42,35 @@ void main() {
     expect(parsedXspf.first.duration, const Duration(seconds: 210));
   });
 
-  test('LibraryFolderWatcher debounces audio file events and ignores non-audio', () async {
-    expect(LibraryFolderWatcher.isAudioPath('/music/song.flac'), isTrue);
-    expect(LibraryFolderWatcher.isAudioPath('/music/cover.jpg'), isFalse);
+  test(
+    'LibraryFolderWatcher debounces audio file events and ignores non-audio',
+    () async {
+      expect(LibraryFolderWatcher.isAudioPath('/music/song.flac'), isTrue);
+      expect(LibraryFolderWatcher.isAudioPath('/music/cover.jpg'), isFalse);
 
-    final dir = await Directory.systemTemp.createTemp('music_watcher_test_');
-    addTearDown(() => dir.delete(recursive: true));
+      final dir = await Directory.systemTemp.createTemp('music_watcher_test_');
+      addTearDown(() => dir.delete(recursive: true));
 
-    var triggers = 0;
-    final watcher = LibraryFolderWatcher(
-      debounce: const Duration(milliseconds: 80),
-      onChange: () async {
-        triggers++;
-      },
-    );
-    watcher.start(dir.path);
-    expect(watcher.isWatching, isTrue);
+      var triggers = 0;
+      final watcher = LibraryFolderWatcher(
+        debounce: const Duration(milliseconds: 80),
+        onChange: () async {
+          triggers++;
+        },
+      );
+      watcher.start(dir.path);
+      expect(watcher.isWatching, isTrue);
 
-    await File('${dir.path}/notes.txt').writeAsString('ignore me');
-    await Future<void>.delayed(const Duration(milliseconds: 140));
-    expect(triggers, 0);
+      await File('${dir.path}/notes.txt').writeAsString('ignore me');
+      await Future<void>.delayed(const Duration(milliseconds: 140));
+      expect(triggers, 0);
 
-    await File('${dir.path}/track.flac').writeAsBytes([1, 2, 3, 4]);
-    await Future<void>.delayed(const Duration(milliseconds: 220));
-    expect(triggers, greaterThanOrEqualTo(1));
+      await File('${dir.path}/track.flac').writeAsBytes([1, 2, 3, 4]);
+      await Future<void>.delayed(const Duration(milliseconds: 220));
+      expect(triggers, greaterThanOrEqualTo(1));
 
-    watcher.stop();
-    expect(watcher.isWatching, isFalse);
-  });
+      watcher.stop();
+      expect(watcher.isWatching, isFalse);
+    },
+  );
 }

@@ -113,30 +113,34 @@ void main() {
     );
   });
 
-  testWidgets('clockListenable coalesces sub-interval ticks while fractionListenable updates', (
-    tester,
-  ) async {
-    final progress = SmoothedProgress(vsync: const TestVSync(), widthPx: 1200);
-    addTearDown(progress.dispose);
+  testWidgets(
+    'clockListenable coalesces sub-interval ticks while fractionListenable updates',
+    (tester) async {
+      final progress = SmoothedProgress(
+        vsync: const TestVSync(),
+        widthPx: 1200,
+      );
+      addTearDown(progress.dispose);
 
-    var clockNotifications = 0;
-    progress.clockListenable.addListener(() => clockNotifications++);
+      var clockNotifications = 0;
+      progress.clockListenable.addListener(() => clockNotifications++);
 
-    progress.sync(
-      position: const Duration(seconds: 5),
-      duration: const Duration(minutes: 3),
-      speed: 1.0,
-      isPlaying: true,
-    );
-    expect(clockNotifications, 1);
+      progress.sync(
+        position: const Duration(seconds: 5),
+        duration: const Duration(minutes: 3),
+        speed: 1.0,
+        isPlaying: true,
+      );
+      expect(clockNotifications, 1);
 
-    // 16ms frame tick (< 150ms interval, same whole second) should NOT notify clockListenable
-    progress.projectElapsedForTest(const Duration(milliseconds: 16));
-    expect(progress.value, const Duration(seconds: 5, milliseconds: 16));
-    expect(clockNotifications, 1);
+      // 16ms frame tick (< 150ms interval, same whole second) should NOT notify clockListenable
+      progress.projectElapsedForTest(const Duration(milliseconds: 16));
+      expect(progress.value, const Duration(seconds: 5, milliseconds: 16));
+      expect(clockNotifications, 1);
 
-    // Crossing the adaptive interval (160ms) notifies clockListenable
-    progress.projectElapsedForTest(const Duration(milliseconds: 160));
-    expect(clockNotifications, 2);
-  });
+      // Crossing the adaptive interval (160ms) notifies clockListenable
+      progress.projectElapsedForTest(const Duration(milliseconds: 160));
+      expect(clockNotifications, 2);
+    },
+  );
 }

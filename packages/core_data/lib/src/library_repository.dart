@@ -11,12 +11,13 @@ final class DriftLibraryRepository implements LibraryRepository {
 
   @override
   Future<List<Track>> allTracks() async {
-    final rows = await (db.select(db.tracks)..orderBy([
-          (t) => OrderingTerm.asc(t.artist),
-          (t) => OrderingTerm.asc(t.album),
-          (t) => OrderingTerm.asc(t.title),
-        ]))
-        .get();
+    final rows =
+        await (db.select(db.tracks)..orderBy([
+              (t) => OrderingTerm.asc(t.artist),
+              (t) => OrderingTerm.asc(t.album),
+              (t) => OrderingTerm.asc(t.title),
+            ]))
+            .get();
     return rows.map((row) => row.toDomain()).toList();
   }
 
@@ -38,10 +39,7 @@ final class DriftLibraryRepository implements LibraryRepository {
             'JOIN tracks_fts f ON f.rowid = t.rowid '
             'WHERE tracks_fts MATCH ? '
             'ORDER BY rank LIMIT ?',
-            variables: [
-              Variable.withString(match),
-              Variable.withInt(limit),
-            ],
+            variables: [Variable.withString(match), Variable.withInt(limit)],
             readsFrom: {db.tracks},
           )
           .get();
@@ -134,7 +132,5 @@ String escapeFtsQuery(String query) {
   if (tokens.isEmpty) {
     return '';
   }
-  return tokens
-      .map((token) => '"${token.replaceAll('"', '""')}"*')
-      .join(' ');
+  return tokens.map((token) => '"${token.replaceAll('"', '""')}"*').join(' ');
 }

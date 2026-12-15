@@ -74,7 +74,10 @@ class _MarqueeTextState extends State<MarqueeText>
 
   void _syncScrollMetrics(double textWidth, double maxWidth, bool disabled) {
     final shouldScroll =
-        !disabled && maxWidth.isFinite && maxWidth > 0 && textWidth > maxWidth + 1;
+        !disabled &&
+        maxWidth.isFinite &&
+        maxWidth > 0 &&
+        textWidth > maxWidth + 1;
     final dist = shouldScroll ? textWidth + widget.gap : 0.0;
     if (shouldScroll == _needsScroll && (dist - _scrollDistance).abs() < 0.5) {
       return;
@@ -96,7 +99,8 @@ class _MarqueeTextState extends State<MarqueeText>
 
   @override
   Widget build(BuildContext context) {
-    final effectiveStyle = DefaultTextStyle.of(context).style.merge(widget.style);
+    final effectiveStyle = DefaultTextStyle.of(context).style
+        .merge(widget.style);
     final disabled = MediaQuery.disableAnimationsOf(context);
     final dir = Directionality.of(context);
 

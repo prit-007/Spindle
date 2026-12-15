@@ -44,7 +44,9 @@ class _SmartPlaylistsViewState extends State<SmartPlaylistsView> {
     final next = SmartPlaylist(
       id: 'smart_${DateTime.now().microsecondsSinceEpoch}',
       name: 'Lossless Gems ${_playlists.length + 1}',
-      rules: const [SmartPlaylistRule(type: SmartPlaylistRuleType.losslessOnly)],
+      rules: const [
+        SmartPlaylistRule(type: SmartPlaylistRuleType.losslessOnly),
+      ],
     );
     setState(() {
       _playlists.add(next);
@@ -59,7 +61,9 @@ class _SmartPlaylistsViewState extends State<SmartPlaylistsView> {
     final updated = SmartPlaylist(
       id: current.id,
       name: current.name,
-      rules: const [SmartPlaylistRule(type: SmartPlaylistRuleType.losslessOnly)],
+      rules: const [
+        SmartPlaylistRule(type: SmartPlaylistRuleType.losslessOnly),
+      ],
     );
     setState(() {
       final idx = _playlists.indexWhere((p) => p.id == current.id);
@@ -117,7 +121,9 @@ class _SmartPlaylistsViewState extends State<SmartPlaylistsView> {
         if (_playlists.isEmpty)
           const FAlert(
             title: Text('No smart playlists yet'),
-            subtitle: Text('Create a rule-based playlist to evaluate dynamically.'),
+            subtitle: Text(
+              'Create a rule-based playlist to evaluate dynamically.',
+            ),
           )
         else ...[
           Wrap(

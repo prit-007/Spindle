@@ -213,11 +213,19 @@ void main() {
     });
 
     test('addNext skips a track already queued and inserts after current', () {
-      final q = QueueController(initialTracks: [track('a'), track('b'), track('c')], initialIndex: 0);
+      final q = QueueController(
+        initialTracks: [track('a'), track('b'), track('c')],
+        initialIndex: 0,
+      );
       expect(q.addNext(track('b')), isFalse); // already upcoming
       expect(q.snapshot.tracks, [track('a'), track('b'), track('c')]);
       expect(q.addNext(track('x')), isTrue);
-      expect(q.snapshot.tracks, [track('a'), track('x'), track('b'), track('c')]);
+      expect(q.snapshot.tracks, [
+        track('a'),
+        track('x'),
+        track('b'),
+        track('c'),
+      ]);
       expect(q.snapshot.currentTrack, track('a'));
     });
 
@@ -229,14 +237,19 @@ void main() {
     });
 
     test('replaceTrack swaps in place and returns true', () {
-      final q = QueueController(initialTracks: [track('a'), track('b'), track('c')], initialIndex: 1);
+      final q = QueueController(
+        initialTracks: [track('a'), track('b'), track('c')],
+        initialIndex: 1,
+      );
       expect(q.replaceTrack('b', track('z')), isTrue);
       expect(q.snapshot.tracks, [track('a'), track('z'), track('c')]);
       expect(q.snapshot.currentTrack, track('z'));
     });
 
     test('replaceTrack drops a duplicate copy of the replacement', () {
-      final q = QueueController(initialTracks: [track('a'), track('b'), track('c')]);
+      final q = QueueController(
+        initialTracks: [track('a'), track('b'), track('c')],
+      );
       expect(q.replaceTrack('a', track('c')), isTrue); // 'c' already at end
       expect(q.snapshot.tracks, [track('c'), track('b')]); // end copy dropped
       expect(q.snapshot.currentTrack, track('c'));

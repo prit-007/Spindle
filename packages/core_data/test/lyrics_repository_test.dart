@@ -67,10 +67,7 @@ void main() {
     expect(result.lines.single.start, const Duration(seconds: 1));
     expect(result.lines.single.words, hasLength(3));
     expect(result.lines.single.words.last.text, 'line');
-    expect(
-      result.lines.single.words.last.end,
-      const Duration(seconds: 3),
-    );
+    expect(result.lines.single.words.last.end, const Duration(seconds: 3));
   });
 
   test('negative cache blocks lookups for seven days', () async {

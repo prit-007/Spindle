@@ -5,12 +5,9 @@ import 'package:forui/forui.dart';
 import 'package:app_ui/src/theme/studio_dark_theme.dart';
 
 Widget _wrap(Widget child) => Directionality(
-      textDirection: TextDirection.ltr,
-      child: FTheme(
-        data: buildStudioDarkTheme(touch: true),
-        child: child,
-      ),
-    );
+  textDirection: TextDirection.ltr,
+  child: FTheme(data: buildStudioDarkTheme(touch: true), child: child),
+);
 
 void main() {
   test('SectionMorphRoute is opaque and non-dismissible', () {
@@ -85,25 +82,34 @@ void main() {
       expect(
         find.byType(OverflowBox),
         findsNothing,
-        reason: 'the destination must not be re-laid-out through an OverflowBox',
+        reason:
+            'the destination must not be re-laid-out through an OverflowBox',
       );
 
       final fade = tester.widget<FadeTransition>(find.byType(FadeTransition));
       expect(fade.opacity.value, greaterThan(0.0));
       expect(fade.opacity.value, lessThan(1.0));
 
-      final slide = tester.widget<SlideTransition>(find.byType(SlideTransition));
+      final slide = tester.widget<SlideTransition>(
+        find.byType(SlideTransition),
+      );
       expect(slide.position.value.dy, greaterThan(0.0));
       expect(slide.position.value.dy, lessThan(0.06));
 
       await tester.pumpAndSettle();
       expect(find.text('DEST'), findsOneWidget);
       expect(
-        tester.widget<FadeTransition>(find.byType(FadeTransition)).opacity.value,
+        tester
+            .widget<FadeTransition>(find.byType(FadeTransition))
+            .opacity
+            .value,
         1.0,
       );
       expect(
-        tester.widget<SlideTransition>(find.byType(SlideTransition)).position.value,
+        tester
+            .widget<SlideTransition>(find.byType(SlideTransition))
+            .position
+            .value,
         Offset.zero,
       );
 

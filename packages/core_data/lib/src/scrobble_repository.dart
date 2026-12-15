@@ -33,7 +33,9 @@ final class DriftScrobbleRepository {
       },
     });
 
-    await _db.into(_db.scrobbleOutbox).insert(
+    await _db
+        .into(_db.scrobbleOutbox)
+        .insert(
           ScrobbleOutboxCompanion.insert(
             trackId: track.id,
             sourceId: track.sourceId,

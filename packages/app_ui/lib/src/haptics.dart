@@ -13,7 +13,6 @@ abstract final class HapticEvent {
   static Future<void> confirm() => HapticFeedback.mediumImpact();
 
   /// Distinct feedback when toggling a setting or mode on vs. off.
-  static Future<void> toggle(bool enabled) => enabled
-      ? HapticFeedback.mediumImpact()
-      : HapticFeedback.selectionClick();
+  static Future<void> toggle(bool enabled) =>
+      enabled ? HapticFeedback.mediumImpact() : HapticFeedback.selectionClick();
 }

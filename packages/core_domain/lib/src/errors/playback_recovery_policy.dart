@@ -16,12 +16,7 @@ enum FailureCategory {
 }
 
 /// Pure policy decision returned by [PlaybackRecoveryPolicy.decide].
-enum RecoveryAction {
-  retrySameSource,
-  refreshUrl,
-  switchSource,
-  abort,
-}
+enum RecoveryAction { retrySameSource, refreshUrl, switchSource, abort }
 
 /// Bounded budget for stream resolution and playback recovery (P2.1).
 class RecoveryBudget {
@@ -53,8 +48,7 @@ class RecoveryBudget {
       elapsed >= deadline;
 
   /// Whether another URL/token refresh is allowed under the current budget.
-  bool get canRefreshUrl =>
-      !isExhausted && urlRefreshesUsed < maxUrlRefreshes;
+  bool get canRefreshUrl => !isExhausted && urlRefreshesUsed < maxUrlRefreshes;
 
   /// Returns a copy with updated counters.
   RecoveryBudget copyWith({
