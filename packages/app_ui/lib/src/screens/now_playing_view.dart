@@ -120,7 +120,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
   PlaylistCopilotResult? _copilotResult;
   bool _loadingCopilot = false;
   bool _immersiveLyrics = false;
-LyricsDisplayMode _lyricsDisplayMode = LyricsDisplayMode.original;
+  bool _mobileLyricsOpen = false;
 double _lyricsTextSize = 1.0;
 
   /// Shared scrub position so lyrics + clocks track the finger live while the
@@ -225,7 +225,8 @@ double _lyricsTextSize = 1.0;
         );
       }
     }
-    final shouldBreathe = controller.isPlaying && !liteMode;
+    final shouldBreathe =
+        controller.isPlaying && !liteMode && controller.breathingArtworkEnabled;
     if (shouldBreathe && !_breatheController.isAnimating) {
       _breatheController.repeat(reverse: true);
     } else if (!shouldBreathe && _breatheController.isAnimating) {
@@ -390,33 +391,96 @@ double _lyricsTextSize = 1.0;
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, stageConstraints) {
-                      final stageArt = math
-                          .min(
-                            stageConstraints.maxWidth * 0.84,
-                            math.max(120.0, stageConstraints.maxHeight - 86.0),
-                          )
-                          .clamp(120.0, 330.0);
-                      return Center(
-                        child: SingleChildScrollView(
-                          child: ListenableBuilder(
-                            listenable: controller,
-                            builder: (context, _) {
-                              final current = controller.currentTrack ?? track;
-                              return _trackHero(
-                                context,
-                                current,
-                                artSize: stageArt,
-                              );
-                            },
+              Expanded(
+                child: _mobileLyricsOpen
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Row(
+                              children: [
+                                TrackArtwork(
+                                  uri: controller.resolvedThumbnailUri(track) ??
+                                      controller.resolvedArtworkUri(track),
+                                  size: 40,
+                                  borderRadius: 8,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        MetadataCleaner.clean(track.title),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: context.theme.colors.foreground,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                      Text(
+                                        MetadataCleaner.clean(track.artist),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: context
+                                              .theme.colors.mutedForeground,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                FButton.icon(
+                                  key: const Key('close_bottom_sheet'),
+                                  variant: FButtonVariant.ghost,
+                                  size: FButtonSizeVariant.sm,
+                                  onPress: () => setState(
+                                    () => _mobileLyricsOpen = false,
+                                  ),
+                                  child: const Icon(FLucideIcons.x, size: 16),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
+                          Expanded(child: _lyricsPanel(context)),
+                        ],
+                      )
+                    : LayoutBuilder(
+                        builder: (context, stageConstraints) {
+                          final stageArt = math
+                              .min(
+                                stageConstraints.maxWidth * 0.84,
+                                math.max(
+                                  120.0,
+                                  stageConstraints.maxHeight - 86.0,
+                                ),
+                              )
+                              .clamp(120.0, 330.0);
+                          return Center(
+                            child: SingleChildScrollView(
+                              child: ListenableBuilder(
+                                listenable: controller,
+                                builder: (context, _) {
+                                  final current =
+                                      controller.currentTrack ?? track;
+                                  return _trackHero(
+                                    context,
+                                    current,
+                                    artSize: stageArt,
+                                  );
+                                },
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
                 const SizedBox(height: 10),
                 ListenableBuilder(
                   listenable: Listenable.merge([
@@ -453,7 +517,7 @@ double _lyricsTextSize = 1.0;
               tint: controller.activeAccentColor(colors.primary),
               baseColor: colors.background,
               enableBlur: controller.blurAmbientBackdrop,
-              liteMode: liteMode,
+              liteMode: liteMode || !controller.animatedBackgroundEnabled,
               isPlaying: controller.isPlaying,
               scrubPreview: _seekPreview,
               trackDuration: current.duration,
@@ -719,7 +783,8 @@ double _lyricsTextSize = 1.0;
                             (isCurrentPage &&
                                     !liteMode &&
                                     !disableAnimations &&
-                                    isPlaying)
+                                    isPlaying &&
+                                    controller.breathingArtworkEnabled)
                                 ? 1.0 +
                                     0.012 *
                                         Curves.easeInOutSine.transform(
@@ -768,7 +833,7 @@ double _lyricsTextSize = 1.0;
                                 spectrumBuilder: (context) => GlassSurface(
                                   key: ValueKey('viz:${track.id}'),
                                   borderRadius: BorderRadius.circular(22),
-                                  liteMode: liteMode,
+                                  liteMode: liteMode || !controller.animatedBackgroundEnabled,
                                   accentBorderColor: tint,
                                   padding: const EdgeInsets.all(20),
                                   child: Column(
@@ -786,11 +851,22 @@ double _lyricsTextSize = 1.0;
                                       ),
                                       const SizedBox(height: 12),
                                       Expanded(
-                                        child: SpectrumVisualizer(
-                                          color: tint,
-                                          seed: track.id.hashCode,
-                                          isPlaying: isPlaying,
-                                        ),
+                                        child: controller.spectrumEnabled
+                                            ? SpectrumVisualizer(
+                                                color: tint,
+                                                seed: track.id.hashCode,
+                                                isPlaying: isPlaying,
+                                              )
+                                            : Center(
+                                                child: Text(
+                                                  'Spectrum disabled in Motion settings',
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    color: colors
+                                                        .mutedForeground,
+                                                  ),
+                                                ),
+                                              ),
                                       ),
                                     ],
                                   ),
@@ -798,7 +874,7 @@ double _lyricsTextSize = 1.0;
                                 deckBuilder: (context) => GlassSurface(
                                   key: ValueKey('deck:${track.id}'),
                                   borderRadius: BorderRadius.circular(22),
-                                  liteMode: liteMode,
+                                  liteMode: liteMode || !controller.animatedBackgroundEnabled,
                                   accentBorderColor: tint,
                                   padding: const EdgeInsets.all(14),
                                   child: RetroDeckWidget(
@@ -994,12 +1070,7 @@ double _lyricsTextSize = 1.0;
           key: const Key('open_lyrics_sheet'),
           icon: FLucideIcons.micVocal,
           label: 'Lyrics',
-          onPress: () => _openBottomSheet(
-            context,
-            title: 'Lyrics',
-            heightFraction: 0.88,
-            child: _lyricsPanel(context),
-          ),
+          onPress: () => setState(() => _mobileLyricsOpen = !_mobileLyricsOpen),
         ),
         const SizedBox(width: 6),
         dockTrigger(
@@ -1172,10 +1243,9 @@ double _lyricsTextSize = 1.0;
                     initialTitle: controller.currentTrack?.title,
                     initialArtist: controller.currentTrack?.artist,
                     logger: controller.logger,
-                      displayMode: _lyricsDisplayMode,
+                      displayMode: controller.lyricsDisplayMode,
                       textSize: _lyricsTextSize,
-                      onDisplayModeChanged: (mode) =>
-                          setState(() => _lyricsDisplayMode = mode),
+                      onDisplayModeChanged: controller.setLyricsDisplayMode,
                       onTextSizeChanged: (size) =>
                           setState(() => _lyricsTextSize = size),
                     ),
@@ -1195,7 +1265,13 @@ double _lyricsTextSize = 1.0;
                       variant: FButtonVariant.outline,
                       prefix: const Icon(FLucideIcons.refreshCw, size: 13),
                       onPress: controller.refreshLyrics,
-                      child: const Text('Refresh lyrics'),
+                      child: const Flexible(
+                        child: Text(
+                          'Refresh lyrics',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                     ),
                   FButton(
                     key: const Key('lyrics_provider_picker_btn'),
@@ -1207,7 +1283,13 @@ double _lyricsTextSize = 1.0;
                       context: context,
                       controller: controller,
                     ),
-                    child: const Text('Providers'),
+                    child: const Flexible(
+                      child: Text(
+                        'Providers',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ),
                   FButton(
                     key: const Key('immersive_lyrics_toggle'),
@@ -1276,6 +1358,8 @@ double _lyricsTextSize = 1.0;
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          SignalPathPanel(controller: controller, track: track),
+                          const SizedBox(height: 12),
                           GlassSurface(
                             borderRadius: BorderRadius.circular(16),
                             accentBorderColor: context.theme.colors.primary,

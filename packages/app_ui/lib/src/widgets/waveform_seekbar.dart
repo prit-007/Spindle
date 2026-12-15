@@ -80,6 +80,7 @@ class WaveformSeekbar extends StatefulWidget {
 class _WaveformSeekbarState extends State<WaveformSeekbar>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pulseController;
+  final FocusNode _focusNode = FocusNode(debugLabel: 'WaveformSeekbar');
   double? _scrubProgress;
   int? _lastHapticDecile;
 
@@ -111,6 +112,7 @@ class _WaveformSeekbarState extends State<WaveformSeekbar>
 
   @override
   void dispose() {
+    _focusNode.dispose();
     _pulseController.dispose();
     super.dispose();
   }
@@ -139,19 +141,44 @@ class _WaveformSeekbarState extends State<WaveformSeekbar>
           : (_scrubProgress ?? sourceProgress).clamp(0.0, 1.0);
       final isScrubbing = _scrubProgress != null;
 
-      return Semantics(
-      label: widget.isLiveStream ? 'Live stream indicator' : 'Audio waveform',
-      value: widget.isLiveStream ? 'LIVE' : '${(displayProgress * 100).round()} percent',
-      increasedValue:
-          '${(math.min(1, displayProgress + 0.05) * 100).round()} percent',
-      decreasedValue:
-          '${(math.max(0, displayProgress - 0.05) * 100).round()} percent',
+      final stepFraction = widget.duration.inMilliseconds > 0
+          ? (5000 / widget.duration.inMilliseconds).clamp(0.0, 1.0)
+          : 0.05;
+
+      return CallbackShortcuts(
+        bindings: !canSeek
+            ? const <ShortcutActivator, VoidCallback>{}
+            : <ShortcutActivator, VoidCallback>{
+                const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+                    widget.onSeek!(
+                      math.max(0.0, displayProgress - stepFraction),
+                    ),
+                const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+                    widget.onSeek!(
+                      math.min(1.0, displayProgress + stepFraction),
+                    ),
+              },
+        child: Focus(
+          key: const Key('waveform_seekbar_focus'),
+          focusNode: _focusNode,
+          canRequestFocus: canSeek,
+          child: Semantics(
+      label: widget.isLiveStream ? 'Live stream indicator' : 'Playback position',
+      value: widget.isLiveStream
+          ? 'LIVE'
+          : '${_formatPreview(displayProgress)} of ${_formatPreview(1.0)}',
+      increasedValue: widget.isLiveStream
+          ? 'LIVE'
+          : '${_formatPreview(math.min(1.0, displayProgress + stepFraction))} of ${_formatPreview(1.0)}',
+      decreasedValue: widget.isLiveStream
+          ? 'LIVE'
+          : '${_formatPreview(math.max(0.0, displayProgress - stepFraction))} of ${_formatPreview(1.0)}',
       onIncrease: !canSeek
           ? null
-          : () => widget.onSeek!(math.min(1, displayProgress + 0.05)),
+          : () => widget.onSeek!(math.min(1.0, displayProgress + stepFraction)),
       onDecrease: !canSeek
           ? null
-          : () => widget.onSeek!(math.max(0, displayProgress - 0.05)),
+          : () => widget.onSeek!(math.max(0.0, displayProgress - stepFraction)),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
@@ -269,6 +296,8 @@ class _WaveformSeekbarState extends State<WaveformSeekbar>
           );
         },
       ),
+    ),
+    ),
     );
     }
 

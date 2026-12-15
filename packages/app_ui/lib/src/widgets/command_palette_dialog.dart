@@ -130,19 +130,38 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
         ),
     ];
 
-    final matchingActions = q.isEmpty
-        ? actions
-        : actions
-              .where(
-                (a) =>
-                    a.title.toLowerCase().contains(q) ||
-                    a.subtitle.toLowerCase().contains(q),
-              )
-              .toList(growable: false);
+    final isCommandOnly = q.startsWith('>');
+    final isEntityOnly = q.startsWith('@');
+    final needle = (isCommandOnly || isEntityOnly)
+        ? q.substring(1).trim()
+        : q;
 
-    final matchingTracks = q.isEmpty
+    final matchingActions = isEntityOnly
+        ? const <_PaletteAction>[]
+        : needle.isEmpty
+            ? actions
+            : actions
+                .where(
+                  (a) =>
+                      a.title.toLowerCase().contains(needle) ||
+                      a.subtitle.toLowerCase().contains(needle),
+                )
+                .toList(growable: false);
+
+    final matchingTracks = isCommandOnly
         ? const <Track>[]
-        : widget.controller.libraryTracks
+        : q.isEmpty
+            ? widget.controller.recentlyPlayed.take(4).toList(growable: false)
+            : isEntityOnly
+                ? widget.controller.libraryTracks
+                    .where(
+                      (t) =>
+                          t.artist.toLowerCase().contains(needle) ||
+                          (t.album?.toLowerCase().contains(needle) ?? false),
+                    )
+                    .take(8)
+                    .toList(growable: false)
+                : widget.controller.libraryTracks
               .where(
                 (t) =>
                     t.title.toLowerCase().contains(q) ||

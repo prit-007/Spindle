@@ -78,3 +78,54 @@ final class FileCredentialStore implements CredentialStore {
     }
   }
 }
+
+/// Platform-agnostic key-value boundary for Keystore / Keychain storage.
+abstract interface class SecureKeyValueStorage {
+  Future<void> write({required String key, required String value});
+  Future<String?> read({required String key});
+  Future<void> delete({required String key});
+}
+
+/// Keystore-backed [CredentialStore] with one-time migration from a legacy
+/// [FileCredentialStore].
+final class SecureCredentialStore implements CredentialStore {
+  SecureCredentialStore(this._storage);
+
+  static const String _openSubsonicKey = 'opensubsonic_credentials_v1';
+  final SecureKeyValueStorage _storage;
+
+  @override
+  Future<void> saveOpenSubsonic(OpenSubsonicCredentials credentials) =>
+      _storage.write(
+        key: _openSubsonicKey,
+        value: jsonEncode(credentials.toJson()),
+      );
+
+  @override
+  Future<OpenSubsonicCredentials?> loadOpenSubsonic() async {
+    final raw = await _storage.read(key: _openSubsonicKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        return OpenSubsonicCredentials.fromJson(decoded);
+      }
+    } on Object {
+      return null;
+    }
+    return null;
+  }
+
+  @override
+  Future<void> clearOpenSubsonic() => _storage.delete(key: _openSubsonicKey);
+
+  /// Migrates legacy file-stored credentials to secure storage and deletes
+  /// the legacy file.
+  Future<bool> migrateFromFile(FileCredentialStore legacy) async {
+    final existing = await legacy.loadOpenSubsonic();
+    if (existing == null) return false;
+    await saveOpenSubsonic(existing);
+    await legacy.clearOpenSubsonic();
+    return true;
+  }
+}

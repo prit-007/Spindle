@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:core_domain/core_domain.dart';
@@ -185,16 +186,45 @@ class ListeningStatsShareDialog extends StatelessWidget {
               const SizedBox(height: 20),
             ],
 
-            // Share button
-            SizedBox(
-              width: double.infinity,
-              child: FButton(
-                key: const Key('listening_share_export_png'),
-                size: FButtonSizeVariant.sm,
-                variant: FButtonVariant.primary,
-                onPress: () => _exportPng(context),
-                child: const Text('Export PNG'),
-              ),
+            // Share buttons
+            Row(
+              children: [
+                Expanded(
+                  child: FButton(
+                    key: const Key('listening_share_export_png'),
+                    size: FButtonSizeVariant.sm,
+                    variant: FButtonVariant.primary,
+                    onPress: () => _exportPng(context),
+                    child: const Text('Export PNG'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FButton(
+                    key: const Key('stats_export_csv_btn'),
+                    size: FButtonSizeVariant.sm,
+                    variant: FButtonVariant.outline,
+                    onPress: () async {
+                      final csv = ListeningStatsCsvExporter.export([
+                        MonthlyListeningRow(
+                          month: 'Total',
+                          playCount: stats.totalPlays,
+                          listeningMinutes: stats.totalDuration.inMinutes,
+                        ),
+                      ]);
+                      final xFile = XFile.fromData(
+                        utf8.encode(csv),
+                        name: 'listening_stats.csv',
+                        mimeType: 'text/csv',
+                      );
+                      await SharePlus.instance.share(
+                        ShareParams(files: [xFile], text: 'Listening Stats CSV'),
+                      );
+                    },
+                    child: const Text('Export CSV'),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:app_ui/src/logging/app_logger.dart';
+import 'package:app_ui/src/theme/now_playing_palette.dart';
 import 'package:app_ui/src/widgets/audio_equalizer_bars.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/lyrics_share_dialog.dart';
@@ -391,19 +392,6 @@ class _LyricsViewState extends State<LyricsView> {
     );
   }
 
-  String _modeLabel(LyricsDisplayMode mode) {
-    switch (mode) {
-      case LyricsDisplayMode.original:
-        return 'Original';
-      case LyricsDisplayMode.withSupplements:
-        return 'Supplements';
-      case LyricsDisplayMode.romanized:
-        return 'Romanized';
-      case LyricsDisplayMode.translated:
-        return 'Translated';
-    }
-  }
-
   @override
   void didUpdateWidget(LyricsView oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -414,9 +402,20 @@ class _LyricsViewState extends State<LyricsView> {
     final activeIndex = _activeLineIndex(lines);
     if (activeIndex != _lastActiveIndex && activeIndex >= 0) {
       _lastActiveIndex = activeIndex;
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _scrollToActiveLine(activeIndex),
-      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _scrollToActiveLine(activeIndex);
+        final lines = widget.lyrics?.lines;
+        if (lines != null && activeIndex < lines.length) {
+          unawaited(
+            SemanticsService.sendAnnouncement(
+              View.of(context),
+              _lineDisplayText(lines[activeIndex]),
+              Directionality.of(context),
+            ),
+          );
+        }
+      });
     }
   }
 
@@ -556,40 +555,75 @@ class _LyricsViewState extends State<LyricsView> {
                         : 'Sync $offsetSign${(offsetMs / 1000).toStringAsFixed(1)}s',
                   ),
                 ),
-                // Display mode toggle (original / romanized / translated / supplements)
-                if (widget.displayMode != LyricsDisplayMode.original ||
-                    (widget.lyrics?.lines.any(
-                      (l) => l.romanized != null || l.translated != null,
-                    ) ?? false))
-                  FButton(
-                    key: const Key('lyrics_display_mode_btn'),
-                    size: FButtonSizeVariant.xs,
-                    mainAxisSize: MainAxisSize.min,
-                    variant: FButtonVariant.outline,
-                    onPress: widget.onDisplayModeChanged == null
-                        ? null
-                        : () {
-                            final next = switch (widget.displayMode) {
-                              LyricsDisplayMode.original =>
-                                  LyricsDisplayMode.withSupplements,
-                              LyricsDisplayMode.withSupplements =>
-                                  LyricsDisplayMode.romanized,
-                              LyricsDisplayMode.romanized =>
-                                  LyricsDisplayMode.translated,
-                              LyricsDisplayMode.translated =>
-                                  LyricsDisplayMode.original,
-                            };
-                            widget.onDisplayModeChanged!(next);
-                          },
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(FLucideIcons.languages, size: 12),
-                        const SizedBox(width: 6),
-                        Text(_modeLabel(widget.displayMode)),
-                      ],
-                    ),
-                  ),
+                // Display mode segmented control (Original / Romanized / Translated)
+                // Only shown when romanized or translated data exists for this track.
+                Builder(
+                  builder: (context) {
+                    final lines = widget.lyrics?.lines ?? const [];
+                    final hasRomanized = lines.any(
+                      (l) => l.romanized != null && l.romanized!.trim().isNotEmpty,
+                    );
+                    final hasTranslated = lines.any(
+                      (l) => l.translated != null && l.translated!.trim().isNotEmpty,
+                    );
+                    if (!hasRomanized && !hasTranslated) {
+                      return const SizedBox.shrink();
+                    }
+                    final effectiveMode = switch (widget.displayMode) {
+                      LyricsDisplayMode.romanized when !hasRomanized =>
+                        LyricsDisplayMode.original,
+                      LyricsDisplayMode.translated when !hasTranslated =>
+                        LyricsDisplayMode.original,
+                      _ => widget.displayMode,
+                    };
+                    Widget segButton({
+                      required Key key,
+                      required String label,
+                      required LyricsDisplayMode mode,
+                    }) {
+                      final selected = effectiveMode == mode;
+                      return FButton(
+                        key: key,
+                        size: FButtonSizeVariant.xs,
+                        mainAxisSize: MainAxisSize.min,
+                        variant: selected
+                            ? FButtonVariant.primary
+                            : FButtonVariant.outline,
+                        onPress: widget.onDisplayModeChanged == null
+                            ? null
+                            : () => widget.onDisplayModeChanged!(mode),
+                        child: Text(label),
+                      );
+                    }
+
+                    return Padding(
+                      padding: const EdgeInsets.only(left: 4, right: 4),
+                      child: Wrap(
+                        key: const Key('lyrics_display_mode_segmented'),
+                        spacing: 4,
+                        children: [
+                          segButton(
+                            key: const Key('lyrics_mode_original'),
+                            label: 'Original',
+                            mode: LyricsDisplayMode.original,
+                          ),
+                          if (hasRomanized)
+                            segButton(
+                              key: const Key('lyrics_mode_romanized'),
+                              label: 'Romanized',
+                              mode: LyricsDisplayMode.romanized,
+                            ),
+                          if (hasTranslated)
+                            segButton(
+                              key: const Key('lyrics_mode_translated'),
+                              label: 'Translated',
+                              mode: LyricsDisplayMode.translated,
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
                 // Text size controls
                 FButton.icon(
                   key: const Key('lyrics_text_size_decrease'),
@@ -875,17 +909,22 @@ class _LyricsViewState extends State<LyricsView> {
     final wordFontSize = 22.0 * widget.textSize * smallScreenScale;
 
     if (!active || !hasWords) {
+      final inactiveReadable = NowPlayingPalette.inactiveLyricColor(
+        colors.background,
+        colors.primary,
+        preferred: colors.mutedForeground,
+      );
       final color = active
           ? colors.foreground
           : isPast
-              ? colors.mutedForeground.withValues(alpha: 0.38)
-              : colors.mutedForeground.withValues(alpha: 0.72);
+              ? inactiveReadable.withValues(alpha: 0.90)
+              : inactiveReadable;
       final textWidget = AnimatedDefaultTextStyle(
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
         style: TextStyle(
           color: color,
-          fontSize: active ? activeFontSize : baseFontSize,
+          fontSize: active ? activeFontSize : baseFontSize * 0.92,
           fontWeight: active ? FontWeight.w800 : FontWeight.w600,
           height: 1.65,
           fontFamilyFallback: _fontFallback,

@@ -15,7 +15,6 @@ import 'package:app_ui/src/widgets/alphabet_scrub_rail.dart';
 import 'package:app_ui/src/widgets/audio_equalizer_bars.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/track_action_sheet.dart';
-import 'package:app_ui/src/widgets/layout_editor_sheet.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
 import 'package:app_ui/src/widgets/reachability_pull_down.dart';
 import 'package:app_ui/src/widgets/studio_skeleton.dart';
@@ -27,11 +26,15 @@ class LibraryView extends StatefulWidget {
   const LibraryView({
     required this.controller,
     this.onOpenAlbum,
+    this.onPickFolders,
+    this.onOpenSources,
     super.key,
   });
 
   final PlayerController controller;
   final void Function(String albumTitle, List<Track> tracks, [Rect? sourceRect])? onOpenAlbum;
+  final VoidCallback? onPickFolders;
+  final VoidCallback? onOpenSources;
 
   @override
   State<LibraryView> createState() => _LibraryViewState();
@@ -68,13 +71,7 @@ class _LibraryViewState extends State<LibraryView> {
         MetadataCleaner.clean(track.title),
       LibrarySortMode.year => '',
     };
-    final trimmed = raw.trim().toUpperCase();
-    if (trimmed.isEmpty) return '#';
-    final ch = trimmed.codeUnitAt(0);
-    if (ch >= 65 && ch <= 90) {
-      return String.fromCharCode(ch);
-    }
-    return '#';
+    return computeTrackSortKey(raw);
   }
 
   String _compactQualityTag(Track track) {
@@ -171,7 +168,9 @@ class _LibraryViewState extends State<LibraryView> {
       );
     }
 
-    if (tracks.isEmpty) {
+    if (tracks.isEmpty &&
+        !widget.controller.hasLibraryFilters &&
+        _selectedArtistFilter == null) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -198,11 +197,37 @@ class _LibraryViewState extends State<LibraryView> {
                     style: TextStyle(color: colors.mutedForeground, fontSize: 13),
                   ),
                   const SizedBox(height: 16),
-                  FButton(
-                    mainAxisSize: MainAxisSize.min,
-                    prefix: const Icon(FLucideIcons.refreshCw, size: 16),
-                    onPress: widget.controller.rescanLibrary,
-                    child: const Text('Scan for music'),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      FButton(
+                        key: const Key('library_empty_scan_btn'),
+                        mainAxisSize: MainAxisSize.min,
+                        prefix: const Icon(FLucideIcons.refreshCw, size: 16),
+                        onPress: widget.controller.rescanLibrary,
+                        child: const Text('Scan for music'),
+                      ),
+                      if (widget.onPickFolders != null)
+                        FButton(
+                          key: const Key('library_empty_folders_btn'),
+                          variant: FButtonVariant.outline,
+                          mainAxisSize: MainAxisSize.min,
+                          prefix: const Icon(FLucideIcons.folderPlus, size: 16),
+                          onPress: widget.onPickFolders,
+                          child: const Text('Choose Music Folders'),
+                        ),
+                      if (widget.onOpenSources != null)
+                        FButton(
+                          key: const Key('library_empty_sources_btn'),
+                          variant: FButtonVariant.outline,
+                          mainAxisSize: MainAxisSize.min,
+                          prefix: const Icon(FLucideIcons.blocks, size: 16),
+                          onPress: widget.onOpenSources,
+                          child: const Text('Open Sources'),
+                        ),
+                    ],
                   ),
                 ],
               ),
@@ -328,8 +353,18 @@ class _LibraryViewState extends State<LibraryView> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _headerControls(context, tracks.length),
+                        if (widget.controller.isOffline &&
+                            widget.controller.hasOnlineSourcesEnabled) ...[
+                          const SizedBox(height: 8),
+                          FAlert(
+                            key: const Key('offline_local_only_banner'),
+                            icon: const Icon(FLucideIcons.wifiOff),
+                            title: const Text('Offline. Showing local music.'),
+                          ),
+                        ],
                         const SizedBox(height: 10),
                         _modeAndSortBar(context),
+                        _activeFilterChips(context),
                         if (recent.isNotEmpty) ...[
                           const SizedBox(height: 12),
                           _horizontalTrackShelf(
@@ -352,11 +387,17 @@ class _LibraryViewState extends State<LibraryView> {
                   ),
                 ),
                 ...switch (_tab) {
-                  _LibraryTab.tracks => _tracksSlivers(
-                    context,
-                    filteredTracks,
-                    distinctArtists: distinctArtists,
-                  ),
+                  _LibraryTab.tracks => filteredTracks.isEmpty
+                      ? [
+                          SliverToBoxAdapter(
+                            child: _filterEmptyState(colors),
+                          ),
+                        ]
+                      : _tracksSlivers(
+                          context,
+                          filteredTracks,
+                          distinctArtists: distinctArtists,
+                        ),
                   _LibraryTab.albums => _albumsSlivers(context, tracks),
                   _LibraryTab.artists => _artistsSlivers(context, tracks),
                   _LibraryTab.playlists => playlists.isEmpty
@@ -554,21 +595,6 @@ class _LibraryViewState extends State<LibraryView> {
                 child: const Text('Radio'),
               ),
               FButton(
-                key: const Key('library_edit_layout_btn'),
-                variant: FButtonVariant.outline,
-                size: FButtonSizeVariant.sm,
-                mainAxisSize: MainAxisSize.min,
-                prefix: const Icon(FLucideIcons.grid, size: 16),
-                onPress: () =>
-                    LayoutEditorSheet.show(
-                      context: context,
-                      controller: widget.controller,
-                      screenId: 'library',
-                      title: 'Edit Library Layout',
-                    ),
-                child: const Text('Edit Layout'),
-              ),
-              FButton(
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
                 mainAxisSize: MainAxisSize.min,
@@ -594,25 +620,17 @@ class _LibraryViewState extends State<LibraryView> {
                   size: 16,
                 ),
               ),
-              FButton.icon(
+              FButton(
                 key: const Key('library_filter_button'),
                 variant: widget.controller.hasLibraryFilters
                     ? FButtonVariant.primary
                     : FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.min,
+                prefix: const Icon(FLucideIcons.sliders, size: 16),
                 onPress: () => _showFilterSheet(context),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(FLucideIcons.sliders, size: 16),
-                    const SizedBox(width: 6),
-                    Text(
-                      widget.controller.hasLibraryFilters
-                          ? 'Filters'
-                          : 'Filter',
-                      style: const TextStyle(fontSize: 13),
-                    ),
-                  ],
+                child: Text(
+                  widget.controller.hasLibraryFilters ? 'Filters' : 'Filter',
                 ),
               ),
             ],
@@ -1517,6 +1535,108 @@ class _LibraryViewState extends State<LibraryView> {
         ),
       ),
     ];
+  }
+
+  void _clearAllLibraryFilters() {
+    widget.controller.clearLibraryFilters();
+    if (_selectedArtistFilter != null) {
+      setState(() => _selectedArtistFilter = null);
+    }
+  }
+
+  Widget _activeFilterChips(BuildContext context) {
+    final formats = widget.controller.libraryFormatFilters.toList()..sort();
+    final source = widget.controller.librarySourceFilter;
+    final artist = _selectedArtistFilter;
+    final chips = <Widget>[
+      for (final fmt in formats)
+        FButton(
+          key: Key('chip_format_${fmt.toLowerCase()}'),
+          size: FButtonSizeVariant.xs,
+          variant: FButtonVariant.secondary,
+          mainAxisSize: MainAxisSize.min,
+          onPress: () => widget.controller.toggleLibraryFormatFilter(fmt),
+          child: Text('${fmt.toUpperCase()} only ×'),
+        ),
+      if (source != null)
+        FButton(
+          key: const Key('chip_source_filter'),
+          size: FButtonSizeVariant.xs,
+          variant: FButtonVariant.secondary,
+          mainAxisSize: MainAxisSize.min,
+          onPress: () => widget.controller.setLibrarySourceFilter(null),
+          child: Text(
+            'Source: ${source == 'local' ? 'Local' : source} ×',
+          ),
+        ),
+      if (artist != null)
+        FButton(
+          key: const Key('chip_artist_filter'),
+          size: FButtonSizeVariant.xs,
+          variant: FButtonVariant.secondary,
+          mainAxisSize: MainAxisSize.min,
+          onPress: () => setState(() => _selectedArtistFilter = null),
+          child: Text('Artist: $artist ×'),
+        ),
+    ];
+    if (chips.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      key: const Key('library_active_filter_chips'),
+      padding: const EdgeInsets.only(top: 10),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          ...chips,
+          if (chips.length >= 2)
+            FButton(
+              key: const Key('chip_clear_all_filters'),
+              size: FButtonSizeVariant.xs,
+              variant: FButtonVariant.ghost,
+              mainAxisSize: MainAxisSize.min,
+              onPress: _clearAllLibraryFilters,
+              child: const Text('Clear all'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _filterEmptyState(FColors colors) {
+    return Center(
+      key: const Key('library_filter_empty_state'),
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: FCard(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  FLucideIcons.searchX,
+                  size: 44,
+                  color: colors.mutedForeground,
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'No tracks match these filters',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 14),
+                FButton(
+                  key: const Key('library_clear_filters_btn'),
+                  mainAxisSize: MainAxisSize.min,
+                  variant: FButtonVariant.primary,
+                  onPress: _clearAllLibraryFilters,
+                  child: const Text('Clear filters'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _playlistsEmptyState(FColors colors) {

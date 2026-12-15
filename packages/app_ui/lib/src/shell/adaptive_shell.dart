@@ -828,7 +828,7 @@ class _AdaptiveShellState extends State<AdaptiveShell>
               widget.controller.toggleMute();
             }
           },
-          const SingleActivator(LogicalKeyboardKey.arrowLeft): () {
+          const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true): () {
             if (!isTextInputFocused()) {
               final target = widget.controller.playback.position -
                   const Duration(seconds: 5);
@@ -839,7 +839,7 @@ class _AdaptiveShellState extends State<AdaptiveShell>
               );
             }
           },
-          const SingleActivator(LogicalKeyboardKey.arrowRight): () {
+          const SingleActivator(LogicalKeyboardKey.arrowRight, shift: true): () {
             if (!isTextInputFocused()) {
               final duration =
                   widget.controller.currentTrack?.duration ?? Duration.zero;

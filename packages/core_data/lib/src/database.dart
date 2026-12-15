@@ -30,6 +30,7 @@ class Tracks extends Table {
   IntColumn get bitrate => integer().nullable()();
   IntColumn get sampleRate => integer().nullable()();
   TextColumn get format => text().nullable()();
+  TextColumn get sortKey => text().withDefault(const Constant('#'))();
   BoolColumn get isExplicit => boolean().withDefault(const Constant(false))();
   IntColumn get addedAtMs =>
       integer().clientDefault(() => DateTime.now().millisecondsSinceEpoch)();
@@ -218,6 +219,19 @@ class PluginRepositories extends Table {
   Set<Column<Object>> get primaryKey => {url};
 }
 
+class SmartPlaylists extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  TextColumn get rulesJson => text()();
+  IntColumn get updatedAtMs => integer()();
+
+  @override
+  String get tableName => 'smart_playlists';
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
 @DriftDatabase(
   tables: [
     Tracks,
@@ -234,13 +248,14 @@ class PluginRepositories extends Table {
     LayoutConfigs,
     InstalledPlugins,
     PluginRepositories,
+    SmartPlaylists,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 13;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -285,6 +300,15 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 10) {
         await m.addColumn(tracks, tracks.thumbnailUri);
+      }
+      if (from < 11) {
+        await m.addColumn(tracks, tracks.sortKey);
+      }
+      if (from < 12) {
+        await _createTrigramFts();
+      }
+      if (from < 13) {
+        await m.createTable(smartPlaylists);
       }
     },
     beforeOpen: (details) async {
@@ -359,5 +383,69 @@ class AppDatabase extends _$AppDatabase {
         );
       END
     ''');
+
+    await _createTrigramFts();
+  }
+
+  Future<void> _createTrigramFts() async {
+    await customStatement('''
+      CREATE VIRTUAL TABLE IF NOT EXISTS tracks_fts_trigram USING fts5(
+        title,
+        artist,
+        album,
+        content='tracks',
+        content_rowid='rowid',
+        tokenize='trigram'
+      )
+    ''');
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS tracks_fts_trigram_ai AFTER INSERT ON tracks BEGIN
+        INSERT INTO tracks_fts_trigram(rowid, title, artist, album)
+        VALUES (
+          new.rowid,
+          new.title,
+          new.artist,
+          coalesce(new.album, '')
+        );
+      END
+    ''');
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS tracks_fts_trigram_ad AFTER DELETE ON tracks BEGIN
+        INSERT INTO tracks_fts_trigram(tracks_fts_trigram, rowid, title, artist, album)
+        VALUES (
+          'delete',
+          old.rowid,
+          old.title,
+          old.artist,
+          coalesce(old.album, '')
+        );
+      END
+    ''');
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS tracks_fts_trigram_au AFTER UPDATE ON tracks BEGIN
+        INSERT INTO tracks_fts_trigram(tracks_fts_trigram, rowid, title, artist, album)
+        VALUES (
+          'delete',
+          old.rowid,
+          old.title,
+          old.artist,
+          coalesce(old.album, '')
+        );
+        INSERT INTO tracks_fts_trigram(rowid, title, artist, album)
+        VALUES (
+          new.rowid,
+          new.title,
+          new.artist,
+          coalesce(new.album, '')
+        );
+      END
+    ''');
+
+    await customStatement(
+      "INSERT INTO tracks_fts_trigram(tracks_fts_trigram) VALUES('rebuild')",
+    );
   }
 }

@@ -25,9 +25,9 @@ void main() {
     expect(foreignKeys.data.values.single, 1);
   });
 
-  test('schema version is 10 (thumbnailUri column)', () async {
+  test('schema version is 13 (smart_playlists table)', () async {
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.data.values.single, 10);
+    expect(version.data.values.single, 13);
   });
 
   test('tracks store dominantColor as nullable ARGB int', () async {
