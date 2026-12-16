@@ -1,25 +1,26 @@
 import 'package:app_ui/app_ui.dart';
+import 'package:app_ui/src/screens/home_view.dart';
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_ai/local_ai.dart';
 
 List<Track> _library(int count) => [
-  for (var i = 0; i < count; i++)
-    Track(
-      id: 't$i',
-      title: 'Track $i',
-      artist: 'Artist ${i % 4}',
-      album: 'Album ${i % 4}',
-      duration: const Duration(minutes: 3),
-      format: i.isEven ? 'flac' : 'mp3',
-      uri: Uri.parse('file:///track_$i.${i.isEven ? 'flac' : 'mp3'}'),
-    ),
-];
+      for (var i = 0; i < count; i++)
+        Track(
+          id: 't$i',
+          title: 'Track $i',
+          artist: 'Artist ${i % 4}',
+          album: 'Album ${i % 4}',
+          duration: const Duration(minutes: 3),
+          format: i.isEven ? 'flac' : 'mp3',
+          uri: Uri.parse('file:///track_$i.${i.isEven ? 'flac' : 'mp3'}'),
+        ),
+    ];
 
 void main() {
   testWidgets(
-    'E5: HomeView shows small-library card below 20 tracks and shelves at 20+ tracks',
+    'HomeView shows calm small-library state and calm sections for a real library',
     (tester) async {
       tester.view.physicalSize = const Size(400, 900);
       tester.view.devicePixelRatio = 1;
@@ -39,6 +40,7 @@ void main() {
       expect(find.byKey(const Key('home_small_library_card')), findsOneWidget);
       expect(find.text('JUMP BACK IN'), findsNothing);
       expect(find.text('QUICK PICKS'), findsNothing);
+      expect(find.text('Morning Session'), findsNothing);
 
       final fullController = PlayerController(libraryTracks: _library(22));
       addTearDown(fullController.dispose);
@@ -48,15 +50,29 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('home_small_library_card')), findsNothing);
-      expect(find.text('JUMP BACK IN'), findsOneWidget);
-      expect(find.text(HomeShelfReasons.jumpBackIn), findsOneWidget);
-      expect(find.text('QUICK PICKS'), findsOneWidget);
-      expect(find.text(HomeShelfReasons.quickPicks), findsOneWidget);
+      expect(find.text('JUMP BACK IN'), findsNothing);
+      expect(find.text('QUICK PICKS'), findsNothing);
+      expect(find.text('ON ROTATION'), findsNothing);
+      expect(find.text('SONIC MIXES'), findsNothing);
+      expect(find.text('Recently Played'), findsOneWidget);
+      expect(find.text('Recently Added'), findsOneWidget);
+      expect(find.byKey(const Key('home_radio_btn')), findsOneWidget);
+      expect(find.byKey(const Key('home_rewind_btn')), findsOneWidget);
+      expect(find.byKey(const Key('home_shuffle_all_btn')), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Mixes'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Mixes'), findsOneWidget);
+      expect(find.byKey(const Key('home_mood_row')), findsOneWidget);
     },
   );
 
   testWidgets(
-    'E1/E3: Mood pills stay separate from Show filter pills, and For You opens from Home header',
+    'Home mood filter and For You entry remain available without clutter labels',
     (tester) async {
       tester.view.physicalSize = const Size(1280, 900);
       tester.view.devicePixelRatio = 1;
@@ -68,24 +84,37 @@ void main() {
       await tester.pumpWidget(MusicPlayerApp(controller: controller));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('home_mood_row')), findsOneWidget);
-      expect(find.byKey(const Key('home_show_filter_row')), findsOneWidget);
+      expect(find.text('Morning Session'), findsNothing);
 
-      // Tapping Mood pill updates homeMoodFilter without filtering Show/Library
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('home_mood_row')),
+        300,
+        scrollable: find
+            .descendant(
+              of: find.byType(HomeView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('home_mood_row')), findsOneWidget);
+
       await tester.tap(find.byKey(const Key('mood_pill_focus')));
       await tester.pumpAndSettle();
       expect(controller.homeMoodFilter, MoodFilter.focus);
-      expect(controller.homeShowFilter, HomeShowFilter.all);
-      // MP3 tracks remain visible in Quick Picks because Mood did not filter shelves
-      expect(find.text('Track 1'), findsWidgets);
 
-      // Tapping Show pill -> Lossless reshapes shelves to FLAC only
-      await tester.tap(find.byKey(const Key('show_pill_lossless')));
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('home_for_you_btn')),
+        -300,
+        scrollable: find
+            .descendant(
+              of: find.byType(HomeView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.ensureVisible(find.byKey(const Key('home_for_you_btn')));
       await tester.pumpAndSettle();
-      expect(controller.homeShowFilter, HomeShowFilter.lossless);
-      expect(find.text('Track 1'), findsNothing);
-
-      // Open For You from Home header
       await tester.tap(find.byKey(const Key('home_for_you_btn')));
       await tester.pumpAndSettle();
       expect(find.byType(ForYouView), findsOneWidget);
@@ -94,7 +123,7 @@ void main() {
   );
 
   testWidgets(
-    'E4: Dont recommend appears in TrackActionSheet, excludes track, and Undo restores it',
+    'Dont recommend still works from track actions and can be undone',
     (tester) async {
       tester.view.physicalSize = const Size(1280, 900);
       tester.view.devicePixelRatio = 1;
@@ -111,7 +140,11 @@ void main() {
       await tester.pumpWidget(MusicPlayerApp(controller: controller));
       await tester.pumpAndSettle();
 
-      // Open TrackActionSheet via long press on Track 0 in Quick Picks
+      await tester.scrollUntilVisible(
+        find.text('Track 0').first,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.longPress(find.text('Track 0').first);
       await tester.pumpAndSettle();
 

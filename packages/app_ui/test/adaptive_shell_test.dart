@@ -135,7 +135,11 @@ void main() {
     await tester.pumpWidget(MusicPlayerApp(controller: controller));
     await tester.pumpAndSettle();
 
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -250));
+    await tester.scrollUntilVisible(
+      find.text('Neon'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Neon'));
     await tester.pumpAndSettle();

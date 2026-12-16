@@ -56,6 +56,7 @@ final class PlayerController extends ChangeNotifier {
     this.onConfigureOpenSubsonic,
     this.onSearchPlugins,
     this.onScanRadioStations,
+    this.onScanCustomRadioUrl,
     this.onAddRadioStation,
     this.onRemoveRadioStation,
     this.onResolveTrackStream,
@@ -286,6 +287,7 @@ final class PlayerController extends ChangeNotifier {
     int limit,
   })?
   onScanRadioStations;
+  final Future<List<Track>> Function(Uri directoryUrl)? onScanCustomRadioUrl;
   final Future<void> Function(Track station)? onAddRadioStation;
   final Future<void> Function(String stationId)? onRemoveRadioStation;
   final Future<Track> Function(Track track)? onResolveTrackStream;
@@ -1645,7 +1647,9 @@ final class PlayerController extends ChangeNotifier {
     return searchLibraryAsync(trimmed);
   }
 
-  /// Scans live radio stations from enabled plugins with optional filters.
+  final List<Uri> _customRadioScanUrls = <Uri>[];
+
+  /// Scans live radio stations from enabled plugins and custom scan URLs.
   /// Returns stations that match the given genre/country/bitrate criteria.
   Future<List<Track>> scanRadioStations({
     String? genre,
@@ -1655,7 +1659,10 @@ final class PlayerController extends ChangeNotifier {
   }) async {
     if (_isScanningRadio) return _radioStations;
     _isScanningRadio = true;
+    notifyListeners();
     try {
+      final results = <Track>[];
+      final seenIds = <String>{};
       if (onScanRadioStations != null) {
         final stations = await onScanRadioStations!(
           genre: genre,
@@ -1663,20 +1670,96 @@ final class PlayerController extends ChangeNotifier {
           bitrate: bitrate,
           limit: limit,
         );
-        _radioStations
-          ..clear()
-          ..addAll(stations);
-        notifyListeners();
-        return List<Track>.unmodifiable(_radioStations);
+        for (final station in stations) {
+          if (seenIds.add(station.id)) {
+            results.add(station);
+          }
+        }
       }
-      return const <Track>[];
+      if (onScanCustomRadioUrl != null && _customRadioScanUrls.isNotEmpty) {
+        for (final dirUrl in _customRadioScanUrls) {
+          final custom = await onScanCustomRadioUrl!(dirUrl);
+          for (final station in custom) {
+            if (!station.isLiveStream) continue;
+            if (genre != null &&
+                genre.isNotEmpty &&
+                !(station.genre ?? '').toLowerCase().contains(
+                  genre.toLowerCase(),
+                ) &&
+                !station.title.toLowerCase().contains(genre.toLowerCase())) {
+              continue;
+            }
+            if (bitrate != null && (station.bitrate ?? 0) < bitrate) {
+              continue;
+            }
+            if (seenIds.add(station.id)) {
+              results.add(station);
+            }
+          }
+        }
+      }
+      _radioStations
+        ..clear()
+        ..addAll(results);
+      return List<Track>.unmodifiable(_radioStations);
     } finally {
       _isScanningRadio = false;
+      notifyListeners();
     }
+  }
+
+  /// User-configured directory URLs (Radio Browser mirror, SomaFM JSON, M3U, PLS).
+  List<Uri> get customRadioScanUrls => List<Uri>.unmodifiable(_customRadioScanUrls);
+
+  /// Adds a manual directory URL to scan for radio stations.
+  void addCustomRadioScanUrl(Uri url) {
+    if (!_customRadioScanUrls.contains(url)) {
+      _customRadioScanUrls.add(url);
+      notifyListeners();
+    }
+  }
+
+  /// Removes a manual radio scan URL.
+  void removeCustomRadioScanUrl(Uri url) {
+    if (_customRadioScanUrls.remove(url)) {
+      notifyListeners();
+    }
+  }
+
+  /// Adds a manually entered live radio stream to the library and optionally plays it.
+  Future<Track> addManualRadioStation({
+    required String title,
+    required Uri streamUrl,
+    String? genre,
+    int? bitrate,
+    bool autoPlay = true,
+  }) async {
+    final cleanGenre = genre?.trim();
+    final station = Track(
+      id: streamUrl.toString(),
+      sourceId: 'manual_radio',
+      title: title.trim().isNotEmpty ? title.trim() : streamUrl.host,
+      artist: (cleanGenre != null && cleanGenre.isNotEmpty)
+          ? cleanGenre
+          : (streamUrl.host.isNotEmpty ? streamUrl.host : 'Live Radio'),
+      genre: (cleanGenre != null && cleanGenre.isNotEmpty) ? cleanGenre : null,
+      bitrate: bitrate,
+      uri: streamUrl,
+      isLiveStream: true,
+    );
+    await addRadioStation(station);
+    if (autoPlay) {
+      await playTracks([station]);
+    }
+    return station;
   }
 
   /// Adds a scanned radio station to the library as a live stream track.
   Future<void> addRadioStation(Track station) async {
+    if (!_libraryTracks.any((t) => t.id == station.id)) {
+      _libraryTracks.add(station);
+      notifyListeners();
+    }
     if (onAddRadioStation != null) {
       await onAddRadioStation!(station);
     }

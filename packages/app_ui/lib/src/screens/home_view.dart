@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
@@ -9,27 +7,21 @@ import 'package:material_ui/material_ui.dart' show MaterialPageRoute;
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/screens/for_you_view.dart';
 import 'package:app_ui/src/screens/listening_rewind_view.dart';
-import 'package:app_ui/src/widgets/generative_mix_cover.dart';
-import 'package:app_ui/src/widgets/editorial_hero_carousel.dart';
+import 'package:app_ui/src/widgets/audio_equalizer_bars.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
-import 'package:app_ui/src/widgets/listening_sparkline.dart';
 import 'package:app_ui/src/widgets/reachability_pull_down.dart';
-import 'package:app_ui/src/widgets/solid_play_icon.dart';
-import 'package:app_ui/src/widgets/sonic_map.dart';
+import 'package:app_ui/src/widgets/section_morph_route.dart';
 import 'package:app_ui/src/widgets/studio_skeleton.dart';
 import 'package:app_ui/src/widgets/track_action_sheet.dart';
-import 'package:app_ui/src/widgets/layout_editor_sheet.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
-import 'package:app_ui/src/widgets/section_morph_route.dart';
 
-/// Editorial & Bento Home Dashboard: time-aware greeting, stadium mood/filter
-/// pills, Jump Back In bento grid, 4-row Quick Picks matrix, On Rotation album
-/// carousel, and Sonic Mixes with custom-painted geometric covers.
+/// Calm, library-first home screen: recent activity, recent additions, and mixes.
 class HomeView extends StatefulWidget {
   const HomeView({
     required this.controller,
     required this.onOpenAlbum,
     this.onOpenRadio,
+    this.onOpenSettings,
     super.key,
   });
 
@@ -37,20 +29,13 @@ class HomeView extends StatefulWidget {
   final void Function(String albumTitle, List<Track> tracks, [Rect? sourceRect])
   onOpenAlbum;
   final VoidCallback? onOpenRadio;
+  final VoidCallback? onOpenSettings;
 
   @override
   State<HomeView> createState() => _HomeViewState();
 }
 
 class _HomeViewState extends State<HomeView> {
-  String _greeting() {
-    final hour = DateTime.now().hour;
-    if (hour >= 5 && hour < 12) return 'Morning Session';
-    if (hour >= 12 && hour < 17) return 'Afternoon Session';
-    if (hour >= 17 && hour < 22) return 'Evening Session';
-    return 'Late Night Rotation';
-  }
-
   List<Track> _applyShowFilter(List<Track> tracks, HomeShowFilter showFilter) {
     final disliked = widget.controller.dislikedTrackIds;
     final filtered = tracks
@@ -95,7 +80,9 @@ class _HomeViewState extends State<HomeView> {
         final activeMood = widget.controller.homeMoodFilter;
         final activeShowFilter = widget.controller.homeShowFilter;
         final tracks = _applyShowFilter(allTracks, activeShowFilter);
-        final recent = widget.controller.recentlyPlayed;
+        final recent = widget.controller.recentlyPlayed
+            .where((t) => !widget.controller.dislikedTrackIds.contains(t.id))
+            .toList(growable: false);
         final aiPicks = widget.controller.aiRecommendations;
         final suggested = widget.controller.suggestedTracks
             .where((t) => !widget.controller.dislikedTrackIds.contains(t.id))
@@ -105,18 +92,13 @@ class _HomeViewState extends State<HomeView> {
         final isSmallLibrary = allTracks.length < 20;
 
         final albums = <String, List<Track>>{};
-        final artists = <String>{};
         for (final t in tracks) {
-          artists.add(t.artist);
           final albumName = (t.album?.trim().isNotEmpty ?? false)
-              ? t.album!
+              ? t.album!.trim()
               : 'Singles & Unknown Album';
           albums.putIfAbsent(albumName, () => <Track>[]).add(t);
         }
         final albumEntries = albums.entries.toList();
-
-        final visibleSections =
-            widget.controller.homeLayoutConfig.visibleHomeSections;
 
         final primaryContent = Center(
           child: ConstrainedBox(
@@ -126,13 +108,12 @@ class _HomeViewState extends State<HomeView> {
               children: [
                 _header(
                   context,
-                  allTracks.length,
-                  albums.length,
-                  artists.length,
+                  trackCount: tracks.length,
+                  albumCount: albumEntries.length,
                 ),
                 if (widget.controller.isOffline &&
                     widget.controller.hasOnlineSourcesEnabled) ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
                   FAlert(
                     key: const Key('offline_local_only_banner'),
                     icon: const Icon(FLucideIcons.wifiOff),
@@ -144,9 +125,7 @@ class _HomeViewState extends State<HomeView> {
                   FAlert(
                     key: const Key('home_for_you_migration_notice'),
                     icon: const Icon(FLucideIcons.sparkles),
-                    title: const Text(
-                      "We've moved AI Picks to For You. Re-enable in layout settings if you want them on Home.",
-                    ),
+                    title: const Text('AI picks are available in For You.'),
                     subtitle: Align(
                       alignment: Alignment.centerRight,
                       child: FButton(
@@ -160,33 +139,57 @@ class _HomeViewState extends State<HomeView> {
                     ),
                   ),
                 ],
-                const SizedBox(height: 14),
+                const SizedBox(height: 20),
                 if (isSmallLibrary) ...[
                   _smallLibraryCard(context),
                 ] else ...[
-                  _moodPillStrip(context, activeMood),
+                  _sectionLabel(context, 'Recently Played'),
                   const SizedBox(height: 10),
-                  _showFilterStrip(context, activeShowFilter),
-                  const SizedBox(height: 16),
-                  for (final section in visibleSections)
-                    ..._buildHomeSection(
-                      context,
-                      section.id,
-                      allTracks: allTracks,
-                      tracks: tracks,
-                      albumEntries: albumEntries,
-                      recent: recent,
-                      aiPicks: aiPicks,
-                      suggested: suggested,
-                      activeMood: activeMood,
-                      wide: wide,
-                    ),
-                  _rewindEntryCard(context),
+                  _recentlyPlayedShelf(
+                    context,
+                    recent.isEmpty
+                        ? tracks.take(4).toList()
+                        : recent.take(4).toList(),
+                    wide: wide,
+                  ),
+                  const SizedBox(height: 20),
+                  _sectionLabel(context, 'Recently Added'),
+                  const SizedBox(height: 10),
+                  _recentlyAddedList(context, tracks.take(8).toList()),
+                  const SizedBox(height: 20),
+                  _sectionLabel(context, 'Mixes'),
+                  const SizedBox(height: 10),
+                  _moodRow(context, activeMood),
+                  const SizedBox(height: 10),
+                  _mixesRow(context, tracks, recent),
+                  if (aiPicks.isNotEmpty) ...[
+                    const SizedBox(height: 20),
+                    _sectionLabel(context, 'For You'),
+                    const SizedBox(height: 10),
+                    _suggestedShelf(context, aiPicks.take(10).toList()),
+                  ],
+                  if (suggested.isNotEmpty) ...[
+                    const SizedBox(height: 20),
+                    _sectionLabel(context, 'Suggested Online'),
+                    const SizedBox(height: 10),
+                    _suggestedShelf(context, suggested.take(10).toList()),
+                  ],
                   if (widget.onOpenRadio != null ||
                       widget.controller.radioStations.isNotEmpty ||
                       allTracks.any((t) => t.isLiveStream)) ...[
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 20),
                     _liveRadioSection(context, allTracks),
+                  ],
+                  const SizedBox(height: 12),
+                  _rewindEntryCard(context),
+                  if (albumEntries.isNotEmpty) ...[
+                    const SizedBox(height: 20),
+                    _sectionLabel(context, 'Albums'),
+                    const SizedBox(height: 10),
+                    _albumShelf(
+                      context,
+                      albumEntries.take(wide ? 10 : 8).toList(),
+                    ),
                   ],
                 ],
               ],
@@ -194,8 +197,6 @@ class _HomeViewState extends State<HomeView> {
           ),
         );
 
-        // One-handed reachability on compact viewports only; wide viewports
-        // render the primary scrollable unwrapped.
         return wide
             ? primaryContent
             : ReachabilityPullDown(child: primaryContent);
@@ -204,1060 +205,96 @@ class _HomeViewState extends State<HomeView> {
   }
 
   Widget _header(
-    BuildContext context,
-    int trackCount,
-    int albumCount,
-    int artistCount,
-  ) {
+    BuildContext context, {
+    required int trackCount,
+    required int albumCount,
+  }) {
     final colors = context.theme.colors;
-    final current = widget.controller.currentTrack;
-    final spotlight =
-        current ??
-        (widget.controller.libraryTracks.isNotEmpty
-            ? widget.controller.libraryTracks.first
-            : null);
-    final isCurrent = spotlight != null && current?.id == spotlight.id;
-    return GlassSurface(
-      key: const Key('home_hero_banner'),
-      borderRadius: BorderRadius.circular(20),
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'YOUR COLLECTION',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.2,
-                      color: colors.primary,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _greeting(),
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.3,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '$trackCount tracks • $albumCount albums • $artistCount artists',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: colors.mutedForeground,
-                    ),
-                  ),
-                ],
-              ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  if (widget.controller.canRescanLibrary)
-                    FButton.icon(
-                      variant: FButtonVariant.outline,
-                      size: FButtonSizeVariant.sm,
-                      onPress: widget.controller.rescanLibrary,
-                      child: const Icon(FLucideIcons.refreshCw, size: 16),
-                    ),
-                  FButton(
-                    size: FButtonSizeVariant.sm,
-                    mainAxisSize: MainAxisSize.min,
-                    prefix: const Icon(FLucideIcons.radio, size: 16),
-                    onPress: () => widget.controller.startRadio(),
-                    child: const Text('Radio'),
-                  ),
-                  FButton(
-                    variant: FButtonVariant.outline,
-                    size: FButtonSizeVariant.sm,
-                    mainAxisSize: MainAxisSize.min,
-                    prefix: const Icon(FLucideIcons.shuffle, size: 16),
-                    onPress: () => widget.controller.playAll(shuffle: true),
-                    child: const Text('Shuffle'),
-                  ),
-                  FButton(
-                    key: const Key('home_for_you_btn'),
-                    variant: FButtonVariant.secondary,
-                    size: FButtonSizeVariant.sm,
-                    mainAxisSize: MainAxisSize.min,
-                    prefix: const Icon(FLucideIcons.sparkles, size: 16),
-                    onPress: () {
-                      widget.controller.logger.info(
-                        'Navigation: opened For You',
-                      );
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => ForYouView(
-                            controller: widget.controller,
-                            onOpenAlbum: widget.onOpenAlbum,
-                          ),
-                        ),
-                      );
-                    },
-                    child: const Text('For You'),
-                  ),
-                  FButton(
-                    key: const Key('home_edit_layout_btn'),
-                    variant: FButtonVariant.outline,
-                    size: FButtonSizeVariant.sm,
-                    mainAxisSize: MainAxisSize.min,
-                    prefix: const Icon(FLucideIcons.grid, size: 16),
-                    onPress: () => LayoutEditorSheet.show(
-                      context: context,
-                      controller: widget.controller,
-                      screenId: 'home',
-                      title: 'Edit Home Layout',
-                    ),
-                    child: const Text('Edit Layout'),
-                  ),
-                  if (spotlight != null)
-                    FButton(
-                      key: const Key('home_spotlight_play_btn'),
-                      variant: FButtonVariant.secondary,
-                      size: FButtonSizeVariant.sm,
-                      mainAxisSize: MainAxisSize.min,
-                      prefix: TrackArtwork(
-                        uri: widget.controller.resolvedArtworkUri(spotlight),
-                        thumbnailUri: widget.controller.resolvedThumbnailUri(
-                          spotlight,
-                        ),
-                        size: 18,
-                        borderRadius: 5,
-                        icon: FLucideIcons.disc3,
-                        colorSeed: spotlight.album ?? spotlight.artist,
-                      ),
-                      onPress: () {
-                        if (isCurrent) {
-                          widget.controller.togglePlay();
-                        } else {
-                          widget.controller.playTrack(spotlight);
-                        }
-                      },
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 150),
-                        child: Text(
-                          '${isCurrent && widget.controller.isPlaying ? 'Pause' : (isCurrent ? 'Resume' : 'Play')} • ${MetadataCleaner.clean(spotlight.title)}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Editorial entry card that pushes [ListeningRewindView].
-  Widget _liveRadioSection(BuildContext context, List<Track> allTracks) {
-    final colors = context.theme.colors;
-    final seen = <String>{};
-    final stations = <Track>[
-      for (final t in allTracks)
-        if (t.isLiveStream && seen.add('${t.sourceId}:${t.id}')) t,
-      for (final t in widget.controller.radioStations)
-        if (seen.add('${t.sourceId}:${t.id}')) t,
-    ];
-    return GlassSurface(
-      borderRadius: BorderRadius.circular(18),
-      padding: const EdgeInsets.all(14),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 56),
       child: Row(
         children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: colors.primary.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(FLucideIcons.radio, size: 20, color: colors.primary),
-          ),
-          const SizedBox(width: 12),
           Expanded(
             child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Live Radio & Stations',
+                  'Listen',
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: 24,
                     fontWeight: FontWeight.w700,
+                    letterSpacing: -0.4,
                     color: colors.foreground,
                   ),
                 ),
-                const SizedBox(height: 2),
                 Text(
-                  stations.isEmpty
-                      ? 'Discover live streams or start an AI radio mix'
-                      : '${stations.length} station${stations.length == 1 ? '' : 's'} ready to stream',
-                  style: TextStyle(fontSize: 12, color: colors.mutedForeground),
-                ),
-              ],
-            ),
-          ),
-          if (widget.onOpenRadio != null)
-            FButton(
-              key: const Key('home_browse_stations_btn'),
-              size: FButtonSizeVariant.sm,
-              variant: FButtonVariant.outline,
-              onPress: widget.onOpenRadio,
-              child: const Text('Browse Stations'),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _rewindEntryCard(BuildContext context) {
-    final colors = context.theme.colors;
-    final accent = widget.controller.activeAccentColor(colors.primary);
-    return GestureDetector(
-      key: const Key('home_listening_rewind_entry'),
-      onTap: () {
-        widget.controller.logger.info('Home: opened Listening Rewind');
-        Navigator.push(
-          context,
-          MaterialPageRoute<void>(
-            builder: (_) => ListeningRewindView(controller: widget.controller),
-          ),
-        );
-      },
-      child: GlassSurface(
-        // blurSigma 0: no new BackdropFilter inside a scrollable.
-        blurSigma: 0.0,
-        borderRadius: BorderRadius.circular(18),
-        accentBorderColor: accent,
-        opacity: 0.8,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(FLucideIcons.history, color: accent, size: 20),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'LISTENING REWIND',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.2,
-                      color: accent,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    'Your month in plays, hours & top artists',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: colors.mutedForeground,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Icon(
-              FLucideIcons.chevronRight,
-              size: 16,
-              color: colors.mutedForeground,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _smallLibraryCard(BuildContext context) {
-    final colors = context.theme.colors;
-    return GlassSurface(
-      key: const Key('home_small_library_card'),
-      borderRadius: BorderRadius.circular(18),
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(FLucideIcons.music, size: 20, color: colors.primary),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Your library is small. Add more music, or open Sources to connect a server.',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: colors.foreground,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (widget.controller.canRescanLibrary) ...[
-            const SizedBox(height: 12),
-            FButton(
-              size: FButtonSizeVariant.sm,
-              mainAxisSize: MainAxisSize.min,
-              onPress: widget.controller.rescanLibrary,
-              child: const Text('Rescan Library'),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  List<Widget> _buildHomeSection(
-    BuildContext context,
-    String id, {
-    required List<Track> allTracks,
-    required List<Track> tracks,
-    required List<MapEntry<String, List<Track>>> albumEntries,
-    required List<Track> recent,
-    required List<Track> aiPicks,
-    required List<Track> suggested,
-    required MoodFilter activeMood,
-    required bool wide,
-  }) {
-    switch (id) {
-      case 'pinned':
-        if (wide || widget.controller.pinnedItems.isEmpty) return const [];
-        return [
-          _sectionLabel(context, 'PINNED'),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 36,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: widget.controller.pinnedItems.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, index) {
-                final item = widget.controller.pinnedItems[index];
-                return FButton(
-                  size: FButtonSizeVariant.sm,
-                  mainAxisSize: MainAxisSize.min,
-                  variant: FButtonVariant.outline,
-                  onPress: () => widget.controller.startRadio(),
-                  child: Text(item),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 18),
-        ];
-      case 'jump_back_in':
-        if (albumEntries.isEmpty) return const [];
-        return [
-          _sectionLabel(
-            context,
-            'JUMP BACK IN',
-            reason: HomeShelfReasons.jumpBackIn,
-          ),
-          const SizedBox(height: 10),
-          _bentoGrid(context, albumEntries, wide: wide),
-          const SizedBox(height: 22),
-        ];
-      case 'quick_picks':
-        if (tracks.isEmpty) return const [];
-        return [
-          _sectionLabel(
-            context,
-            'QUICK PICKS',
-            reason: HomeShelfReasons.quickPicks,
-          ),
-          const SizedBox(height: 10),
-          _quickPicksMatrix(context, tracks),
-          const SizedBox(height: 22),
-        ];
-      case 'on_rotation':
-        if (albumEntries.isEmpty) return const [];
-        return [
-          _sectionLabel(context, 'YOUR ALBUMS'),
-          const SizedBox(height: 10),
-          _onRotationCarousel(context, albumEntries),
-          const SizedBox(height: 22),
-        ];
-      case 'listening_pulse':
-        return [
-          _sectionLabel(context, 'LISTENING PULSE'),
-          const SizedBox(height: 10),
-          _listeningPulseCard(context, allTracks, recent, activeMood),
-          const SizedBox(height: 22),
-        ];
-      case 'sonic_mixes':
-        if (tracks.isEmpty) return const [];
-        return [
-          _sectionLabel(
-            context,
-            'SONIC MIXES',
-            reason: HomeShelfReasons.sonicMixes,
-          ),
-          const SizedBox(height: 10),
-          _sonicMixesShelf(context, tracks, recent),
-          const SizedBox(height: 22),
-        ];
-      case 'ai_picks':
-        if (aiPicks.isEmpty) return const [];
-        return [
-          _sectionLabel(context, 'AI PICKS FOR YOU'),
-          const SizedBox(height: 10),
-          _suggestedOnlineShelf(context, aiPicks),
-          const SizedBox(height: 22),
-        ];
-      case 'auto_suggested_online':
-        if (suggested.isEmpty) return const [];
-        return [
-          _sectionLabel(context, 'AUTO-SUGGESTED ONLINE'),
-          const SizedBox(height: 10),
-          _suggestedOnlineShelf(context, suggested),
-          const SizedBox(height: 22),
-        ];
-      default:
-        return const [];
-    }
-  }
-
-  Widget _moodPillStrip(BuildContext context, MoodFilter activeMood) {
-    final moods = MoodFilter.values
-        .where((m) => m != MoodFilter.gems)
-        .toList(growable: false);
-    return Column(
-      key: const Key('home_mood_row'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Mood',
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.8,
-            color: context.theme.colors.mutedForeground,
-          ),
-        ),
-        const SizedBox(height: 6),
-        SizedBox(
-          height: 40,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            itemCount: moods.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (context, index) {
-              final mood = moods[index];
-              final selected = activeMood == mood;
-              return Center(
-                child: FButton(
-                  key: Key('mood_pill_${mood.name}'),
-                  size: FButtonSizeVariant.xs,
-                  mainAxisSize: MainAxisSize.min,
-                  variant: selected
-                      ? FButtonVariant.primary
-                      : FButtonVariant.outline,
-                  onPress: () => widget.controller.setHomeMoodFilter(mood),
-                  child: Text(
-                    mood.label,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      height: 1.1,
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _showFilterStrip(BuildContext context, HomeShowFilter activeFilter) {
-    return Column(
-      key: const Key('home_show_filter_row'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Show',
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.8,
-            color: context.theme.colors.mutedForeground,
-          ),
-        ),
-        const SizedBox(height: 6),
-        SizedBox(
-          height: 40,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            itemCount: HomeShowFilter.values.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (context, index) {
-              final filter = HomeShowFilter.values[index];
-              final selected = activeFilter == filter;
-              return Center(
-                child: FButton(
-                  key: Key('show_pill_${filter.name}'),
-                  size: FButtonSizeVariant.xs,
-                  mainAxisSize: MainAxisSize.min,
-                  variant: selected
-                      ? FButtonVariant.primary
-                      : FButtonVariant.outline,
-                  onPress: () => widget.controller.setHomeShowFilter(filter),
-                  child: Text(
-                    filter.label,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      height: 1.1,
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _listeningPulseCard(
-    BuildContext context,
-    List<Track> allTracks,
-    List<Track> recent,
-    MoodFilter activeMood,
-  ) {
-    final colors = context.theme.colors;
-    final accent = widget.controller.activeAccentColor(colors.primary);
-    final losslessCount = allTracks.where((t) {
-      final fmt = t.format?.toUpperCase() ?? '';
-      return fmt == 'FLAC' ||
-          fmt == 'WAV' ||
-          fmt == 'ALAC' ||
-          (t.sampleRate ?? 0) > 44100;
-    }).length;
-    final base = math.max(12.0, recent.length * 6.0);
-    final activity = <double>[
-      base * 0.45,
-      base * 0.72,
-      base * 0.58,
-      base * 0.90,
-      base * 0.78,
-      base * 1.15,
-      base * 1.05,
-    ];
-    return GlassSurface(
-      borderRadius: BorderRadius.circular(20),
-      accentBorderColor: accent,
-      opacity: 0.76,
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Icon(FLucideIcons.sparkles, size: 15, color: accent),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  activeMood == MoodFilter.all
-                      ? '7-Day Taste Pulse'
-                      : '${activeMood.label} Resonance',
+                  '$trackCount tracks · $albumCount albums',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: colors.foreground,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          ListeningSparkline(values: activity, accentColor: accent, height: 78),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '$losslessCount Lossless • ${recent.length} Recent Plays',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
                     color: colors.mutedForeground,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-              ),
-              FButton(
-                key: const Key('open_sonic_map_button'),
-                size: FButtonSizeVariant.xs,
-                mainAxisSize: MainAxisSize.min,
-                variant: FButtonVariant.outline,
-                prefix: const Icon(FLucideIcons.compass, size: 13),
-                onPress: () async {
-                  final embeddings =
-                      await widget.controller.embeddingRepository
-                          ?.allEmbeddings() ??
-                      const <String, List<double>>{};
-                  if (!context.mounted) return;
-                  await showFSheet<void>(
-                    context: context,
-                    side: FLayout.btt,
-                    builder: (sheetCtx) => Container(
-                      height: MediaQuery.sizeOf(context).height * 0.72,
-                      padding: const EdgeInsets.all(18),
-                      decoration: BoxDecoration(
-                        color: colors.background,
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(24),
-                        ),
-                      ),
-                      child: SafeArea(
-                        top: false,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              children: [
-                                const Text(
-                                  '2D Sonic Map',
-                                  style: TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const Spacer(),
-                                FButton.icon(
-                                  variant: FButtonVariant.ghost,
-                                  size: FButtonSizeVariant.xs,
-                                  onPress: () => Navigator.of(sheetCtx).pop(),
-                                  child: const Icon(FLucideIcons.x, size: 16),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            Expanded(
-                              child: SonicMapSheet(
-                                tracks: allTracks,
-                                embeddings: embeddings,
-                                accentColor: accent,
-                                onPlaySelection: (selected) {
-                                  Navigator.of(sheetCtx).pop();
-                                  widget.controller.playTracks(selected);
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                },
-                child: const Text('Sonic Map'),
-              ),
-            ],
+              ],
+            ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _bentoGrid(
-    BuildContext context,
-    List<MapEntry<String, List<Track>>> albums, {
-    required bool wide,
-  }) {
-    final colors = context.theme.colors;
-    final items = albums.take(6).toList(growable: false);
-    final columns = wide ? 3 : 2;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        const spacing = 10.0;
-        final tileWidth =
-            (constraints.maxWidth - spacing * (columns - 1)) / columns;
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          children: [
-            for (final entry in items)
-              GestureDetector(
-                onTap: () {
-                  widget.controller.logger.info(
-                    'Home: opened album "${entry.key}"',
-                  );
-                  widget.onOpenAlbum(
-                    entry.key,
-                    entry.value,
-                    captureSourceRect(context),
-                  );
-                },
-                child: SizedBox(
-                  width: tileWidth,
-                  height: 58,
-                  child: GlassSurface(
-                    borderRadius: BorderRadius.circular(14),
-                    blurSigma: 0.0,
-                    child: Row(
-                      children: [
-                        TrackArtwork(
-                          uri: widget.controller.resolvedArtworkUri(
-                            entry.value.first,
-                          ),
-                          thumbnailUri: widget.controller.resolvedThumbnailUri(
-                            entry.value.first,
-                          ),
-                          size: 58,
-                          borderRadius: 12,
-                          colorSeed: entry.key,
-                          heroTag:
-                              'home_art_${entry.value.first.sourceId}_${entry.value.first.id}',
-                        ),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            child: Text(
-                              MetadataCleaner.clean(entry.key),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(right: 10),
-                          child: SolidPlayIcon(
-                            size: 16,
-                            color: colors.mutedForeground,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _quickPicksMatrix(BuildContext context, List<Track> tracks) {
-    final colors = context.theme.colors;
-    final pageCount = math.min(4, (tracks.length / 4).ceil());
-    final height = math.min(4, tracks.length) * 78.0;
-    return SizedBox(
-      height: height,
-      child: PageView.builder(
-        itemCount: pageCount,
-        itemBuilder: (context, page) {
-          final start = page * 4;
-          final slice = tracks.skip(start).take(4).toList(growable: false);
-          return ListView.separated(
-            physics: const NeverScrollableScrollPhysics(),
-            padding: EdgeInsets.zero,
-            itemCount: slice.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 6),
-            itemBuilder: (context, i) => GestureDetector(
-              onLongPress: () => showTrackActionSheet(
+          FButton.icon(
+            key: const Key('home_shuffle_all_btn'),
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: () => widget.controller.playAll(shuffle: true),
+            child: const Icon(FLucideIcons.shuffle, size: 18),
+          ),
+          FButton.icon(
+            key: const Key('home_rewind_btn'),
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: () {
+              Navigator.push(
                 context,
-                controller: widget.controller,
-                track: slice[i],
-                onOpenAlbum: widget.onOpenAlbum,
-              ),
-              child: FTile(
-                prefix: TrackArtwork(
-                  uri: widget.controller.resolvedArtworkUri(slice[i]),
-                  thumbnailUri: widget.controller.resolvedThumbnailUri(
-                    slice[i],
-                  ),
-                  size: 42,
-                  borderRadius: 10,
-                  colorSeed: slice[i].album ?? slice[i].artist,
+                MaterialPageRoute<void>(
+                  builder: (_) =>
+                      ListeningRewindView(controller: widget.controller),
                 ),
-                title: Text(
-                  MetadataCleaner.clean(slice[i].title),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: Text(
-                  MetadataCleaner.clean(slice[i].artist),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: colors.mutedForeground),
-                ),
-                suffix: FPopoverMenu(
-                  menu: [
-                    FItemGroup(
-                      children: [
-                        FItem(
-                          prefix: const Icon(FLucideIcons.listPlus, size: 15),
-                          title: const Text('Play next'),
-                          onPress: () => widget.controller.playNext(slice[i]),
-                        ),
-                        FItem(
-                          prefix: const Icon(FLucideIcons.plus, size: 15),
-                          title: const Text('Add to queue'),
-                          onPress: () => widget.controller.addToQueue(slice[i]),
-                        ),
-                        FItem(
-                          prefix: const Icon(FLucideIcons.radio, size: 15),
-                          title: const Text('Start radio'),
-                          onPress: () =>
-                              widget.controller.startRadio(seed: slice[i]),
-                        ),
-                      ],
-                    ),
-                  ],
-                  builder: (context, popoverController, _) => FButton.icon(
-                    variant: FButtonVariant.ghost,
-                    size: FButtonSizeVariant.xs,
-                    onPress: popoverController.toggle,
-                    child: const Icon(FLucideIcons.ellipsisVertical, size: 16),
+              );
+            },
+            child: const Icon(FLucideIcons.chartColumn, size: 18),
+          ),
+          FButton.icon(
+            key: const Key('home_radio_btn'),
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: widget.onOpenRadio ?? () => widget.controller.startRadio(),
+            child: const Icon(FLucideIcons.radio, size: 18),
+          ),
+          FButton.icon(
+            key: const Key('home_for_you_btn'),
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => ForYouView(
+                    controller: widget.controller,
+                    onOpenAlbum: widget.onOpenAlbum,
                   ),
                 ),
-                onPress: () => widget.controller.playTrack(slice[i]),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _onRotationCarousel(
-    BuildContext context,
-    List<MapEntry<String, List<Track>>> albums,
-  ) {
-    final items = albums
-        .map((entry) {
-          final track = entry.value.first;
-          return EditorialHeroItem(
-            id: track.id,
-            sourceId: track.sourceId,
-            title: entry.key,
-            subtitle: '${entry.value.length} tracks',
-            metaBadge: _albumMetaBadge(entry.value),
-            artworkUri: widget.controller.resolvedArtworkUri(track),
-            thumbnailUri: widget.controller.resolvedThumbnailUri(track),
-            isActive: widget.controller.currentTrack?.id == track.id,
-          );
-        })
-        .toList(growable: false);
-
-    return SizedBox(
-      height: 244,
-      child: EditorialHeroCarousel(
-        items: items,
-        onOpenItem: (item) {
-          final entry = albums.firstWhere(
-            (e) =>
-                e.value.first.id == item.id &&
-                e.value.first.sourceId == item.sourceId,
-          );
-          widget.controller.logger.info('Home: opened album "${entry.key}"');
-          widget.onOpenAlbum(
-            entry.key,
-            entry.value,
-            captureSourceRect(context),
-          );
-        },
-        onPlayItem: (item) {
-          final entry = albums.firstWhere(
-            (e) =>
-                e.value.first.id == item.id &&
-                e.value.first.sourceId == item.sourceId,
-          );
-          widget.controller.playTracks(entry.value, startIndex: 0);
-        },
-      ),
-    );
-  }
-
-  String _albumMetaBadge(List<Track> tracks) {
-    final lossless = tracks.any((t) {
-      final fmt = t.format?.toUpperCase() ?? '';
-      return fmt == 'FLAC' || fmt == 'WAV' || fmt == 'ALAC';
-    });
-    return lossless ? 'Lossless' : '${tracks.length} tracks';
-  }
-
-  Widget _sonicMixesShelf(
-    BuildContext context,
-    List<Track> tracks,
-    List<Track> recent,
-  ) {
-    final colors = context.theme.colors;
-    final mixes =
-        <({String title, String subtitle, List<Track> items, Color color})>[
-          (
-            title: 'Heavy Rotation',
-            subtitle: 'Your most revisited cuts',
-            items: recent.isNotEmpty ? recent : tracks.take(10).toList(),
-            color: colors.primary,
+              );
+            },
+            child: const Icon(FLucideIcons.sparkles, size: 18),
           ),
-          (
-            title: 'Deep Cuts',
-            subtitle: 'Rediscover quiet gems',
-            items: tracks.reversed.take(12).toList(),
-            color: const Color(0xFF38BDF8),
-          ),
-          (
-            title: '24-Bit Showcase',
-            subtitle: 'Lossless & high-rate audio',
-            items: tracks.take(12).toList(),
-            color: const Color(0xFFA855F7),
-          ),
-        ];
-
-    return SizedBox(
-      height: 154,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: mixes.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 12),
-        itemBuilder: (context, index) {
-          final mix = mixes[index];
-          return GestureDetector(
-            onTap: () => widget.controller.playTracks(mix.items, startIndex: 0),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(18),
-              child: SizedBox(
-                width: 154,
-                height: 154,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    CustomPaint(
-                      painter: GenerativeMixCoverPainter(
-                        accent: mix.color,
-                        seed: mix.title.hashCode,
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          Text(
-                            mix.title,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            mix.subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: colors.foreground.withValues(alpha: 0.78),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+          if (widget.onOpenSettings != null)
+            FButton.icon(
+              key: const Key('home_settings_btn'),
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.sm,
+              onPress: widget.onOpenSettings,
+              child: const Icon(FLucideIcons.settings, size: 18),
             ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _suggestedOnlineShelf(BuildContext context, List<Track> suggested) {
-    final colors = context.theme.colors;
-    return SizedBox(
-      height: 192,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: suggested.length.clamp(0, 15),
-        separatorBuilder: (_, _) => const SizedBox(width: 12),
-        itemBuilder: (context, index) {
-          final track = suggested[index];
-          return GestureDetector(
-            onTap: () => widget.controller.playTrack(track),
-            child: SizedBox(
-              width: 136,
-              child: GlassSurface(
-                borderRadius: BorderRadius.circular(16),
-                padding: const EdgeInsets.all(10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TrackArtwork(
-                      uri: widget.controller.resolvedArtworkUri(track),
-                      thumbnailUri: widget.controller.resolvedThumbnailUri(
-                        track,
-                      ),
-                      size: 112,
-                      borderRadius: 12,
-                      colorSeed: track.title,
-                      heroTag: 'home_art_${track.sourceId}_${track.id}',
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      track.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Text(
-                      track.artist,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: colors.mutedForeground,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
+        ],
       ),
     );
   }
@@ -1271,23 +308,626 @@ class _HomeViewState extends State<HomeView> {
         Text(
           title,
           style: TextStyle(
-            fontSize: 12,
+            fontSize: 16,
             fontWeight: FontWeight.w700,
-            letterSpacing: 1.2,
-            color: colors.mutedForeground,
+            color: colors.foreground,
+            letterSpacing: -0.2,
           ),
         ),
         if (reason != null) ...[
           const SizedBox(height: 2),
           Text(
             reason,
-            style: TextStyle(
-              fontSize: 12,
-              color: colors.mutedForeground.withValues(alpha: 0.8),
-            ),
+            style: TextStyle(fontSize: 12, color: colors.mutedForeground),
           ),
         ],
       ],
+    );
+  }
+
+  Widget _recentlyPlayedShelf(
+    BuildContext context,
+    List<Track> tracks, {
+    required bool wide,
+  }) {
+    final colors = context.theme.colors;
+    if (tracks.isEmpty) {
+      return Text(
+        'Play something to see it here.',
+        style: TextStyle(color: colors.mutedForeground),
+      );
+    }
+    final items = tracks.take(4).toList(growable: false);
+    final cols = wide ? 4 : 2;
+    final rows = <Widget>[];
+    for (var i = 0; i < items.length; i += cols) {
+      final rowItems = items.skip(i).take(cols).toList(growable: false);
+      rows.add(
+        Row(
+          children: [
+            for (var j = 0; j < cols; j++) ...[
+              if (j > 0) const SizedBox(width: 10),
+              Expanded(
+                child: j < rowItems.length
+                    ? _recentTile(context, rowItems[j])
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ],
+        ),
+      );
+      if (i + cols < items.length) {
+        rows.add(const SizedBox(height: 10));
+      }
+    }
+    return Column(children: rows);
+  }
+
+  Widget _recentTile(BuildContext context, Track track) {
+    final colors = context.theme.colors;
+    final isCurrent = widget.controller.currentTrack?.id == track.id;
+    return GestureDetector(
+      onTap: () => widget.controller.playTrack(track),
+      onLongPress: () => showTrackActionSheet(
+        context,
+        controller: widget.controller,
+        track: track,
+        onOpenAlbum: widget.onOpenAlbum,
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 58),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+        decoration: BoxDecoration(
+          color: colors.secondary,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isCurrent
+                ? colors.primary.withValues(alpha: 0.55)
+                : colors.border,
+            width: 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            TrackArtwork(
+              uri: widget.controller.resolvedArtworkUri(track),
+              thumbnailUri: widget.controller.resolvedThumbnailUri(track),
+              size: 46,
+              borderRadius: 8,
+              colorSeed: track.album ?? track.artist,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    MetadataCleaner.clean(track.title),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: isCurrent ? colors.primary : colors.foreground,
+                    ),
+                  ),
+                  Text(
+                    MetadataCleaner.clean(track.artist),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (isCurrent) ...[
+              const SizedBox(width: 4),
+              AudioEqualizerBars(
+                isPlaying: widget.controller.isPlaying,
+                color: colors.primary,
+                size: 13,
+              ),
+            ],
+          ],
+        ),
+      ),
+      ),
+    );
+  }
+
+  Widget _recentlyAddedList(BuildContext context, List<Track> tracks) {
+    final colors = context.theme.colors;
+    if (tracks.isEmpty) return const SizedBox.shrink();
+    return ListView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.zero,
+      itemExtent: 64,
+      itemCount: tracks.length,
+      itemBuilder: (context, i) {
+        final track = tracks[i];
+        final artist = MetadataCleaner.clean(track.artist);
+        final album = (track.album?.trim().isNotEmpty ?? false)
+            ? MetadataCleaner.clean(track.album!)
+            : null;
+        final subtitle = album != null ? '$artist • $album' : artist;
+        return Padding(
+          key: Key('home_recent_added_${track.id}'),
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Row(
+            children: [
+              TrackArtwork(
+                uri: widget.controller.resolvedArtworkUri(track),
+                thumbnailUri: widget.controller.resolvedThumbnailUri(track),
+                size: 46,
+                borderRadius: 8,
+                colorSeed: track.album ?? track.artist,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => widget.controller.playTrack(track),
+                  onLongPress: () => showTrackActionSheet(
+                    context,
+                    controller: widget.controller,
+                    track: track,
+                    onOpenAlbum: widget.onOpenAlbum,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        MetadataCleaner.clean(track.title),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colors.mutedForeground,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 48,
+                height: 48,
+                child: FButton.icon(
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.xs,
+                  onPress: () => showTrackActionSheet(
+                    context,
+                    controller: widget.controller,
+                    track: track,
+                    onOpenAlbum: widget.onOpenAlbum,
+                  ),
+                  child: const Icon(FLucideIcons.ellipsis, size: 16),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _moodRow(BuildContext context, MoodFilter activeMood) {
+    final moods = MoodFilter.values
+        .where((m) => m != MoodFilter.gems)
+        .toList(growable: false);
+    return SizedBox(
+      key: const Key('home_mood_row'),
+      height: 36,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: moods.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final mood = moods[index];
+          final selected = activeMood == mood;
+          return Center(
+            child: FButton(
+              key: Key('mood_pill_${mood.name}'),
+              size: FButtonSizeVariant.xs,
+              mainAxisSize: MainAxisSize.min,
+              variant: selected
+                  ? FButtonVariant.primary
+                  : FButtonVariant.outline,
+              onPress: () => widget.controller.setHomeMoodFilter(mood),
+              child: Text(mood.label),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _mixesRow(
+    BuildContext context,
+    List<Track> tracks,
+    List<Track> recent,
+  ) {
+    final colors = context.theme.colors;
+    final mixes = <({String title, String subtitle, List<Track> items})>[
+      (title: 'All tracks', subtitle: 'Shuffle your library', items: tracks),
+      (
+        title: 'Recently played',
+        subtitle: 'Back to what you heard',
+        items: recent.isEmpty ? tracks : recent,
+      ),
+      (
+        title: 'Focus',
+        subtitle: 'Instrumental and steady',
+        items: tracks
+            .where(
+              (t) =>
+                  (t.genre ?? '').toLowerCase().contains('ambient') ||
+                  (t.genre ?? '').toLowerCase().contains('classical'),
+            )
+            .toList(),
+      ),
+      (
+        title: 'Energy',
+        subtitle: 'Upbeat picks',
+        items: tracks.reversed.toList(),
+      ),
+    ];
+    return SizedBox(
+      height: 96,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: mixes.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        itemBuilder: (context, index) {
+          final mix = mixes[index];
+          final items = mix.items.isEmpty ? tracks : mix.items;
+          return GestureDetector(
+            onTap: () => widget.controller.playTracks(
+              items.take(30).toList(),
+              startIndex: 0,
+            ),
+            child: Container(
+              width: 148,
+              height: 96,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: colors.secondary,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: colors.border, width: 1),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: colors.primary,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'MIX',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.8,
+                          color: colors.mutedForeground,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    mix.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    '${items.length} tracks',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: colors.mutedForeground,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _suggestedShelf(BuildContext context, List<Track> tracks) {
+    final colors = context.theme.colors;
+    return SizedBox(
+      height: 196,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: tracks.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        itemBuilder: (context, index) {
+          final track = tracks[index];
+          return SizedBox(
+            width: 136,
+            child: GestureDetector(
+              onTap: () => widget.controller.playTrack(track),
+              onLongPress: () => showTrackActionSheet(
+                context,
+                controller: widget.controller,
+                track: track,
+                onOpenAlbum: widget.onOpenAlbum,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TrackArtwork(
+                    uri: widget.controller.resolvedArtworkUri(track),
+                    thumbnailUri: widget.controller.resolvedThumbnailUri(track),
+                    size: 136,
+                    borderRadius: 12,
+                    colorSeed: track.album ?? track.artist,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    MetadataCleaner.clean(track.title),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    MetadataCleaner.clean(track.artist),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _albumShelf(
+    BuildContext context,
+    List<MapEntry<String, List<Track>>> albums,
+  ) {
+    final colors = context.theme.colors;
+    return SizedBox(
+      height: 196,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: albums.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        itemBuilder: (context, index) {
+          final entry = albums[index];
+          final track = entry.value.first;
+          return SizedBox(
+            width: 136,
+            child: GestureDetector(
+              onTap: () {
+                widget.controller.logger.info(
+                  'Home: opened album "${entry.key}"',
+                );
+                widget.onOpenAlbum(
+                  entry.key,
+                  entry.value,
+                  captureSourceRect(context),
+                );
+              },
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TrackArtwork(
+                    uri: widget.controller.resolvedArtworkUri(track),
+                    thumbnailUri: widget.controller.resolvedThumbnailUri(track),
+                    size: 136,
+                    borderRadius: 12,
+                    colorSeed: entry.key,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    MetadataCleaner.clean(entry.key),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${entry.value.length} tracks',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _smallLibraryCard(BuildContext context) {
+    final colors = context.theme.colors;
+    return GlassSurface(
+      key: const Key('home_small_library_card'),
+      borderRadius: BorderRadius.circular(12),
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Your library is small',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: colors.foreground,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Add more music or connect a source to get started.',
+            style: TextStyle(fontSize: 13, color: colors.mutedForeground),
+          ),
+          if (widget.controller.canRescanLibrary) ...[
+            const SizedBox(height: 12),
+            FButton(
+              size: FButtonSizeVariant.sm,
+              mainAxisSize: MainAxisSize.min,
+              onPress: widget.controller.rescanLibrary,
+              child: const Text('Scan library'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _liveRadioSection(BuildContext context, List<Track> allTracks) {
+    final colors = context.theme.colors;
+    final seen = <String>{};
+    final stations = <Track>[
+      for (final t in allTracks)
+        if (t.isLiveStream && seen.add('${t.sourceId}:${t.id}')) t,
+      for (final t in widget.controller.radioStations)
+        if (seen.add('${t.sourceId}:${t.id}')) t,
+    ];
+    return GlassSurface(
+      borderRadius: BorderRadius.circular(12),
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          Icon(FLucideIcons.radio, size: 18, color: colors.mutedForeground),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Live radio',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: colors.foreground,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  stations.isEmpty
+                      ? 'Discover stations or start a radio mix.'
+                      : '${stations.length} stations available',
+                  style: TextStyle(fontSize: 12, color: colors.mutedForeground),
+                ),
+              ],
+            ),
+          ),
+          if (widget.onOpenRadio != null)
+            FButton(
+              key: const Key('home_browse_stations_btn'),
+              size: FButtonSizeVariant.sm,
+              variant: FButtonVariant.outline,
+              onPress: widget.onOpenRadio,
+              child: const Text('Browse'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _rewindEntryCard(BuildContext context) {
+    final colors = context.theme.colors;
+    return GestureDetector(
+      key: const Key('home_listening_rewind_entry'),
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => ListeningRewindView(controller: widget.controller),
+          ),
+        );
+      },
+      child: GlassSurface(
+        borderRadius: BorderRadius.circular(12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            Icon(FLucideIcons.history, size: 18, color: colors.mutedForeground),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Listening rewind',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: colors.foreground,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Plays, time, and top artists.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              FLucideIcons.chevronRight,
+              size: 16,
+              color: colors.mutedForeground,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

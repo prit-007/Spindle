@@ -176,11 +176,13 @@ Future<void> main() async {
   final repoClient = PluginRepositoryClient();
   final pluginInstaller = PluginArchiveInstaller();
   final pluginStore = DriftPluginStore(database);
+  final radioBrowserPlugin = RadioBrowserPlugin();
   final pluginHost = PluginHost()
     ..register(LocalLibraryPlugin(libraryRepository: libraryRepository))
     ..register(audiusPlugin)
     ..register(InternetArchivePlugin())
-    ..register(RadioBrowserPlugin())
+    ..register(radioBrowserPlugin)
+    ..register(SomaFmPlugin())
     ..register(YtMusicPlugin());
   logger.pluginHealthSummaryProvider = pluginHost.healthCounter.formatSummary;
   final installedPluginRecords = await pluginStore.allInstalled();
@@ -213,6 +215,12 @@ Future<void> main() async {
   var smartReplaceEnabled = true;
 
   Future<Track> resolveTrackWithFailover(Track track) async {
+    if (track.isLiveStream &&
+        track.uri != null &&
+        (track.sourceId == 'manual_radio' ||
+            track.sourceId.startsWith('custom_radio_'))) {
+      return track;
+    }
     final resolved = await pluginHost.resolveWithFailover(
       track,
       smartReplaceEnabled: smartReplaceEnabled,
@@ -497,38 +505,58 @@ Future<void> main() async {
         },
     onSearchPlugins: (query) => pluginHost.searchAll(query),
     onScanRadioStations: ({genre, country, bitrate, limit = 25}) async {
-      final radioPlugin = pluginHost.registeredPlugins
+      final radioPlugins = pluginHost.registeredPlugins
           .where((e) => e.enabled)
           .where(
             (e) => e.manifest.capabilities.contains(
               PluginCapability.liveStreamProvider,
             ),
           )
-          .firstOrNull;
-      if (radioPlugin == null) return const <Track>[];
-      final stations = await pluginHost.searchTracks(
-        radioPlugin.manifest.id,
-        genre ?? '',
-        limit: limit,
-      );
-      return stations
-          .where((t) => t.isLiveStream)
-          .where((t) {
-            if (country != null && country.isNotEmpty) {
-              final c = t.artist.toLowerCase();
-              return c.contains(country.toLowerCase());
-            }
-            return true;
-          })
-          .where((t) {
-            if (bitrate != null) {
-              return (t.bitrate ?? 0) >= bitrate;
-            }
-            return true;
-          })
-          .take(limit)
           .toList(growable: false);
+      if (radioPlugins.isEmpty) return const <Track>[];
+      final combined = <Track>[];
+      final seen = <String>{};
+      for (final entry in radioPlugins) {
+        try {
+          final List<Track> stations;
+          if (entry.manifest.id == radioBrowserPlugin.manifest.id) {
+            stations = await radioBrowserPlugin.searchWithFilters(
+              genre: genre,
+              country: country,
+              minBitrate: bitrate,
+              limit: limit,
+            );
+          } else {
+            stations = await pluginHost.searchTracks(
+              entry.manifest.id,
+              genre ?? '',
+              limit: limit,
+            );
+          }
+          for (final t in stations) {
+            if (!t.isLiveStream) continue;
+            if (country != null &&
+                country.isNotEmpty &&
+                !t.artist.toLowerCase().contains(country.toLowerCase())) {
+              continue;
+            }
+            if (bitrate != null && (t.bitrate ?? 0) < bitrate) {
+              continue;
+            }
+            if (seen.add(t.id)) {
+              combined.add(t);
+            }
+          }
+        } catch (err) {
+          logger.warning(
+            'Radio: plugin "${entry.manifest.id}" scan failed: $err',
+          );
+        }
+      }
+      return combined.take(limit * 2).toList(growable: false);
     },
+    onScanCustomRadioUrl: (directoryUrl) =>
+        RadioDirectoryScanner().scanUrl(directoryUrl),
     onAddRadioStation: (station) async {
       // Add scanned station to library via DriftLibraryRepository
       await libraryRepository.upsertTracks([station]);

@@ -438,75 +438,47 @@ class WaveformPainter extends CustomPainter {
       );
     }
 
-    // Unplayed RMS peak capsules (Metrolist + SoundCloud hybrid)
-    final step = math.max(3.5, barWidth + barGap);
-    final unplayedPaint = Paint()
-      ..color = color
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = barWidth.clamp(2.0, 3.0);
-    for (double x = playheadX + step * 0.6; x <= size.width - 2.0; x += step) {
-      final peak = peaks.isEmpty
-          ? 0.35
-          : peaks[((x / size.width) * peaks.length).floor().clamp(
-                  0,
-                  peaks.length - 1,
-                )]
-                .clamp(0.12, 1.0);
-      final halfH = (size.height * 0.36 * peak).clamp(2.0, size.height * 0.42);
+    // Material 3 Expressive Wavy Linear Progress Indicator:
+    // Unplayed flat track on the right with a small gap around the thumb.
+    final trackStart = (playheadX + 8.0).clamp(0.0, size.width);
+    if (trackStart < size.width - 2.0) {
       canvas.drawLine(
-        Offset(x, centerY - halfH),
-        Offset(x, centerY + halfH),
-        unplayedPaint,
+        Offset(trackStart, centerY),
+        Offset(size.width - 2.0, centerY),
+        Paint()
+          ..color = color.withValues(alpha: 0.45)
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = 4.0,
       );
     }
 
-    // Played animated squiggly wave (Metrolist / Android 13+ style)
-    final waveAmp = pulse > 0 ? (isScrubbing ? 5.5 : 4.2) : 0.0;
+    // Played wavy line on the left (smooth sine wave when playing, flat when paused).
+    final waveAmp = pulse > 0 ? (isScrubbing ? 4.8 : 3.6) : 0.0;
     final phaseShift = pulse * 2 * math.pi;
+    final waveEnd = math.max(0.0, playheadX - 6.0);
     final wavePath = Path()..moveTo(0, centerY);
 
-    if (waveAmp <= 0.05) {
-      wavePath.lineTo(playheadX, centerY);
+    if (waveAmp <= 0.05 || waveEnd <= 4.0) {
+      wavePath.lineTo(waveEnd, centerY);
     } else {
-      const wavelength = 22.0;
-      for (double x = 0; x <= playheadX; x += 2.0) {
-        final edgeFade = math.min(1.0, (playheadX - x) / 10.0);
-        final peakScale = peaks.isEmpty
-            ? 1.0
-            : (0.35 +
-                  0.65 *
-                      peaks[((x / size.width) * peaks.length).floor().clamp(
-                            0,
-                            peaks.length - 1,
-                          )]
-                          .clamp(0.0, 1.0));
+      const wavelength = 24.0;
+      for (double x = 0; x <= waveEnd; x += 2.0) {
+        final edgeFade = math.min(1.0, (waveEnd - x) / 8.0);
         final y =
             centerY +
             math.sin((x / wavelength) * 2 * math.pi - phaseShift) *
                 waveAmp *
-                peakScale *
                 edgeFade;
         wavePath.lineTo(x, y);
       }
-      wavePath.lineTo(playheadX, centerY);
+      wavePath.lineTo(waveEnd, centerY);
     }
 
-    // Soft glow under the played wave
-    canvas.drawPath(
-      wavePath,
-      Paint()
-        ..color = playedColor.withValues(alpha: 0.28)
-        ..strokeWidth = isScrubbing ? 9.0 : 6.5
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round,
-    );
-
-    // Crisp played wave stroke
     canvas.drawPath(
       wavePath,
       Paint()
         ..color = playedColor
-        ..strokeWidth = isScrubbing ? 4.0 : 3.2
+        ..strokeWidth = isScrubbing ? 4.6 : 4.0
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round,
     );

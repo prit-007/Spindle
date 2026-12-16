@@ -24,14 +24,11 @@ FThemeData buildStudioDarkTheme({
   final accent = isWalkman
       ? const Color(0xFFF59E0B) // Walkman Hi-Res Gold / Amber
       : const Color(0xFF38BDF8); // Metrolist sky accent
-  final background = isWalkman
-      ? const Color(0xFF0B0B0D)
-      : const Color(0xFF090A0D);
-  final surface = isWalkman ? const Color(0xFF131418) : const Color(0xFF12141A);
-  final elevated = isWalkman
-      ? const Color(0xFF1C1E24)
-      : const Color(0xFF1A1D26);
-  final border = isWalkman ? const Color(0xFF2B2E38) : const Color(0xFF252936);
+  // Disciplined dark surface ladder (calm, solid, no translucent blur stacks).
+  const background = Color(0xFF0A0B0E);
+  const surface = Color(0xFF13151A);
+  const elevated = Color(0xFF1B1E26);
+  const border = Color(0xFF242832);
   const foreground = Color(0xFFF5F5F7);
   const muted = Color(0xFF9499A6);
 
@@ -78,11 +75,11 @@ FThemeData buildStudioDarkTheme({
       xs2: BorderRadius.circular(6),
       xs: BorderRadius.circular(8),
       sm: BorderRadius.circular(12),
-      md: BorderRadius.circular(14),
+      md: BorderRadius.circular(12),
       lg: BorderRadius.circular(16),
-      xl: BorderRadius.circular(20),
-      xl2: BorderRadius.circular(24),
-      xl3: BorderRadius.circular(28),
+      xl: BorderRadius.circular(16),
+      xl2: BorderRadius.circular(16),
+      xl3: BorderRadius.circular(16),
       pill: BorderRadius.circular(999),
     ),
   );

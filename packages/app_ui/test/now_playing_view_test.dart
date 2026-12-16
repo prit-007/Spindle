@@ -96,6 +96,8 @@ void main() {
 
         await tester.tap(find.byKey(const Key('open_tools_sheet')));
         await tester.pumpAndSettle();
+        await tester.tap(find.text('Signal'));
+        await tester.pumpAndSettle();
 
         expect(
           find.text(
@@ -103,7 +105,7 @@ void main() {
           ),
           findsWidgets,
         );
-        expect(find.byType(AmbientBackdrop), findsOneWidget);
+        expect(find.byType(AmbientBackdrop), findsNothing);
         await tester.tap(find.byKey(const Key('close_bottom_sheet')));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
@@ -135,6 +137,8 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('open_tools_sheet')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Signal'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('walkman_specs_card')), findsOneWidget);
     },
