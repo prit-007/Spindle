@@ -17,7 +17,6 @@ const _homeUrl = 'https://github.com/prit-007/Spindle';
 // Stable AppId so Windows Update / upgrades install over a previous version.
 const _appId = '{{6c1a2b3d-4e5f-6789-abcd-ef0123456789}}';
 
-const _releaseDir = 'build/windows/x64/runner/Release';
 const _exeName = 'spindle.exe';
 const _iconPath = 'windows/runner/resources/app_icon.ico';
 const _licensePath = 'LICENSE';
@@ -35,7 +34,6 @@ void main(List<String> args) {
     exit(1);
   }
 
-  final outputDir = Directory(_outputDir)..createSync(recursive: true);
   final issFile = File('${outputDir.path}/spindle_setup_$version.iss');
   issFile.writeAsStringSync(_buildIss(version, exe));
   stdout.writeln('Wrote ${issFile.path}');
@@ -59,7 +57,10 @@ void main(List<String> args) {
 }
 
 String _appVersion() {
-  final pubspec = File('pubspec.yaml').readAsStringSync();
+  final pubspecFile = File('apps/player_app/pubspec.yaml');
+  final pubspec = pubspecFile.existsSync()
+      ? pubspecFile.readAsStringSync()
+      : File('pubspec.yaml').readAsStringSync();
   final match = RegExp(r'^version:\s*(\d+\.\d+\.\d+)', multiLine: true)
       .firstMatch(pubspec);
   if (match == null) {
