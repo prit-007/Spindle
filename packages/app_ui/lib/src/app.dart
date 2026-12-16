@@ -158,7 +158,7 @@ class _MusicPlayerAppState extends State<MusicPlayerApp>
           preset: _controller.themePreset,
         );
         return MaterialApp(
-          title: 'Music Player',
+          title: 'Spindle',
           debugShowCheckedModeBanner: false,
           navigatorKey: _navigatorKey,
           theme: theme.toApproximateMaterialTheme(),
