@@ -35,6 +35,8 @@ void main(List<String> args) {
     exit(1);
   }
 
+  final releaseDir = exe.parent.absolute.path;
+  final outputDir = Directory(_outputDir)..createSync(recursive: true);
   final issFile = File('${outputDir.path}/spindle_setup_$version.iss');
   issFile.writeAsStringSync(_buildIss(version, exe));
   stdout.writeln('Wrote ${issFile.path}');
