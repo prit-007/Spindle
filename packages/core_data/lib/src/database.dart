@@ -258,7 +258,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 13;
+  int get schemaVersion => 14;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -307,11 +307,11 @@ class AppDatabase extends _$AppDatabase {
       if (from < 11) {
         await m.addColumn(tracks, tracks.sortKey);
       }
-      if (from < 12) {
-        await _createTrigramFts();
-      }
       if (from < 13) {
         await m.createTable(smartPlaylists);
+      }
+      if (from < 14) {
+        await _dropTrigramFts();
       }
     },
     beforeOpen: (details) async {
@@ -386,69 +386,12 @@ class AppDatabase extends _$AppDatabase {
         );
       END
     ''');
-
-    await _createTrigramFts();
   }
 
-  Future<void> _createTrigramFts() async {
-    await customStatement('''
-      CREATE VIRTUAL TABLE IF NOT EXISTS tracks_fts_trigram USING fts5(
-        title,
-        artist,
-        album,
-        content='tracks',
-        content_rowid='rowid',
-        tokenize='trigram'
-      )
-    ''');
-
-    await customStatement('''
-      CREATE TRIGGER IF NOT EXISTS tracks_fts_trigram_ai AFTER INSERT ON tracks BEGIN
-        INSERT INTO tracks_fts_trigram(rowid, title, artist, album)
-        VALUES (
-          new.rowid,
-          new.title,
-          new.artist,
-          coalesce(new.album, '')
-        );
-      END
-    ''');
-
-    await customStatement('''
-      CREATE TRIGGER IF NOT EXISTS tracks_fts_trigram_ad AFTER DELETE ON tracks BEGIN
-        INSERT INTO tracks_fts_trigram(tracks_fts_trigram, rowid, title, artist, album)
-        VALUES (
-          'delete',
-          old.rowid,
-          old.title,
-          old.artist,
-          coalesce(old.album, '')
-        );
-      END
-    ''');
-
-    await customStatement('''
-      CREATE TRIGGER IF NOT EXISTS tracks_fts_trigram_au AFTER UPDATE ON tracks BEGIN
-        INSERT INTO tracks_fts_trigram(tracks_fts_trigram, rowid, title, artist, album)
-        VALUES (
-          'delete',
-          old.rowid,
-          old.title,
-          old.artist,
-          coalesce(old.album, '')
-        );
-        INSERT INTO tracks_fts_trigram(rowid, title, artist, album)
-        VALUES (
-          new.rowid,
-          new.title,
-          new.artist,
-          coalesce(new.album, '')
-        );
-      END
-    ''');
-
-    await customStatement(
-      "INSERT INTO tracks_fts_trigram(tracks_fts_trigram) VALUES('rebuild')",
-    );
+  Future<void> _dropTrigramFts() async {
+    await customStatement('DROP TRIGGER IF EXISTS tracks_fts_trigram_ai');
+    await customStatement('DROP TRIGGER IF EXISTS tracks_fts_trigram_ad');
+    await customStatement('DROP TRIGGER IF EXISTS tracks_fts_trigram_au');
+    await customStatement('DROP TABLE IF EXISTS tracks_fts_trigram');
   }
 }

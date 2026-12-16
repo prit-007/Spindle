@@ -96,6 +96,8 @@ void main() {
 
         await tester.tap(find.byKey(const Key('open_tools_sheet')));
         await tester.pumpAndSettle();
+        await tester.tap(find.text('Signal'));
+        await tester.pumpAndSettle();
 
         expect(
           find.text(
@@ -103,7 +105,7 @@ void main() {
           ),
           findsWidgets,
         );
-        expect(find.byType(AmbientBackdrop), findsOneWidget);
+        expect(find.byType(AmbientBackdrop), findsNothing);
         await tester.tap(find.byKey(const Key('close_bottom_sheet')));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
@@ -135,6 +137,8 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('open_tools_sheet')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Signal'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('walkman_specs_card')), findsOneWidget);
     },
@@ -228,5 +232,30 @@ void main() {
     await tester.fling(find.byType(NowPlayingView), const Offset(0, 260), 1200);
     await tester.pumpAndSettle();
     expect(closed, isTrue);
+  });
+
+  testWidgets('rotating NowPlayingView between portrait and landscape does not throw ScrollController error', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 890);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = PlayerController();
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(_wrap(NowPlayingView(controller: controller)));
+    await tester.pumpAndSettle();
+
+    // Rotate to landscape (triggers compact -> wide layout switch)
+    tester.view.physicalSize = const Size(890, 400);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    // Rotate back to portrait
+    tester.view.physicalSize = const Size(400, 890);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 }

@@ -64,15 +64,20 @@ void main() {
     await tester.pumpWidget(MusicPlayerApp(controller: controller));
     await tester.pumpAndSettle();
 
-    expect(find.text('LISTENING PULSE'), findsOneWidget);
-    expect(find.text('7-Day Taste Pulse'), findsOneWidget);
-    expect(find.text('Focus'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Mixes'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Mixes'), findsOneWidget);
+    expect(find.byKey(const Key('mood_pill_focus')), findsOneWidget);
 
-    await tester.tap(find.text('Focus'));
+    await tester.tap(find.byKey(const Key('mood_pill_focus')));
     await tester.pumpAndSettle();
 
     expect(controller.homeMoodFilter, MoodFilter.focus);
-    expect(find.text('Focus Resonance'), findsOneWidget);
+    expect(find.byKey(const Key('home_mood_row')), findsOneWidget);
   });
 
   testWidgets('CommandPaletteDialog opens on Ctrl+K and runs sleep timer', (

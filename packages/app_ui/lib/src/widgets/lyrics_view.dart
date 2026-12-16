@@ -1,10 +1,11 @@
 import 'dart:async';
 
 import 'package:app_ui/src/logging/app_logger.dart';
-import 'package:app_ui/src/theme/now_playing_palette.dart';
 import 'package:app_ui/src/widgets/audio_equalizer_bars.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
+import 'package:app_ui/src/widgets/karaoke_lyric_line.dart';
 import 'package:app_ui/src/widgets/lyrics_share_dialog.dart';
+import 'package:app_ui/src/widgets/morphing_squircle_indicator.dart';
 import 'package:app_ui/src/widgets/studio_skeleton.dart';
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/rendering.dart';
@@ -134,22 +135,7 @@ class _LyricsSquircleLoaderState extends State<LyricsSquircleLoader>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: SizedBox(
-                    width: 32,
-                    height: 32,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.primary,
-                        border: Border.all(
-                          color: colors.primary.withValues(alpha: 0.35),
-                          width: 1.5,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+                MorphingSquircleIndicator(size: 30, color: colors.primary),
                 const SizedBox(height: 10),
                 Text(
                   'Loading lyrics',
@@ -313,10 +299,13 @@ class _LyricsViewState extends State<LyricsView> {
   bool _manualScrollPaused = false;
   bool _showSyncControls = false;
   Timer? _resumeAutoFollowTimer;
+  late final ValueNotifier<Duration> _livePositionNotifier =
+      ValueNotifier<Duration>(_effectivePosition);
 
   @override
   void dispose() {
     _resumeAutoFollowTimer?.cancel();
+    _livePositionNotifier.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -337,13 +326,21 @@ class _LyricsViewState extends State<LyricsView> {
   }
 
   void _pauseAutoFollow() {
-    _manualScrollPaused = true;
+    if (!_manualScrollPaused) {
+      setState(() => _manualScrollPaused = true);
+    }
     _resumeAutoFollowTimer?.cancel();
-    _resumeAutoFollowTimer = Timer(const Duration(seconds: 3), () {
+    _resumeAutoFollowTimer = Timer(const Duration(milliseconds: 4500), () {
       if (!mounted) return;
-      _manualScrollPaused = false;
+      setState(() => _manualScrollPaused = false);
       _scrollToActiveLine(_lastActiveIndex);
     });
+  }
+
+  void _resumeAutoFollowNow() {
+    _resumeAutoFollowTimer?.cancel();
+    setState(() => _manualScrollPaused = false);
+    _scrollToActiveLine(_lastActiveIndex);
   }
 
   Future<void> _openManualSearchDialog(BuildContext context) async {
@@ -394,6 +391,7 @@ class _LyricsViewState extends State<LyricsView> {
   @override
   void didUpdateWidget(LyricsView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _livePositionNotifier.value = _effectivePosition;
     final lines = widget.lyrics?.lines ?? const <LyricLine>[];
     // Evict stale line keys for indices beyond the current line count so the
     // map does not grow unboundedly across track changes.
@@ -676,89 +674,148 @@ class _LyricsViewState extends State<LyricsView> {
                 child: LyricsSquircleLoader(),
               ),
             Expanded(
-              child: NotificationListener<UserScrollNotification>(
-                onNotification: (notification) {
-                  if (notification.direction != ScrollDirection.idle) {
-                    _pauseAutoFollow();
-                  }
-                  return false;
-                },
-                child: ListView.builder(
-                  controller: _scrollController,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 24,
-                  ),
-                  itemCount: lines.length,
-                  itemBuilder: (context, index) {
-                    final line = lines[index];
-                    final active = index == activeIndex;
-                    final isPast = activeIndex >= 0
-                        ? index < activeIndex
-                        : line.start < _effectivePosition;
-                    final key = _lineKeys.putIfAbsent(index, GlobalKey.new);
+              child: Stack(
+                children: [
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final edgePad = (constraints.maxHeight * 0.36).clamp(
+                        24.0,
+                        240.0,
+                      );
+                      return NotificationListener<UserScrollNotification>(
+                        onNotification: (notification) {
+                          if (notification.direction != ScrollDirection.idle) {
+                            _pauseAutoFollow();
+                          }
+                          return false;
+                        },
+                        child: ListView.builder(
+                          controller: _scrollController,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: edgePad,
+                          ),
+                          itemCount: lines.length,
+                          itemBuilder: (context, index) {
+                            final line = lines[index];
+                            final active = index == activeIndex;
+                            final key = _lineKeys.putIfAbsent(
+                              index,
+                              GlobalKey.new,
+                            );
 
-                    final lineContent = Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        if (active)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 10),
-                            child: AudioEqualizerBars(
-                              isPlaying: true,
-                              color: colors.primary,
-                              size: 14,
-                            ),
-                          ),
-                        Expanded(
-                          child: _buildLine(
-                            line,
-                            active: active,
-                            isPast: isPast,
-                            colors: colors,
-                          ),
+                            final nextStart = index + 1 < lines.length
+                                ? lines[index + 1].start
+                                : null;
+                            final lineEnd = line.end ?? line.start;
+                            final gapDuration = nextStart != null
+                                ? nextStart - lineEnd
+                                : Duration.zero;
+                            final inInterludeGap =
+                                nextStart != null &&
+                                gapDuration >
+                                    const Duration(milliseconds: 3500) &&
+                                _effectivePosition > lineEnd &&
+                                _effectivePosition < nextStart;
+
+                            final karaokeLine = KaraokeLyricLine(
+                              key: key,
+                              line: line,
+                              isActive: active,
+                              positionListenable: _livePositionNotifier,
+                              fontSize: 22 * widget.textSize,
+                              displayMode: widget.displayMode,
+                              onTap: widget.onSeekToLine == null
+                                  ? null
+                                  : () {
+                                      widget.onSeekToLine!(line.start);
+                                    },
+                              activeWrapper: (child) => KaraokeSquircle(
+                                active: true,
+                                color: colors.primary,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                  horizontal: 10,
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 10),
+                                      child: AudioEqualizerBars(
+                                        isPlaying: true,
+                                        color: colors.primary,
+                                        size: 14,
+                                      ),
+                                    ),
+                                    Expanded(child: child),
+                                  ],
+                                ),
+                              ),
+                            );
+
+                            return GestureDetector(
+                              behavior: HitTestBehavior.translucent,
+                              onLongPress: () {
+                                HapticFeedback.selectionClick();
+                                widget.logger?.info(
+                                  'Lyrics: copied line to clipboard',
+                                );
+                                unawaited(
+                                  Clipboard.setData(
+                                    ClipboardData(text: line.text),
+                                  ),
+                                );
+                              },
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  karaokeLine,
+                                  if (inInterludeGap)
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 12,
+                                      ),
+                                      child: Center(
+                                        child: MorphingSquircleIndicator(
+                                          key: ValueKey('interlude_$index'),
+                                          size: 30,
+                                          color: colors.primary,
+                                          isCountdown:
+                                              (nextStart -
+                                                  _effectivePosition) <=
+                                              const Duration(
+                                                milliseconds: 1500,
+                                              ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            );
+                          },
                         ),
-                      ],
-                    );
-
-                    return GestureDetector(
-                      key: key,
-                      behavior: HitTestBehavior.opaque,
-                      onTap: widget.onSeekToLine == null
-                          ? null
-                          : () {
-                              HapticFeedback.lightImpact();
-                              widget.onSeekToLine!(line.start);
-                            },
-                      onLongPress: () {
-                        HapticFeedback.selectionClick();
-                        widget.logger?.info('Lyrics: copied line to clipboard');
-                        unawaited(
-                          Clipboard.setData(ClipboardData(text: line.text)),
-                        );
-                      },
-                      // The active line is wrapped in the smooth continuous-corner
-                      // KaraokeSquircle highlight; inactive lines stay plain.
-                      child: active
-                          ? KaraokeSquircle(
-                              active: true,
-                              color: colors.primary,
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 8,
-                                horizontal: 10,
-                              ),
-                              child: lineContent,
-                            )
-                          : Padding(
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 8,
-                                horizontal: 10,
-                              ),
-                              child: lineContent,
-                            ),
-                    );
-                  },
-                ),
+                      );
+                    },
+                  ),
+                  if (_manualScrollPaused)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 14,
+                      child: Center(
+                        child: FButton(
+                          key: const Key('lyrics_resume_sync_btn'),
+                          variant: FButtonVariant.secondary,
+                          size: FButtonSizeVariant.sm,
+                          prefix: const Icon(FLucideIcons.locateFixed, size: 14),
+                          onPress: _resumeAutoFollowNow,
+                          child: const Text('Resume Sync'),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
             if (showOffset) _offsetBar(colors),
@@ -881,157 +938,6 @@ class _LyricsViewState extends State<LyricsView> {
       }
     }
     return active;
-  }
-
-  int _activeWordIndex(LyricLine line) {
-    final pos = _effectivePosition;
-    var active = -1;
-    for (var i = 0; i < line.words.length; i++) {
-      final word = line.words[i];
-      if (word.start <= pos && pos < word.end) {
-        active = i;
-      } else if (word.start > pos) {
-        break;
-      }
-    }
-    return active;
-  }
-
-  Widget _buildLine(
-    LyricLine line, {
-    required bool active,
-    required bool isPast,
-    required FColors colors,
-  }) {
-    final hasWords = line.words.isNotEmpty;
-    final activeWord = active ? _activeWordIndex(line) : -1;
-    final isRtl = _isRtl(line.text);
-    final direction = isRtl ? TextDirection.rtl : TextDirection.ltr;
-    final align = isRtl ? TextAlign.right : TextAlign.left;
-
-    // Text shown for this line under the current display mode.
-    final displayText = _lineDisplayText(line);
-
-    // Supplemental text shown below primary line in withSupplements mode.
-    final supplementText = switch (widget.displayMode) {
-      LyricsDisplayMode.withSupplements => line.romanized ?? line.translated,
-      _ => null,
-    };
-
-    final smallScreenScale = widget.isSmallScreen ? 0.85 : 1.0;
-    final baseFontSize = 17.0 * widget.textSize * smallScreenScale;
-    final activeFontSize = 23.0 * widget.textSize * smallScreenScale;
-    final wordFontSize = 22.0 * widget.textSize * smallScreenScale;
-
-    if (!active || !hasWords) {
-      final inactiveReadable = NowPlayingPalette.inactiveLyricColor(
-        colors.background,
-        colors.primary,
-        preferred: colors.mutedForeground,
-      );
-      final color = active
-          ? colors.foreground
-          : isPast
-          ? inactiveReadable.withValues(alpha: 0.90)
-          : inactiveReadable;
-      final textWidget = AnimatedDefaultTextStyle(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        style: TextStyle(
-          color: color,
-          fontSize: active ? activeFontSize : baseFontSize * 0.92,
-          fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-          height: 1.65,
-          fontFamilyFallback: _fontFallback,
-        ),
-        child: Text(displayText, textDirection: direction, textAlign: align),
-      );
-      if (!active) return textWidget;
-      // The active-line highlight container (KaraokeSquircle) is applied at
-      // the item level, so only the text and its supplement render here.
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          textWidget,
-          if (supplementText != null && supplementText.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                supplementText,
-                style: TextStyle(
-                  fontSize: baseFontSize * 0.65,
-                  fontWeight: FontWeight.w500,
-                  color: colors.primary.withValues(alpha: 0.6),
-                  height: 1.4,
-                  fontFamilyFallback: _fontFallback,
-                ),
-                textDirection: direction,
-                textAlign: align,
-              ),
-            ),
-        ],
-      );
-    }
-
-    final spans = <InlineSpan>[];
-    for (var i = 0; i < line.words.length; i++) {
-      final word = line.words[i];
-      final wordActive = i == activeWord;
-      final wordSung = word.end <= _effectivePosition;
-      final isLast = i == line.words.length - 1;
-      spans.add(
-        TextSpan(
-          text: isLast ? word.text : '${word.text} ',
-          style: TextStyle(
-            fontSize: wordFontSize,
-            height: 1.65,
-            fontFamilyFallback: _fontFallback,
-            color: wordActive
-                ? colors.primary
-                : wordSung
-                ? colors.foreground
-                : colors.mutedForeground.withValues(alpha: 0.7),
-            fontWeight: wordActive ? FontWeight.w800 : FontWeight.w700,
-            background: wordActive
-                ? (Paint()..color = colors.primary.withValues(alpha: 0.18))
-                : null,
-          ),
-        ),
-      );
-    }
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        RichText(
-          textDirection: direction,
-          textAlign: align,
-          text: TextSpan(children: spans),
-        ),
-        if (supplementText != null && supplementText.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(
-              left: 14,
-              right: 14,
-              top: 4,
-              bottom: 10,
-            ),
-            child: Text(
-              supplementText,
-              style: TextStyle(
-                fontSize: baseFontSize * 0.65,
-                fontWeight: FontWeight.w500,
-                color: colors.primary.withValues(alpha: 0.6),
-                height: 1.4,
-                fontFamilyFallback: _fontFallback,
-              ),
-              textDirection: direction,
-              textAlign: align,
-            ),
-          ),
-      ],
-    );
   }
 }
 

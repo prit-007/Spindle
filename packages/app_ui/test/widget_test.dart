@@ -1,6 +1,6 @@
 import 'package:app_ui/app_ui.dart';
 import 'package:core_domain/core_domain.dart';
-import 'package:flutter/widgets.dart' show Key, Offset, Scrollable, Size;
+import 'package:flutter/widgets.dart' show Key, Scrollable, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 
@@ -31,9 +31,13 @@ void main() {
     expect(find.byType(FSidebar), findsNothing);
     expect(find.text('Now Playing'), findsNothing);
     expect(find.text('Home'), findsWidgets);
-    expect(find.text('YOUR COLLECTION'), findsOneWidget);
+    expect(find.text('Recently Played'), findsOneWidget);
 
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -250));
+    await tester.scrollUntilVisible(
+      find.text('Neon'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Neon'));
     await tester.pumpAndSettle();
@@ -288,7 +292,11 @@ void main() {
       expect(rootBackCount, 0);
 
       // 2. Open Album -> Back returns to Home
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, -250));
+      await tester.scrollUntilVisible(
+        find.text('Neon'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Neon'));
       await tester.pumpAndSettle();
@@ -306,7 +314,7 @@ void main() {
 
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('YOUR COLLECTION'), findsOneWidget);
+      expect(find.text('Albums'), findsOneWidget);
       expect(rootBackCount, 0);
 
       // 4. Back at root Home -> calls onRootBack

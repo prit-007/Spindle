@@ -1,0 +1,150 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
+import 'package:forui/forui.dart';
+
+/// Material 3 Expressive-inspired morphing polar-curve indicator for lyrics
+/// loading states and instrumental intro/interlude/outro gaps.
+///
+/// Interpolates lobe count and harmonic wave amplitude smoothly across:
+/// - Soft circle (`amplitude: 0.0`)
+/// - Rounded squircle (`4 lobes, amplitude: 0.09`)
+/// - Scalloped cookie (`8 lobes, amplitude: 0.11`)
+/// - Expressive flower (`10 lobes, amplitude: 0.15`)
+/// while rotating slowly (`1 rev / 6s`) inside a [RepaintBoundary].
+class MorphingSquircleIndicator extends StatefulWidget {
+  const MorphingSquircleIndicator({
+    this.size = 30.0,
+    this.color,
+    this.isCountdown = false,
+    super.key,
+  });
+
+  final double size;
+  final Color? color;
+
+  /// When true (e.g. final 1.5s before vocals enter), scales down slightly
+  /// to signal the upcoming vocal entrance.
+  final bool isCountdown;
+
+  @override
+  State<MorphingSquircleIndicator> createState() =>
+      _MorphingSquircleIndicatorState();
+}
+
+class _MorphingSquircleIndicatorState extends State<MorphingSquircleIndicator>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 6),
+    );
+    unawaited(_controller.repeat());
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    final tint = widget.color ?? colors.primary;
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+    return RepaintBoundary(
+      child: AnimatedScale(
+        scale: widget.isCountdown ? 0.72 : 1.0,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+        child: SizedBox(
+          width: widget.size,
+          height: widget.size,
+          child: CustomPaint(
+            painter: _MorphingPolarPainter(
+              animation: disableAnimations ? null : _controller,
+              color: tint,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MorphingPolarPainter extends CustomPainter {
+  _MorphingPolarPainter({
+    required this.animation,
+    required this.color,
+  }) : super(repaint: animation);
+
+  final Animation<double>? animation;
+  final Color color;
+
+  static const _shapes = <({double lobes, double amp})>[
+    (lobes: 4.0, amp: 0.0), // Soft circle
+    (lobes: 4.0, amp: 0.09), // Rounded squircle
+    (lobes: 8.0, amp: 0.11), // Scalloped cookie
+    (lobes: 10.0, amp: 0.15), // Expressive flower
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = animation?.value ?? 0.25;
+    final morphPos = (t * _shapes.length) % _shapes.length;
+    final i0 = morphPos.floor();
+    final i1 = (i0 + 1) % _shapes.length;
+    final frac = morphPos - i0;
+
+    final s0 = _shapes[i0];
+    final s1 = _shapes[i1];
+    final lobes = s0.lobes + (s1.lobes - s0.lobes) * frac;
+    final amp = s0.amp + (s1.amp - s0.amp) * frac;
+
+    final center = Offset(size.width / 2, size.height / 2);
+    final baseR = (math.min(size.width, size.height) / 2) * 0.80;
+    final rot = t * 2 * math.pi;
+
+    const steps = 72;
+    final path = Path();
+    for (var k = 0; k <= steps; k++) {
+      final theta = (k / steps) * 2 * math.pi;
+      final r = baseR * (1.0 + amp * math.cos(lobes * theta));
+      final a = theta + rot;
+      final x = center.dx + r * math.cos(a);
+      final y = center.dy + r * math.sin(a);
+      if (k == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    path.close();
+
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color.withValues(alpha: 0.22)
+        ..style = PaintingStyle.fill,
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _MorphingPolarPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.animation != animation;
+}

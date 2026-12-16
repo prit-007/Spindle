@@ -61,7 +61,7 @@ void main() {
         _wrap(HomeView(controller: controller, onOpenAlbum: (_, _, [_]) {})),
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('home_hero_banner')), findsOneWidget);
+      expect(find.byKey(const Key('home_shuffle_all_btn')), findsOneWidget);
 
       await tester.pumpWidget(_wrap(LibraryView(controller: controller)));
       await tester.pumpAndSettle();
@@ -82,13 +82,14 @@ void main() {
   );
 
   testWidgets(
-    'GlassSurface renders frosted BackdropFilter by default and skips in liteMode',
+    'GlassSurface renders solid elevated DecoratedBox with zero BackdropFilter',
     (tester) async {
       await tester.pumpWidget(
-        _wrap(const GlassSurface(child: Text('Frosted'))),
+        _wrap(const GlassSurface(child: Text('Solid'))),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(BackdropFilter), findsOneWidget);
+      expect(find.byType(BackdropFilter), findsNothing);
+      expect(find.byType(DecoratedBox), findsWidgets);
 
       await tester.pumpWidget(
         _wrap(const GlassSurface(liteMode: true, child: Text('Lite'))),
@@ -109,14 +110,14 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       expect(find.byKey(const Key('shell_ambient_wash')), findsOneWidget);
 
-      // 2. HomeView renders spotlight play button and starts/toggles playback.
+      // 2. HomeView renders Shuffle All button and starts playback.
       await tester.pumpWidget(
         _wrap(HomeView(controller: controller, onOpenAlbum: (_, _, [_]) {})),
       );
       await tester.pump(const Duration(milliseconds: 200));
-      final spotlightBtn = find.byKey(const Key('home_spotlight_play_btn'));
-      expect(spotlightBtn, findsOneWidget);
-      await tester.tap(spotlightBtn);
+      final shuffleBtn = find.byKey(const Key('home_shuffle_all_btn'));
+      expect(shuffleBtn, findsOneWidget);
+      await tester.tap(shuffleBtn);
       await tester.pump(const Duration(milliseconds: 100));
       expect(controller.currentTrack, isNotNull);
 

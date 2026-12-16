@@ -29,8 +29,8 @@ class NowPlayingHeroStage extends StatefulWidget {
     required this.size,
     required this.isPlaying,
     required this.accentColor,
-    required this.spectrumBuilder,
-    required this.deckBuilder,
+    this.spectrumBuilder,
+    this.deckBuilder,
     required this.onJumpSeconds,
     this.enableHero = true,
     super.key,
@@ -43,8 +43,8 @@ class NowPlayingHeroStage extends StatefulWidget {
   final double size;
   final bool isPlaying;
   final Color accentColor;
-  final WidgetBuilder spectrumBuilder;
-  final WidgetBuilder deckBuilder;
+  final WidgetBuilder? spectrumBuilder;
+  final WidgetBuilder? deckBuilder;
   final ValueChanged<int> onJumpSeconds;
   final bool enableHero;
 
@@ -193,8 +193,10 @@ class _NowPlayingHeroStageState extends State<NowPlayingHeroStage> {
                       ),
                       padding: const EdgeInsets.all(18),
                       child: _mode == _HeroStageMode.spectrum
-                          ? widget.spectrumBuilder(context)
-                          : widget.deckBuilder(context),
+                          ? (widget.spectrumBuilder?.call(context) ??
+                                const SizedBox.shrink())
+                          : (widget.deckBuilder?.call(context) ??
+                                const SizedBox.shrink()),
                     ),
                   ),
                 ),
@@ -245,9 +247,10 @@ class _NowPlayingHeroStageState extends State<NowPlayingHeroStage> {
                 ),
 
               // 4. Bottom-Right Stage Mode Pill
-              Positioned(
-                right: 12,
-                bottom: 12,
+              if (widget.spectrumBuilder != null && widget.deckBuilder != null)
+                Positioned(
+                  right: 12,
+                  bottom: 12,
                 child: GestureDetector(
                   key: const Key('artwork_visualizer_toggle'),
                   onTap: _cycleMode,

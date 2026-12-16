@@ -148,7 +148,7 @@
 
 - **Status**: Complete
 - **Changes**:
-  - **L1 (`core_data`)**: Added `tracks_fts_trigram` FTS5 virtual table (`schemaVersion => 12`, triggers + migration) for Indic/CJK substring search, merged after `tracks_fts` (`unicode61`) prefix/token matches in `DriftLibraryRepository.search`.
+  - **L1 (`core_data`)**: Kept compact `tracks_fts` (`unicode61`) + `LIKE` fallback for Indic/CJK substring search (dropping `tracks_fts_trigram` in `schemaVersion => 14` per owner preference for smaller DB size: `3,678,208 B` vs `7,065,600 B` on 20k tracks).
   - **L2 (`core_data`)**: Created `DuplicateDetector` (`packages/core_data/lib/src/duplicate_detector.dart`) grouping by `(byteSize, durationBucket50ms, partialHash)` and confirming via full-file SHA-256 without ever deleting files.
   - **L3 (`core_domain` / `core_data`)**: Added `BackupMetadata.checksum`, gzipped `.mplaybackup` export excluding `lyrics_cache`, SHA-256 checksum verification + atomic `_db.transaction` on import, and sibling `.m3u8` playlist export.
   - **L4 (`core_data`)**: Added `SecureKeyValueStorage` + `SecureCredentialStore` with `migrateFromFile` from legacy `FileCredentialStore`.

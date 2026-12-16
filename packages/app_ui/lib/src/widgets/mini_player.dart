@@ -7,6 +7,7 @@ import 'package:app_ui/src/smoothed_progress.dart';
 import 'package:app_ui/src/theme/now_playing_palette.dart';
 import 'package:app_ui/src/widgets/audio_equalizer_bars.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
+import 'package:app_ui/src/widgets/immersive_marquee.dart';
 import 'package:app_ui/src/widgets/marquee_text.dart';
 import 'package:app_ui/src/widgets/shared_artwork_hero.dart';
 import 'package:app_ui/src/widgets/solid_play_icon.dart';
@@ -166,34 +167,51 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
             widget.controller.previous();
           }
         },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOutCubic,
+        child: DecoratedBox(
+          key: const Key('mini_player'),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: [
-              BoxShadow(
-                color: accent.withValues(
-                  alpha: widget.controller.isPlaying ? 0.22 : 0.08,
-                ),
-                blurRadius: widget.controller.isPlaying ? 20 : 10,
-                offset: const Offset(0, 6),
-              ),
-            ],
+            color: colors.muted,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: colors.border, width: 1),
           ),
-          child: GlassSurface(
-            key: const Key('mini_player'),
-            borderRadius: BorderRadius.circular(20),
-            blurSigma: 0,
-            opacity: 0.90,
-            accentBorderColor: accent.withValues(
-              alpha: widget.controller.isPlaying ? 0.42 : 0.22,
-            ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 SizedBox(
-                  height: 61.5,
+                  height: 2,
+                  width: double.infinity,
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: _smoothedProgress.fractionListenable,
+                    builder: (context, fraction, _) {
+                      if (widget.controller.playback.status ==
+                          PlaybackStatus.loading) {
+                        return ColoredBox(
+                          key: const Key('mini_player_buffering_bar'),
+                          color: colors.border.withValues(alpha: 0.45),
+                          child: Align(
+                            alignment: Alignment.center,
+                            child: FractionallySizedBox(
+                              widthFactor: 0.35,
+                              child: ColoredBox(color: accent),
+                            ),
+                          ),
+                        );
+                      }
+                      return ColoredBox(
+                        color: colors.border.withValues(alpha: 0.45),
+                        child: FractionallySizedBox(
+                          alignment: Alignment.centerLeft,
+                          widthFactor: fraction.clamp(0.0, 1.0),
+                          child: ColoredBox(color: accent),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                SizedBox(
+                  height: 62,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: Row(
@@ -215,17 +233,42 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                             },
                             child: Row(
                               children: [
-                                SharedArtworkHero(
-                                  origin: HeroOrigin.miniPlayer,
-                                  sourceId: track.sourceId,
-                                  entityId: track.id,
-                                  artworkUri: widget.controller
-                                      .resolvedArtworkUri(track),
-                                  thumbnailUri: widget.controller
-                                      .resolvedThumbnailUri(track),
-                                  size: 44,
-                                  borderRadius: 12,
-                                  active: widget.controller.isPlaying,
+                                SizedBox(
+                                  width: 42,
+                                  height: 42,
+                                  child: Stack(
+                                    alignment: Alignment.center,
+                                    children: [
+                                      ClipOval(
+                                        child: SharedArtworkHero(
+                                          origin: HeroOrigin.miniPlayer,
+                                          sourceId: track.sourceId,
+                                          entityId: track.id,
+                                          artworkUri: widget.controller
+                                              .resolvedArtworkUri(track),
+                                          thumbnailUri: widget.controller
+                                              .resolvedThumbnailUri(track),
+                                          size: 42,
+                                          borderRadius: 21,
+                                          active: false,
+                                        ),
+                                      ),
+                                      IgnorePointer(
+                                        child: Container(
+                                          width: 10,
+                                          height: 10,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: const Color(0xFF0A0B0E),
+                                            border: Border.all(
+                                              color: const Color(0x66FFFFFF),
+                                              width: 1,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
@@ -234,15 +277,21 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      MarqueeText(
-                                        MetadataCleaner.clean(track.title),
+                                      ImmersiveMarquee(
+                                        text: MetadataCleaner.clean(
+                                          track.title,
+                                        ),
+                                        fadeColor: colors.muted,
                                         style: const TextStyle(
                                           fontSize: 14,
                                           fontWeight: FontWeight.w600,
                                         ),
                                       ),
-                                      MarqueeText(
-                                        MetadataCleaner.clean(track.artist),
+                                      ImmersiveMarquee(
+                                        text: MetadataCleaner.clean(
+                                          track.artist,
+                                        ),
+                                        fadeColor: colors.muted,
                                         style: TextStyle(
                                           fontSize: 12,
                                           color: colors.mutedForeground,
@@ -345,53 +394,6 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
                     ),
                   ),
                 ],
-                SizedBox(
-                  height: 2.5,
-                  width: double.infinity,
-                  child: ValueListenableBuilder<double>(
-                    valueListenable: _smoothedProgress.fractionListenable,
-                    builder: (context, fraction, _) {
-                      if (widget.controller.playback.status ==
-                          PlaybackStatus.loading) {
-                        return ColoredBox(
-                          key: const Key('mini_player_buffering_bar'),
-                          color: colors.border.withValues(alpha: 0.45),
-                          child: Align(
-                            alignment: Alignment.center,
-                            child: FractionallySizedBox(
-                              widthFactor: 0.35,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: accent,
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      }
-                      return ColoredBox(
-                        color: colors.border.withValues(alpha: 0.45),
-                        child: FractionallySizedBox(
-                          alignment: Alignment.centerLeft,
-                          widthFactor: fraction.clamp(0.0, 1.0),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: accent,
-                              borderRadius: BorderRadius.circular(999),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: accent.withValues(alpha: 0.55),
-                                  blurRadius: 8,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
               ],
             ),
           ),

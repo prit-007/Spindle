@@ -184,7 +184,16 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Neon'));
+      await tester.scrollUntilVisible(
+        find.text('Albums'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -320));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Neon').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Neon').last);
       await tester.pumpAndSettle();
 
       _expectLogged(logger, 'Home: opened album "Neon"');
