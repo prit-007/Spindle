@@ -223,6 +223,16 @@ jobs:
         working-directory: apps/player_app
         run: flutter build windows --release
 
+      - name: Install Inno Setup
+        shell: powershell
+        run: choco install innosetup --no-progress -y
+
+      - name: Build Windows installer (Inno Setup)
+        shell: powershell
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          dart run tool/build_installer.dart --iscc $iscc
+
       - name: Package Windows build
         shell: pwsh
         run: |
@@ -232,7 +242,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows-build
-          path: "spindle-windows.zip"
+          path: |
+            spindle-windows.zip
+            build/installers/spindle_setup_*.exe
           retention-days: 7
 
   # ------------------------------------------------------------------

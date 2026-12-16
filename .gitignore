@@ -40,3 +40,4 @@ rust/target/
 # OS
 Thumbs.db
 ehthumbs.db
+packages/app_ui/test/golden/failures/
