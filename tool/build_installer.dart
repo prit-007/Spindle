@@ -18,7 +18,6 @@ const _homeUrl = 'https://github.com/prit-007/Spindle';
 const _appId = '{{6c1a2b3d-4e5f-6789-abcd-ef0123456789}}';
 
 const _exeName = 'spindle.exe';
-const _iconPath = 'windows/runner/resources/app_icon.ico';
 const _licensePath = 'LICENSE';
 const _outputDir = 'build/installers';
 const _releaseDir = 'apps/player_app/build/windows/x64/runner/Release';
@@ -76,7 +75,6 @@ String _appVersion() {
 String _buildIss(String version, File exe) {
   final releaseDir = exe.parent.absolute.path;
   final exePath = exe.absolute.path;
-  final icon = File(_iconPath).absolute.path;
   final license = File(_licensePath).absolute.path;
   final outputDir = Directory(_outputDir).absolute.path;
 
@@ -98,7 +96,6 @@ PrivilegesRequiredOverridesAllowed=dialog
 WizardStyle=modern
 OutputDir=$outputDir
 OutputBaseFilename=spindle_setup_$version
-SetupIconFile=$icon
 Compression=lzma2
 SolidCompression=yes
 ArchitecturesInstallIn64BitMode=x64compatible
