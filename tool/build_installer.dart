@@ -21,6 +21,7 @@ const _exeName = 'spindle.exe';
 const _iconPath = 'windows/runner/resources/app_icon.ico';
 const _licensePath = 'LICENSE';
 const _outputDir = 'build/installers';
+const _releaseDir = 'apps/player_app/build/windows/x64/runner/Release';
 
 void main(List<String> args) {
   final dryRun = args.contains('--dry-run');
