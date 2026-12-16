@@ -202,7 +202,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
       _lastQueueIndex = newIdx;
     }
     if (newIdx >= 0 &&
-        _artPageController.hasClients &&
+        _artPageController.positions.length == 1 &&
         _artPageController.page?.round() != newIdx) {
       _programmaticPageJump = true;
       final disableAnims =
@@ -712,7 +712,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
                 animation: _artPageController,
                 builder: (context, child) {
                   var delta = 0.0;
-                  if (_artPageController.hasClients &&
+                  if (_artPageController.positions.length == 1 &&
                       _artPageController.position.haveDimensions) {
                     final page =
                         _artPageController.page ?? activeIdx.toDouble();

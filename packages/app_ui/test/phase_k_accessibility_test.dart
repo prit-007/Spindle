@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:app_ui/app_ui.dart';
+import 'package:app_ui/src/l10n/app_localizations.dart';
 import 'package:app_ui/src/shell/adaptive_shell.dart';
 import 'package:app_ui/src/widgets/audio_equalizer_bars.dart';
 import 'package:app_ui/src/widgets/eq_panel.dart';
@@ -224,6 +225,10 @@ void main() {
       expect(gu.keys.where((k) => !k.startsWith('@')).toSet(), enKeys);
       expect(hi['@@x-review-status'], contains('TODO(review)'));
       expect(gu['@@x-review-status'], contains('TODO(review)'));
+      expect(
+        AppLocalizations.delegate.isSupported(const Locale('en', 'IN')),
+        isTrue,
+      );
     },
   );
 }

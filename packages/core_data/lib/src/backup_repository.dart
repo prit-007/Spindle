@@ -88,7 +88,7 @@ final class BackupRepository {
       return BackupResult(
         success: true,
         metadata: metadata,
-        filePath: filePath,
+        filePath: path,
       );
     } catch (e) {
       return BackupResult(success: false, error: e.toString());

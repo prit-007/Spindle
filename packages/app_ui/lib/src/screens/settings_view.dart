@@ -198,9 +198,9 @@ class _SettingsViewState extends State<SettingsView> {
                         FTile(
                           key: const Key('settings_audio_backend_card'),
                           prefix: const Icon(FLucideIcons.cpu, size: 17),
-                          title: Text(controller.audioBackendName),
+                          title: const Text('Audio engine'),
                           subtitle: Text(
-                            'Driver: ${controller.audioDriverName} • '
+                            '${controller.audioBackendName} • Driver: ${controller.audioDriverName} • '
                             '${((controller.currentTrack?.sampleRate ?? 48000) / 1000).toStringAsFixed((controller.currentTrack?.sampleRate ?? 48000) % 1000 == 0 ? 0 : 1)} kHz\n'
                             'Dynamically linked libmpv (LGPL-2.1+/3.0+).',
                           ),

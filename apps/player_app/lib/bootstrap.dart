@@ -185,33 +185,6 @@ Future<void> main() async {
     ..register(SomaFmPlugin())
     ..register(YtMusicPlugin());
   logger.pluginHealthSummaryProvider = pluginHost.healthCounter.formatSummary;
-  final installedPluginRecords = await pluginStore.allInstalled();
-  for (final record in installedPluginRecords) {
-    final manifest = _manifestFromRecord(record);
-    if (manifest == null) {
-      debugPrint('Skipping unreadable plugin manifest: ${record.pluginId}');
-      continue;
-    }
-    final bundle = PluginArchiveInstaller.rehydrate(
-      manifest: manifest,
-      installDirPath: record.installDirPath,
-    );
-    if (bundle == null) {
-      debugPrint('Skipping plugin with missing files: ${record.pluginId}');
-      continue;
-    }
-    pluginHost.register(await _pluginFromBundle(bundle));
-    logger.info(
-      'Plugin registered: ${manifest.id} from ${bundle.entrypointPath.split(Platform.pathSeparator).last}',
-    );
-    pluginHost.setEnabled(record.pluginId, record.enabled);
-  }
-  if (installedPluginRecords.isNotEmpty) {
-    pluginHost.setPriorityOrder([
-      for (final record in installedPluginRecords) record.pluginId,
-    ]);
-  }
-  final persistedRepositories = await pluginStore.allRepositories();
   var smartReplaceEnabled = true;
 
   Future<Track> resolveTrackWithFailover(Track track) async {
@@ -311,17 +284,7 @@ Future<void> main() async {
       stateJson,
       trainedEventCount: controller.trainedAiEvents,
     ),
-    initialRepositories: [
-      for (final repo in persistedRepositories)
-        PluginRepositoryEntry(
-          id: repo.url,
-          name: repo.name,
-          url: Uri.parse(repo.url),
-          syncedAt: repo.lastSyncedAtMs == null
-              ? null
-              : DateTime.fromMillisecondsSinceEpoch(repo.lastSyncedAtMs!),
-        ),
-    ],
+    initialRepositories: const <PluginRepositoryEntry>[],
     onAddPluginRepository: (repoUrl) async {
       final result = await repoClient.fetchCatalog(
         repoUrl,
@@ -672,6 +635,7 @@ Future<void> main() async {
       controller: controller,
       supportDirPath: supportDir.path,
       pluginHost: pluginHost,
+      pluginStore: pluginStore,
       credentialStore: credentialStore,
       embeddingIndexer: embeddingIndexer,
       aiStateRepository: aiStateRepository,
@@ -748,6 +712,7 @@ Future<void> _initializeBackground({
   required PlayerController controller,
   required String supportDirPath,
   required PluginHost pluginHost,
+  required DriftPluginStore pluginStore,
   required FileCredentialStore credentialStore,
   required BackgroundEmbeddingIndexer embeddingIndexer,
   required DriftAiStateRepository aiStateRepository,
@@ -755,6 +720,27 @@ Future<void> _initializeBackground({
   required ThumbnailCache thumbnailCache,
   required ArtworkBackfillScheduler artworkBackfill,
 }) async {
+  try {
+    final installedPluginRecords = await pluginStore.allInstalled();
+    for (final record in installedPluginRecords) {
+      final manifest = _manifestFromRecord(record);
+      if (manifest == null) continue;
+      final bundle = PluginArchiveInstaller.rehydrate(
+        manifest: manifest,
+        installDirPath: record.installDirPath,
+      );
+      if (bundle == null) continue;
+      pluginHost.register(await _pluginFromBundle(bundle));
+      pluginHost.setEnabled(record.pluginId, record.enabled);
+    }
+    if (installedPluginRecords.isNotEmpty) {
+      pluginHost.setPriorityOrder([
+        for (final record in installedPluginRecords) record.pluginId,
+      ]);
+    }
+  } catch (error) {
+    debugPrint('Deferred plugin rehydration skipped: $error');
+  }
   try {
     final uiPrefsFile = File(
       '$supportDirPath${Platform.pathSeparator}ui_prefs.json',
