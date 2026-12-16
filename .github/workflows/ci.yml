@@ -5,16 +5,13 @@ on:
   push:
     branches: [main]
     tags:
-      - 'v*' # Triggers the workflow when you push tags like 'v1.0.0'
+      - 'v*'
   pull_request:
     branches: [main]
 
-# Grant permission to create a release and upload assets
 permissions:
   contents: write
 
-# Auto-cancel superseded runs on the same branch/PR so CI never queues stale
-# work behind newer commits.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -24,8 +21,7 @@ env:
 
 jobs:
   # ------------------------------------------------------------------
-  # Analyze + test: runs the full TDD + architecture verification gate,
-  # format check, secret scan, and coverage floor.
+  # Analyze + test
   # ------------------------------------------------------------------
   analyze-and-test:
     runs-on: ubuntu-latest
@@ -75,7 +71,7 @@ jobs:
           ./.agents/skills/tdd-guardrail-enforcer/scripts/verify_all.sh
 
   # ------------------------------------------------------------------
-  # Golden tests: visual regression checks at multiple form factors.
+  # Golden tests
   # ------------------------------------------------------------------
   golden:
     needs: analyze-and-test
@@ -98,17 +94,54 @@ jobs:
         working-directory: packages/app_ui
         run: flutter test test/golden
 
-      - name: Upload golden screenshots on failure
-        if: failure()
+  # ------------------------------------------------------------------
+  # Build Android
+  # ------------------------------------------------------------------
+  build-android:
+    needs: analyze-and-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses 2>&1 | tail -20
+
+      - name: Get Flutter dependencies
+        working-directory: apps/player_app
+        run: flutter pub get
+
+      - name: Extract App Version
+        shell: bash
+        run: |
+          VERSION=$(grep 'version:' apps/player_app/pubspec.yaml | sed 's/version: //' | tr -d '\r' | sed -E 's/\+[0-9]+$//')
+          echo "APP_VERSION=$VERSION" >> $GITHUB_ENV
+
+      - name: Build Android APK (debug on PRs)
+        if: github.event_name != 'push' || !startsWith(github.ref, 'refs/tags/')
+        working-directory: apps/player_app
+        run: flutter build apk --debug --split-per-abi
+
+      - name: Build Android split-per-ABI APKs (release on tags)
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+        working-directory: apps/player_app
+        run: flutter build apk --release --split-per-abi
+
+      - name: Upload Android APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: golden-diff-screenshots
-          path: packages/app_ui/test/goldens/*.png
+          name: android-apk
+          path: apps/player_app/build/app/outputs/flutter-apk/*.apk
           retention-days: 7
+          if-no-files-found: warn
 
   # ------------------------------------------------------------------
-  # Build Android removed: SDK setup hangs on interactive license prompt
-  # in CI. Android APKs are built manually by maintainers.
+  # Build Linux desktop
   # ------------------------------------------------------------------
   build-linux:
     needs: analyze-and-test
@@ -290,15 +323,22 @@ jobs:
           retention-days: 7
 
   # ------------------------------------------------------------------
-  # Release: creates GitHub release from CHANGELOG, uploads all assets.
+  # Release
   # ------------------------------------------------------------------
   release:
-    needs: [build-linux, build-windows, build-macos, build-ios]
+    needs: [build-android, build-linux, build-windows, build-macos, build-ios]
     if: startsWith(github.ref, 'refs/tags/') && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+
+      - name: Download Android artifacts
+        if: needs.build-android.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: release/apks
 
       - name: Download Linux artifact
         if: needs.build-linux.result == 'success'
@@ -357,6 +397,7 @@ jobs:
           update_release_body: true
           files: |
             release/SHA256SUMS.txt
+            release/apks/**/*.apk
             release/linux/**/*.tar.gz
             release/windows/**/*.zip
             release/macos/**/*.zip
