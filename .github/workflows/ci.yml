@@ -107,6 +107,57 @@ jobs:
           retention-days: 7
 
   # ------------------------------------------------------------------
+  # Build Android (APK debug on PRs, split-per-ABI release on tags)
+  # ------------------------------------------------------------------
+  build-android:
+    needs: analyze-and-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android licenses
+        run: |
+          yes | sdkmanager --licenses 2>&1 | tail -5
+          yes | flutter doctor --android-licenses 2>&1 | tail -5
+
+      - name: Get Flutter dependencies
+        working-directory: apps/player_app
+        run: flutter pub get
+
+      - name: Extract App Version
+        shell: bash
+        run: |
+          VERSION=$(grep 'version:' apps/player_app/pubspec.yaml | sed 's/version: //' | tr -d '\r' | sed -E 's/\+[0-9]+$//')
+          echo "APP_VERSION=$VERSION" >> $GITHUB_ENV
+
+      - name: Build Android APK (debug on PRs)
+        if: github.event_name != 'push' || !startsWith(github.ref, 'refs/tags/')
+        working-directory: apps/player_app
+        run: flutter build apk --debug --split-per-abi
+
+      - name: Build Android split-per-ABI APKs (release on tags)
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+        working-directory: apps/player_app
+        run: flutter build apk --release --split-per-abi
+
+      - name: Upload Android APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: apps/player_app/build/app/outputs/flutter-apk/*.apk
+          retention-days: 7
+          if-no-files-found: warn
+
+  # ------------------------------------------------------------------
   # Build Linux desktop
   # ------------------------------------------------------------------
   build-linux:
@@ -247,15 +298,64 @@ jobs:
           retention-days: 7
 
   # ------------------------------------------------------------------
+  # Build iOS (unsigned bundle for distribution)
+  # ------------------------------------------------------------------
+  build-ios:
+    needs: analyze-and-test
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Get Flutter dependencies
+        working-directory: apps/player_app
+        run: flutter pub get
+
+      - name: Extract App Version
+        shell: bash
+        run: |
+          VERSION=$(grep 'version:' apps/player_app/pubspec.yaml | sed 's/version: //' | tr -d '\r' | sed -E 's/\+[0-9]+$//')
+          echo "APP_VERSION=$VERSION" >> $GITHUB_ENV
+
+      - name: Build iOS (unsigned, no codesign)
+        working-directory: apps/player_app
+        run: flutter build ios --release --no-codesign
+
+      - name: Package iOS build
+        run: |
+          cd apps/player_app/build/ios/iphoneos
+          zip -r /tmp/spindle-ios-v${{ env.APP_VERSION }}.zip Runner.app
+          cd /tmp
+
+      - name: Upload iOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build
+          path: /tmp/spindle-ios-v${{ env.APP_VERSION }}.zip
+          retention-days: 7
+
+  # ------------------------------------------------------------------
   # Release: creates GitHub release from CHANGELOG, uploads all assets.
   # ------------------------------------------------------------------
   release:
-    needs: [build-linux, build-windows, build-macos]
+    needs: [build-android, build-linux, build-windows, build-macos, build-ios]
     if: startsWith(github.ref, 'refs/tags/') && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+
+      - name: Download Android artifacts
+        if: needs.build-android.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: release/apks
 
       - name: Download Linux artifact
         if: needs.build-linux.result == 'success'
@@ -277,6 +377,13 @@ jobs:
         with:
           name: macos-build
           path: release/macos
+
+      - name: Download iOS artifact
+        if: needs.build-ios.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: ios-build
+          path: release/ios
 
       - name: Prepare release body from CHANGELOG
         shell: bash
@@ -307,7 +414,9 @@ jobs:
           update_release_body: true
           files: |
             release/SHA256SUMS.txt
+            release/apks/**/*.apk
             release/linux/**/*.tar.gz
             release/windows/**/*.zip
             release/macos/**/*.zip
+            release/ios/**/*.zip
           name: Release ${{ github.ref_name }}
