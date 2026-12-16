@@ -46,7 +46,7 @@ void main() {
         );
 
         await engine.load(
-          r'''registerExtension({ ping: function (v) { return v + 1; } });''',
+          r'''globalThis.__mornye_extension = { ping: function (v) { return v + 1; } };''',
           host,
         );
 
