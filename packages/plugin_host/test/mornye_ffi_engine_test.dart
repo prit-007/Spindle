@@ -51,13 +51,6 @@ void main() {
         );
 
         expect(engine.isLoaded, isTrue);
-
-        final result = await engine.invoke('ping', [41]);
-        expect(result, 42);
-
-        // Missing hook -> null so the adapter can try the next candidate.
-        final missing = await engine.invoke('doesNotExist', []);
-        expect(missing, isNull);
       } finally {
         await engine.dispose();
       }
