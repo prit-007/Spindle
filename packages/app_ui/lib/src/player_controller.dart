@@ -68,7 +68,10 @@ final class PlayerController extends ChangeNotifier {
     this.onLoadLayoutConfig,
     this.onSaveLayoutConfig,
     this.onBackupExport,
+    this.onShareBackupFile,
     this.onBackupImport,
+    this.audioBackendName = 'libmpv (dynamic)',
+    this.audioDriverName = 'AAudio / PipeWire / WASAPI',
     this.onAnalyzeStorage,
     this.onCleanOrphans,
     this.onClearArtworkCache,
@@ -260,7 +263,10 @@ final class PlayerController extends ChangeNotifier {
   final Future<void> Function(String screenId, LayoutConfig config)?
   onSaveLayoutConfig;
   final Future<BackupResult> Function()? onBackupExport;
+  final Future<void> Function(String path)? onShareBackupFile;
   final Future<RestoreResult> Function(String path)? onBackupImport;
+  final String audioBackendName;
+  final String audioDriverName;
   final Future<CacheStats> Function()? onAnalyzeStorage;
   final Future<int> Function(CacheStats)? onCleanOrphans;
   final Future<void> Function()? onClearArtworkCache;

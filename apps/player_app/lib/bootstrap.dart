@@ -301,6 +301,11 @@ Future<void> main() async {
         '${Platform.pathSeparator}backup_$stamp${BackupRepository.extension}',
       );
     },
+    audioDriverName: Platform.isAndroid
+        ? 'AAudio'
+        : (Platform.isLinux
+              ? 'PipeWire / PulseAudio'
+              : (Platform.isWindows ? 'WASAPI' : 'CoreAudio')),
     onBackupImport: backupRepository.importFromFile,
     onSaveAiState: (stateJson) => aiStateRepository.saveModelState(
       stateJson,

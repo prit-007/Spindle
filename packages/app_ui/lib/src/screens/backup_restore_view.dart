@@ -1,6 +1,7 @@
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
+import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus, XFile;
 
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
@@ -25,6 +26,7 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
   bool _loading = false;
   String? _statsError;
   String? _statusMessage;
+  String? _lastExportedPath;
   bool _isSuccess = false;
   final TextEditingController _pathController = TextEditingController();
 
@@ -74,9 +76,13 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
     });
     try {
       final result = await widget.controller.onBackupExport!();
+      if (result.success && result.filePath != null) {
+        await _shareBackupPath(result.filePath!);
+      }
       if (mounted) {
         setState(() {
           _loading = false;
+          _lastExportedPath = result.success ? result.filePath : null;
           _statusMessage = result.error ?? 'Backup exported successfully';
           _isSuccess = result.success;
           if (result.success) {
@@ -93,6 +99,19 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
         });
       }
     }
+  }
+
+  Future<void> _shareBackupPath(String path) async {
+    if (widget.controller.onShareBackupFile != null) {
+      await widget.controller.onShareBackupFile!(path);
+      return;
+    }
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(path)],
+        subject: 'Music Player Backup (.mplaybackup)',
+      ),
+    );
   }
 
   Future<void> _importBackup() async {
@@ -339,6 +358,21 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
                       : const Text('Export Backup'),
                 ),
               ),
+              if (_lastExportedPath != null) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: FButton(
+                    key: const Key('backup_share_btn'),
+                    variant: FButtonVariant.secondary,
+                    prefix: const Icon(FLucideIcons.share2, size: 15),
+                    onPress: _loading
+                        ? null
+                        : () => _shareBackupPath(_lastExportedPath!),
+                    child: const Text('Share / Save Backup (.mplaybackup)'),
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,

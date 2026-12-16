@@ -148,13 +148,21 @@ final class BackupMetadata {
 /// Result of a backup operation.
 final class BackupResult {
   /// Creates a backup result.
-  const BackupResult({required this.success, this.metadata, this.error});
+  const BackupResult({
+    required this.success,
+    this.metadata,
+    this.filePath,
+    this.error,
+  });
 
   /// Whether the backup succeeded.
   final bool success;
 
   /// Metadata about the backup (only valid when [success] is true).
   final BackupMetadata? metadata;
+
+  /// Path to the exported `.mplaybackup` file, when applicable.
+  final String? filePath;
 
   /// Error message (only valid when [success] is false).
   final String? error;
