@@ -654,6 +654,34 @@ void main() {
         },
       );
     });
+
+    test(
+      'restore skips persisted tracks with null URI instead of throwing',
+      () async {
+        repository.checkpoint = PersistedQueue(
+          tracks: [
+            const Track(
+              id: 'zzlQKvx',
+              title: 'Expired Remote',
+              artist: 'Remote',
+            ),
+            Track(
+              id: 'local-1',
+              title: 'Local Track',
+              artist: 'Local',
+              uri: Uri.parse('file:///music/local.flac'),
+            ),
+          ],
+          activeIndex: 1,
+          position: const Duration(seconds: 12),
+        );
+
+        final ok = await coordinator.restore();
+        expect(ok, isTrue);
+        expect(coordinator.queue.snapshot.tracks.map((t) => t.id), ['local-1']);
+        expect(coordinator.queue.snapshot.currentIndex, 0);
+      },
+    );
   });
 }
 

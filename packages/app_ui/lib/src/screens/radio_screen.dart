@@ -6,7 +6,9 @@ import 'package:forui/forui.dart';
 
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
+import 'package:app_ui/src/widgets/immersive_marquee.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
+import 'package:app_ui/src/window_size_class.dart';
 
 /// Live Radio screen — manages and plays live stream tracks ([isLiveStream]).
 ///
@@ -18,29 +20,78 @@ import 'package:app_ui/src/widgets/track_artwork.dart';
 /// plugin callbacks, with genre/country/bitrate filtering and one-tap add to
 /// library.
 class RadioScreen extends StatefulWidget {
-  const RadioScreen({required this.controller, super.key});
+  const RadioScreen({required this.controller, this.onFindTrack, super.key});
 
   final PlayerController controller;
+  final ValueChanged<String>? onFindTrack;
 
   @override
   State<RadioScreen> createState() => _RadioScreenState();
 }
 
 class _RadioScreenState extends State<RadioScreen> {
+  static const List<String> _quickGenres = <String>[
+    'Favorites',
+    'Trending',
+    'Lo-Fi',
+    'Jazz',
+    'Classical',
+    'Bollywood',
+    'Ambient',
+    'Electronic',
+  ];
+
+  static const List<({String label, String? code})> _regions = [
+    (label: 'All Regions', code: null),
+    (label: 'India', code: 'in'),
+    (label: 'US', code: 'us'),
+    (label: 'UK', code: 'gb'),
+    (label: 'Germany', code: 'de'),
+    (label: 'Japan', code: 'jp'),
+    (label: 'France', code: 'fr'),
+    (label: 'Brazil', code: 'br'),
+  ];
+
   final _genreController = TextEditingController();
   final _countryController = TextEditingController();
   final _bitrateController = TextEditingController();
+  final _manualNameController = TextEditingController();
+  final _manualUrlController = TextEditingController();
+  final _manualScanSourceController = TextEditingController();
+  final Set<String> _favoriteIds = <String>{};
+  String _selectedQuickPill = 'Trending';
+  bool _filtersExpanded = true;
+  bool _showManualEntry = false;
+  String? _manualError;
   String? _scanGenre;
   String? _scanCountry;
   int? _scanBitrate;
   String? _scanError;
-  bool _showScanResults = false;
+  bool _showScanResults = true;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.controller.radioStations.isEmpty &&
+        !widget.controller.isScanningRadio &&
+        (widget.controller.onScanRadioStations != null ||
+            widget.controller.onScanCustomRadioUrl != null)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(_scanRadioStations());
+        }
+      });
+    }
+  }
 
   @override
   void dispose() {
     _genreController.dispose();
     _countryController.dispose();
     _bitrateController.dispose();
+    _manualNameController.dispose();
+    _manualUrlController.dispose();
+    _manualScanSourceController.dispose();
     super.dispose();
   }
 
@@ -61,33 +112,249 @@ class _RadioScreenState extends State<RadioScreen> {
           padding: const EdgeInsets.all(16),
           children: [
             // Header
-            Text(
-              'Live Radio',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-                color: colors.foreground,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Stream live radio from your configured stations.',
-              style: TextStyle(fontSize: 13, color: colors.mutedForeground),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Live Radio',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: colors.foreground,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Auto-scanned live stations and custom directories.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: colors.mutedForeground,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                FButton(
+                  key: const Key('radio_add_manual_btn'),
+                  variant: _showManualEntry
+                      ? FButtonVariant.primary
+                      : FButtonVariant.outline,
+                  size: FButtonSizeVariant.xs,
+                  prefix: const Icon(FLucideIcons.plus, size: 14),
+                  onPress: () =>
+                      setState(() => _showManualEntry = !_showManualEntry),
+                  child: const Text('Add Manual'),
+                ),
+              ],
             ),
             const SizedBox(height: 16),
 
-            // Currently playing info
-            if (currentTrack != null && currentTrack.isLiveStream) ...[
-              _CurrentStreamCard(
-                controller: widget.controller,
-                track: currentTrack,
+            if (_showManualEntry) ...[
+              DecoratedBox(
+                key: const Key('radio_manual_entry_panel'),
+                decoration: BoxDecoration(
+                  color: colors.secondary,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: colors.border, width: 1),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Add Stream or Scan Source',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: colors.foreground,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      FTextField(
+                        key: const Key('radio_manual_name_field'),
+                        control: FTextFieldControl.managed(
+                          controller: _manualNameController,
+                        ),
+                        hint: 'Station name (e.g. Groove Salad)',
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FTextField(
+                              key: const Key('radio_manual_url_field'),
+                              control: FTextFieldControl.managed(
+                                controller: _manualUrlController,
+                              ),
+                              hint: 'Stream URL (https://...)',
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          FButton(
+                            key: const Key('radio_manual_add_station_btn'),
+                            variant: FButtonVariant.primary,
+                            size: FButtonSizeVariant.sm,
+                            onPress: _addManualStation,
+                            child: const Text('Add & Play'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FTextField(
+                              key: const Key('radio_manual_scan_url_field'),
+                              control: FTextFieldControl.managed(
+                                controller: _manualScanSourceController,
+                              ),
+                              hint: 'Scan directory URL (.m3u, .pls, JSON)',
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          FButton(
+                            key: const Key('radio_manual_add_source_btn'),
+                            variant: FButtonVariant.outline,
+                            size: FButtonSizeVariant.sm,
+                            onPress: _addManualScanSource,
+                            child: const Text('Add Source'),
+                          ),
+                        ],
+                      ),
+                      if (widget.controller.customRadioScanUrls.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final src
+                                in widget.controller.customRadioScanUrls)
+                              FButton(
+                                variant: FButtonVariant.secondary,
+                                size: FButtonSizeVariant.xs,
+                                suffix: const Icon(FLucideIcons.x, size: 12),
+                                onPress: () => widget.controller
+                                    .removeCustomRadioScanUrl(src),
+                                child: Text(
+                                  src.host.isNotEmpty
+                                      ? src.host
+                                      : src.toString(),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                      if (_manualError != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          _manualError!,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colors.destructive,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               ),
               const SizedBox(height: 16),
             ],
 
-            // Station scanning section
+            // ON AIR pinned banner
+            if (currentTrack != null && currentTrack.isLiveStream) ...[
+              _CurrentStreamCard(
+                controller: widget.controller,
+                track: currentTrack,
+                onFindTrack: widget.onFindTrack,
+              ),
+              const SizedBox(height: 16),
+            ],
+
+            // 44dp Quick-Tune Genre Pill Strip
+            SizedBox(
+              height: 44,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: _quickGenres.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final label = _quickGenres[index];
+                  final selected = _selectedQuickPill == label;
+                  return FButton(
+                    key: Key('radio_genre_pill_${label.toLowerCase()}'),
+                    variant: selected
+                        ? FButtonVariant.primary
+                        : FButtonVariant.outline,
+                    size: FButtonSizeVariant.sm,
+                    onPress: () {
+                      setState(() {
+                        _selectedQuickPill = label;
+                        if (label != 'Favorites' && label != 'Trending') {
+                          _scanGenre = label.toLowerCase();
+                          _genreController.text = _scanGenre!;
+                        } else if (label == 'Trending') {
+                          _scanGenre = null;
+                          _genreController.clear();
+                        }
+                      });
+                      if (label != 'Favorites') {
+                        unawaited(_scanRadioStations());
+                      }
+                    },
+                    child: Text(label),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 8),
+
+            // 38dp Quick Region / Country Selector
+            SizedBox(
+              height: 38,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: _regions.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final region = _regions[index];
+                  final selected =
+                      (_scanCountry?.toLowerCase() ?? '') ==
+                      (region.code ?? '');
+                  return FButton(
+                    key: Key('radio_region_${region.code ?? 'all'}'),
+                    variant: selected
+                        ? FButtonVariant.secondary
+                        : FButtonVariant.ghost,
+                    size: FButtonSizeVariant.xs,
+                    onPress: () {
+                      setState(() {
+                        _scanCountry = region.code;
+                        if (region.code == null) {
+                          _countryController.clear();
+                        } else {
+                          _countryController.text = region.code!;
+                        }
+                      });
+                      unawaited(_scanRadioStations());
+                    },
+                    child: Text(region.label),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // Station scanning section (FCollapsible filter drawer)
             _ScanControls(
               controller: widget.controller,
+              expanded: _filtersExpanded,
+              onToggleExpanded: () =>
+                  setState(() => _filtersExpanded = !_filtersExpanded),
               isScanning: widget.controller.isScanningRadio,
               genre: _scanGenre,
               country: _scanCountry,
@@ -112,6 +379,48 @@ class _RadioScreenState extends State<RadioScreen> {
               ),
             ],
             const SizedBox(height: 16),
+
+            // Pinned Favorites strip
+            if (_favoriteIds.isNotEmpty) ...[
+              Text(
+                'Pinned Favorites',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: colors.mutedForeground,
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 52,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: liveTracks
+                      .where((t) => _favoriteIds.contains(t.id))
+                      .length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (context, idx) {
+                    final favs = liveTracks
+                        .where((t) => _favoriteIds.contains(t.id))
+                        .toList(growable: false);
+                    final fav = favs[idx];
+                    return FButton(
+                      variant: FButtonVariant.secondary,
+                      size: FButtonSizeVariant.sm,
+                      prefix: const Icon(FLucideIcons.star, size: 14),
+                      onPress: () =>
+                          unawaited(widget.controller.playTracks([fav])),
+                      child: Text(
+                        fav.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
 
             if (_showScanResults && scanned.isNotEmpty) ...[
               Text(
@@ -176,12 +485,32 @@ class _RadioScreenState extends State<RadioScreen> {
                 ),
               )
             else
-              ...liveTracks.map(
-                (track) => _StationTile(
-                  controller: widget.controller,
-                  track: track,
-                  isPlaying: isCurrentLive && currentTrack.id == track.id,
-                ),
+              ListView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                padding: EdgeInsets.zero,
+                itemExtent:
+                    consoleLayoutClassFor(MediaQuery.sizeOf(context)) ==
+                        ConsoleLayoutClass.compactLandscape
+                    ? 60
+                    : 68,
+                itemCount: liveTracks.length,
+                itemBuilder: (context, index) {
+                  final track = liveTracks[index];
+                  return _StationTile(
+                    controller: widget.controller,
+                    track: track,
+                    isPlaying: isCurrentLive && currentTrack.id == track.id,
+                    isFavorite: _favoriteIds.contains(track.id),
+                    onToggleFavorite: () {
+                      setState(() {
+                        if (!_favoriteIds.add(track.id)) {
+                          _favoriteIds.remove(track.id);
+                        }
+                      });
+                    },
+                  );
+                },
               ),
 
             const SizedBox(height: 24),
@@ -211,6 +540,33 @@ class _RadioScreenState extends State<RadioScreen> {
         );
       },
     );
+  }
+
+  Future<void> _addManualStation() async {
+    final uri = Uri.tryParse(_manualUrlController.text.trim());
+    if (uri == null || !uri.hasScheme) {
+      setState(() => _manualError = 'Enter a valid http/https stream URL.');
+      return;
+    }
+    setState(() => _manualError = null);
+    await widget.controller.addManualRadioStation(
+      title: _manualNameController.text.trim(),
+      streamUrl: uri,
+    );
+    _manualNameController.clear();
+    _manualUrlController.clear();
+  }
+
+  Future<void> _addManualScanSource() async {
+    final uri = Uri.tryParse(_manualScanSourceController.text.trim());
+    if (uri == null || !uri.hasScheme) {
+      setState(() => _manualError = 'Enter a valid directory URL.');
+      return;
+    }
+    setState(() => _manualError = null);
+    widget.controller.addCustomRadioScanUrl(uri);
+    _manualScanSourceController.clear();
+    await _scanRadioStations();
   }
 
   Future<void> _scanRadioStations() async {
@@ -273,6 +629,8 @@ class _RadioScreenState extends State<RadioScreen> {
 class _ScanControls extends StatelessWidget {
   const _ScanControls({
     required this.controller,
+    required this.expanded,
+    required this.onToggleExpanded,
     required this.isScanning,
     required this.genre,
     required this.country,
@@ -289,6 +647,8 @@ class _ScanControls extends StatelessWidget {
   });
 
   final PlayerController controller;
+  final bool expanded;
+  final VoidCallback onToggleExpanded;
   final bool isScanning;
   final String? genre;
   final String? country;
@@ -332,6 +692,20 @@ class _ScanControls extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               GestureDetector(
+                onTap: onToggleExpanded,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Icon(
+                    expanded
+                        ? FLucideIcons.chevronUp
+                        : FLucideIcons.slidersHorizontal,
+                    size: 16,
+                    color: colors.mutedForeground,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              GestureDetector(
                 onTap: onToggleResults,
                 child: Text(
                   isScanning ? 'Scanning…' : 'Results',
@@ -344,79 +718,87 @@ class _ScanControls extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final genreField = FTextField(
-                control: FTextFieldControl.managed(
-                  controller: genreController,
-                  onChange: (v) => onGenreChanged(v.text),
+          FCollapsible(
+            value: expanded ? 1.0 : 0.0,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 12),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final genreField = FTextField(
+                      control: FTextFieldControl.managed(
+                        controller: genreController,
+                        onChange: (v) => onGenreChanged(v.text),
+                      ),
+                      hint: 'Genre (e.g. jazz, rock)',
+                    );
+                    final countryField = FTextField(
+                      control: FTextFieldControl.managed(
+                        controller: countryController,
+                        onChange: (v) => onCountryChanged(v.text),
+                      ),
+                      hint: 'Country (e.g. us, uk)',
+                    );
+                    if (constraints.maxWidth < 460) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          genreField,
+                          const SizedBox(height: 10),
+                          countryField,
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(child: genreField),
+                        const SizedBox(width: 8),
+                        Expanded(child: countryField),
+                      ],
+                    );
+                  },
                 ),
-                hint: 'Genre (e.g. jazz, rock)',
-              );
-              final countryField = FTextField(
-                control: FTextFieldControl.managed(
-                  controller: countryController,
-                  onChange: (v) => onCountryChanged(v.text),
-                ),
-                hint: 'Country (e.g. us, uk)',
-              );
-              if (constraints.maxWidth < 460) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                const SizedBox(height: 12),
+                Row(
                   children: [
-                    genreField,
-                    const SizedBox(height: 10),
-                    countryField,
+                    Expanded(
+                      child: FTextField(
+                        control: FTextFieldControl.managed(
+                          controller: bitrateController,
+                          onChange: (v) => onBitrateChanged(v.text),
+                        ),
+                        hint: 'Min bitrate (kbps)',
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 88,
+                      child: FButton(
+                        key: const Key('radio_scan_btn'),
+                        variant: FButtonVariant.primary,
+                        onPress: isScanning ? null : onScan,
+                        child: isScanning
+                            ? const FCircularProgress()
+                            : const Text('Scan'),
+                      ),
+                    ),
                   ],
-                );
-              }
-              return Row(
-                children: [
-                  Expanded(child: genreField),
-                  const SizedBox(width: 8),
-                  Expanded(child: countryField),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: FTextField(
-                  control: FTextFieldControl.managed(
-                    controller: bitrateController,
-                    onChange: (v) => onBitrateChanged(v.text),
+                ),
+                if (hasFilters) ...[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FButton(
+                      variant: FButtonVariant.ghost,
+                      onPress: onClearFilters,
+                      child: const Text('Clear filters'),
+                    ),
                   ),
-                  hint: 'Min bitrate (kbps)',
-                ),
-              ),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 88,
-                child: FButton(
-                  key: const Key('radio_scan_btn'),
-                  variant: FButtonVariant.primary,
-                  onPress: isScanning ? null : onScan,
-                  child: isScanning
-                      ? const FCircularProgress()
-                      : const Text('Scan'),
-                ),
-              ),
-            ],
-          ),
-          if (hasFilters) ...[
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: FButton(
-                variant: FButtonVariant.ghost,
-                onPress: onClearFilters,
-                child: const Text('Clear filters'),
-              ),
+                ],
+              ],
             ),
-          ],
+          ),
         ],
       ),
     );
@@ -518,130 +900,243 @@ class _ScanStationTile extends StatelessWidget {
 
 /// Card showing the currently playing live stream.
 class _CurrentStreamCard extends StatelessWidget {
-  const _CurrentStreamCard({required this.controller, required this.track});
+  const _CurrentStreamCard({
+    required this.controller,
+    required this.track,
+    this.onFindTrack,
+  });
 
   final PlayerController controller;
   final Track track;
+  final ValueChanged<String>? onFindTrack;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     final isPlaying =
         controller.isPlaying && controller.currentTrack?.id == track.id;
+    final icyText = track.artist.trim().isNotEmpty
+        ? track.artist.trim()
+        : 'LIVE STREAM';
+    final isCompactLandscape =
+        consoleLayoutClassFor(MediaQuery.sizeOf(context)) ==
+        ConsoleLayoutClass.compactLandscape;
 
-    return GlassSurface(
-      borderRadius: BorderRadius.circular(16),
-      accentBorderColor: colors.primary.withValues(alpha: 0.3),
-      opacity: 0.72,
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: colors.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
+    if (isCompactLandscape) {
+      return DecoratedBox(
+        key: const Key('radio_on_air_banner'),
+        decoration: BoxDecoration(
+          color: colors.muted,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: colors.border, width: 1),
+        ),
+        child: SizedBox(
+          height: 48,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isPlaying ? colors.primary : colors.mutedForeground,
+                  ),
                 ),
-                child: Icon(
-                  FLucideIcons.radio,
-                  color: colors.primary,
-                  size: 20,
+                const SizedBox(width: 6),
+                Text(
+                  'ON AIR',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.8,
+                    color: colors.primary,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      track.title,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: colors.foreground,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '${track.title} • $icyText',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: colors.foreground,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'LIVE STREAM',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.5,
-                        color: colors.primary,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              FButton(
-                key: const Key('radio_play_pause_btn'),
-                size: FButtonSizeVariant.sm,
-                variant: isPlaying
-                    ? FButtonVariant.destructive
-                    : FButtonVariant.primary,
-                onPress: () {
-                  if (isPlaying) {
-                    unawaited(controller.togglePlay());
-                  } else {
-                    unawaited(controller.playTracks([track]));
-                  }
-                },
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      isPlaying
-                          ? FLucideIcons.stopCircle
-                          : FLucideIcons.playCircle,
-                      size: 14,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      isPlaying ? 'Stop' : 'Play',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ],
+                if (icyText != 'LIVE STREAM' && onFindTrack != null) ...[
+                  const SizedBox(width: 8),
+                  FButton(
+                    key: const Key('radio_find_track_btn'),
+                    size: FButtonSizeVariant.xs,
+                    variant: FButtonVariant.outline,
+                    onPress: () => onFindTrack!(icyText),
+                    child: const Text('Find Track'),
+                  ),
+                ],
+                const SizedBox(width: 6),
+                FButton.icon(
+                  variant: FButtonVariant.ghost,
+                  onPress: () => controller.togglePlay(),
+                  child: Icon(
+                    isPlaying ? FLucideIcons.pause : FLucideIcons.play,
+                    size: 16,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: 12),
-          // Stream metadata
-          Row(
-            children: [
-              if (track.format != null)
-                _StreamInfoChip(
-                  label: track.format!.toUpperCase(),
-                  color: colors.primary,
+        ),
+      );
+    }
+
+    return DecoratedBox(
+      key: const Key('radio_on_air_banner'),
+      decoration: BoxDecoration(
+        color: colors.muted,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colors.border, width: 1),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isPlaying ? colors.primary : colors.mutedForeground,
+                  ),
                 ),
-              if (track.bitrate != null)
-                _StreamInfoChip(
-                  label: '${track.bitrate} kbps',
-                  color: colors.primary,
+                const SizedBox(width: 6),
+                Text(
+                  'ON AIR',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.8,
+                    color: colors.primary,
+                  ),
                 ),
-              if (track.sampleRate != null)
-                _StreamInfoChip(
-                  label:
-                      '${(track.sampleRate! / 1000).toStringAsFixed(track.sampleRate! % 1000 == 0 ? 0 : 1)} kHz',
-                  color: colors.primary,
+                const Spacer(),
+                if (icyText != 'LIVE STREAM' && onFindTrack != null)
+                  FButton(
+                    key: const Key('radio_find_track_btn'),
+                    size: FButtonSizeVariant.xs,
+                    variant: FButtonVariant.outline,
+                    onPress: () => onFindTrack!(icyText),
+                    child: const Text('Find Track'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: colors.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    FLucideIcons.radio,
+                    color: colors.primary,
+                    size: 20,
+                  ),
                 ),
-              if (track.duration > Duration.zero)
-                _StreamInfoChip(
-                  label:
-                      '${track.duration.inMinutes}:${track.duration.inSeconds.remainder(60).toString().padLeft(2, '0')}',
-                  color: colors.primary,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        track.title,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: colors.foreground,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      ImmersiveMarquee(
+                        text: icyText,
+                        fadeColor: colors.muted,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colors.mutedForeground,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-            ],
-          ),
-        ],
+                const SizedBox(width: 8),
+                FButton(
+                  key: const Key('radio_play_pause_btn'),
+                  size: FButtonSizeVariant.sm,
+                  variant: isPlaying
+                      ? FButtonVariant.destructive
+                      : FButtonVariant.primary,
+                  onPress: () {
+                    if (isPlaying) {
+                      unawaited(controller.togglePlay());
+                    } else {
+                      unawaited(controller.playTracks([track]));
+                    }
+                  },
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isPlaying
+                            ? FLucideIcons.stopCircle
+                            : FLucideIcons.playCircle,
+                        size: 14,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        isPlaying ? 'Stop' : 'Play',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                if (track.format != null)
+                  _StreamInfoChip(
+                    label: track.format!.toUpperCase(),
+                    color: colors.primary,
+                  ),
+                if (track.bitrate != null)
+                  _StreamInfoChip(
+                    label: '${track.bitrate} kbps',
+                    color: colors.primary,
+                  ),
+                if (track.sampleRate != null)
+                  _StreamInfoChip(
+                    label:
+                        '${(track.sampleRate! / 1000).toStringAsFixed(track.sampleRate! % 1000 == 0 ? 0 : 1)} kHz',
+                    color: colors.primary,
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -681,48 +1176,91 @@ class _StationTile extends StatelessWidget {
     required this.controller,
     required this.track,
     required this.isPlaying,
+    required this.isFavorite,
+    required this.onToggleFavorite,
   });
 
   final PlayerController controller;
   final Track track;
   final bool isPlaying;
+  final bool isFavorite;
+  final VoidCallback onToggleFavorite;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
+    final subtitle = [
+      if ((track.genre ?? '').isNotEmpty) track.genre!,
+      if (track.artist.isNotEmpty) track.artist,
+    ].join(' • ');
 
-    return FTile(
+    return SizedBox(
       key: Key('radio_station_${track.id}'),
-      prefix: TrackArtwork(
-        uri: track.artworkUri,
-        thumbnailUri: track.thumbnailUri,
-        size: 44,
-        borderRadius: 8,
-        active: isPlaying,
-        colorSeed: track.album ?? track.artist,
-      ),
-      title: Text(
-        track.title,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w600,
-          color: isPlaying ? colors.primary : colors.foreground,
-        ),
-      ),
-      subtitle: track.artist.isNotEmpty
-          ? Text(
-              track.artist,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: colors.mutedForeground),
-            )
-          : null,
-      suffix: Row(
-        mainAxisSize: MainAxisSize.min,
+      height: 68,
+      child: Row(
         children: [
-          if (track.format != null)
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => unawaited(controller.playTracks([track])),
+              child: Row(
+                children: [
+                  TrackArtwork(
+                    uri: track.artworkUri,
+                    thumbnailUri: track.thumbnailUri,
+                    size: 44,
+                    borderRadius: 8,
+                    active: isPlaying,
+                    colorSeed: track.album ?? track.artist,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          track.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: isPlaying
+                                ? colors.primary
+                                : colors.foreground,
+                          ),
+                        ),
+                        if (subtitle.isNotEmpty)
+                          Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: colors.mutedForeground,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (track.bitrate != null) ...[
+            const SizedBox(width: 6),
+            Text(
+              '${track.bitrate}k',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: colors.mutedForeground,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ] else if (track.format != null) ...[
+            const SizedBox(width: 6),
             Text(
               track.format!.toUpperCase(),
               style: TextStyle(
@@ -731,30 +1269,23 @@ class _StationTile extends StatelessWidget {
                 color: colors.mutedForeground,
               ),
             ),
-          const SizedBox(width: 8),
-          FButton.icon(
-            size: FButtonSizeVariant.xs,
-            variant: isPlaying
-                ? FButtonVariant.destructive
-                : FButtonVariant.ghost,
-            onPress: () {
-              if (isPlaying) {
-                unawaited(controller.togglePlay());
-              } else {
-                unawaited(controller.playTracks([track]));
-              }
-            },
-            child: Icon(
-              isPlaying ? FLucideIcons.stopCircle : FLucideIcons.playCircle,
-              size: 14,
+          ],
+          SizedBox(
+            width: 48,
+            height: 48,
+            child: FButton.icon(
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.xs,
+              onPress: onToggleFavorite,
+              child: Icon(
+                FLucideIcons.star,
+                size: 16,
+                color: isFavorite ? colors.primary : colors.mutedForeground,
+              ),
             ),
           ),
         ],
       ),
-      selected: isPlaying,
-      onPress: () {
-        unawaited(controller.playTracks([track]));
-      },
     );
   }
 }

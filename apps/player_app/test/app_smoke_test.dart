@@ -7,6 +7,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(MusicPlayerApp), findsOneWidget);
-    expect(find.text('YOUR COLLECTION'), findsOneWidget);
+    expect(find.text('Home'), findsWidgets);
   });
 }

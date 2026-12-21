@@ -1,10 +1,11 @@
 import 'dart:async';
 
 import 'package:app_ui/src/logging/app_logger.dart';
-import 'package:app_ui/src/theme/now_playing_palette.dart';
 import 'package:app_ui/src/widgets/audio_equalizer_bars.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
+import 'package:app_ui/src/widgets/karaoke_lyric_line.dart';
 import 'package:app_ui/src/widgets/lyrics_share_dialog.dart';
+import 'package:app_ui/src/widgets/morphing_squircle_indicator.dart';
 import 'package:app_ui/src/widgets/studio_skeleton.dart';
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/rendering.dart';
@@ -134,22 +135,7 @@ class _LyricsSquircleLoaderState extends State<LyricsSquircleLoader>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: SizedBox(
-                    width: 32,
-                    height: 32,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.primary,
-                        border: Border.all(
-                          color: colors.primary.withValues(alpha: 0.35),
-                          width: 1.5,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+                MorphingSquircleIndicator(size: 30, color: colors.primary),
                 const SizedBox(height: 10),
                 Text(
                   'Loading lyrics',
@@ -313,12 +299,33 @@ class _LyricsViewState extends State<LyricsView> {
   bool _manualScrollPaused = false;
   bool _showSyncControls = false;
   Timer? _resumeAutoFollowTimer;
+  Timer? _offsetRepeatTimer;
+  bool _focusMode = false;
+  int? _verseActionIndex;
+  late final ValueNotifier<Duration> _livePositionNotifier =
+      ValueNotifier<Duration>(_effectivePosition);
 
   @override
   void dispose() {
     _resumeAutoFollowTimer?.cancel();
+    _offsetRepeatTimer?.cancel();
+    _livePositionNotifier.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _startOffsetRepeat(Duration step) {
+    _offsetRepeatTimer?.cancel();
+    _offsetRepeatTimer = Timer.periodic(const Duration(milliseconds: 150), (_) {
+      if (!mounted) return;
+      HapticFeedback.selectionClick();
+      widget.onNudgeOffset?.call(step);
+    });
+  }
+
+  void _stopOffsetRepeat() {
+    _offsetRepeatTimer?.cancel();
+    _offsetRepeatTimer = null;
   }
 
   void _scrollToActiveLine(int activeIndex) {
@@ -337,13 +344,21 @@ class _LyricsViewState extends State<LyricsView> {
   }
 
   void _pauseAutoFollow() {
-    _manualScrollPaused = true;
+    if (!_manualScrollPaused) {
+      setState(() => _manualScrollPaused = true);
+    }
     _resumeAutoFollowTimer?.cancel();
-    _resumeAutoFollowTimer = Timer(const Duration(seconds: 3), () {
+    _resumeAutoFollowTimer = Timer(const Duration(milliseconds: 4500), () {
       if (!mounted) return;
-      _manualScrollPaused = false;
+      setState(() => _manualScrollPaused = false);
       _scrollToActiveLine(_lastActiveIndex);
     });
+  }
+
+  void _resumeAutoFollowNow() {
+    _resumeAutoFollowTimer?.cancel();
+    setState(() => _manualScrollPaused = false);
+    _scrollToActiveLine(_lastActiveIndex);
   }
 
   Future<void> _openManualSearchDialog(BuildContext context) async {
@@ -394,6 +409,7 @@ class _LyricsViewState extends State<LyricsView> {
   @override
   void didUpdateWidget(LyricsView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _livePositionNotifier.value = _effectivePosition;
     final lines = widget.lyrics?.lines ?? const <LyricLine>[];
     // Evict stale line keys for indices beyond the current line count so the
     // map does not grow unboundedly across track changes.
@@ -533,235 +549,434 @@ class _LyricsViewState extends State<LyricsView> {
             // Lyrics actions header: share is always available for synced lines;
             // sync / display-mode / text-size controls appear with the offset
             // callbacks, as before.
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  if (widget.onNudgeOffset != null) ...[
-                    FButton(
-                      key: const Key('lyrics_sync_toggle'),
-                      size: FButtonSizeVariant.xs,
-                      mainAxisSize: MainAxisSize.min,
-                      variant: showOffset
-                          ? FButtonVariant.primary
-                          : FButtonVariant.ghost,
-                      onPress: () => setState(
-                        () => _showSyncControls = !_showSyncControls,
+            if (!_focusMode)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (widget.onNudgeOffset != null) ...[
+                      FButton(
+                        key: const Key('lyrics_sync_toggle'),
+                        size: FButtonSizeVariant.xs,
+                        mainAxisSize: MainAxisSize.min,
+                        variant: showOffset
+                            ? FButtonVariant.primary
+                            : FButtonVariant.ghost,
+                        onPress: () => setState(
+                          () => _showSyncControls = !_showSyncControls,
+                        ),
+                        child: Text(
+                          offsetMs == 0
+                              ? 'Sync'
+                              : 'Sync $offsetSign${(offsetMs / 1000).toStringAsFixed(1)}s',
+                        ),
                       ),
-                      child: Text(
-                        offsetMs == 0
-                            ? 'Sync'
-                            : 'Sync $offsetSign${(offsetMs / 1000).toStringAsFixed(1)}s',
-                      ),
-                    ),
-                    // Display mode segmented control (Original / Romanized / Translated)
-                    // Only shown when romanized or translated data exists for this track.
-                    Builder(
-                      builder: (context) {
-                        final lines = widget.lyrics?.lines ?? const [];
-                        final hasRomanized = lines.any(
-                          (l) =>
-                              l.romanized != null &&
-                              l.romanized!.trim().isNotEmpty,
-                        );
-                        final hasTranslated = lines.any(
-                          (l) =>
-                              l.translated != null &&
-                              l.translated!.trim().isNotEmpty,
-                        );
-                        if (!hasRomanized && !hasTranslated) {
-                          return const SizedBox.shrink();
-                        }
-                        final effectiveMode = switch (widget.displayMode) {
-                          LyricsDisplayMode.romanized when !hasRomanized =>
-                            LyricsDisplayMode.original,
-                          LyricsDisplayMode.translated when !hasTranslated =>
-                            LyricsDisplayMode.original,
-                          _ => widget.displayMode,
-                        };
-                        Widget segButton({
-                          required Key key,
-                          required String label,
-                          required LyricsDisplayMode mode,
-                        }) {
-                          final selected = effectiveMode == mode;
-                          return FButton(
-                            key: key,
-                            size: FButtonSizeVariant.xs,
-                            mainAxisSize: MainAxisSize.min,
-                            variant: selected
-                                ? FButtonVariant.primary
-                                : FButtonVariant.outline,
-                            onPress: widget.onDisplayModeChanged == null
-                                ? null
-                                : () => widget.onDisplayModeChanged!(mode),
-                            child: Text(label),
+                      // Display mode segmented control (Original / Romanized / Translated)
+                      // Only shown when romanized or translated data exists for this track.
+                      Builder(
+                        builder: (context) {
+                          final lines = widget.lyrics?.lines ?? const [];
+                          final hasRomanized = lines.any(
+                            (l) =>
+                                l.romanized != null &&
+                                l.romanized!.trim().isNotEmpty,
                           );
-                        }
+                          final hasTranslated = lines.any(
+                            (l) =>
+                                l.translated != null &&
+                                l.translated!.trim().isNotEmpty,
+                          );
+                          if (!hasRomanized && !hasTranslated) {
+                            return const SizedBox.shrink();
+                          }
+                          final effectiveMode = switch (widget.displayMode) {
+                            LyricsDisplayMode.romanized when !hasRomanized =>
+                              LyricsDisplayMode.original,
+                            LyricsDisplayMode.translated when !hasTranslated =>
+                              LyricsDisplayMode.original,
+                            _ => widget.displayMode,
+                          };
+                          Widget segButton({
+                            required Key key,
+                            required String label,
+                            required LyricsDisplayMode mode,
+                          }) {
+                            final selected = effectiveMode == mode;
+                            return FButton(
+                              key: key,
+                              size: FButtonSizeVariant.xs,
+                              mainAxisSize: MainAxisSize.min,
+                              variant: selected
+                                  ? FButtonVariant.primary
+                                  : FButtonVariant.outline,
+                              onPress: widget.onDisplayModeChanged == null
+                                  ? null
+                                  : () => widget.onDisplayModeChanged!(mode),
+                              child: Text(label),
+                            );
+                          }
 
-                        return Padding(
-                          padding: const EdgeInsets.only(left: 4, right: 4),
-                          child: Wrap(
-                            key: const Key('lyrics_display_mode_segmented'),
-                            spacing: 4,
-                            children: [
-                              segButton(
-                                key: const Key('lyrics_mode_original'),
-                                label: 'Original',
-                                mode: LyricsDisplayMode.original,
-                              ),
-                              if (hasRomanized)
+                          return Padding(
+                            padding: const EdgeInsets.only(left: 4, right: 4),
+                            child: Wrap(
+                              key: const Key('lyrics_display_mode_segmented'),
+                              spacing: 4,
+                              children: [
                                 segButton(
-                                  key: const Key('lyrics_mode_romanized'),
-                                  label: 'Romanized',
-                                  mode: LyricsDisplayMode.romanized,
+                                  key: const Key('lyrics_mode_original'),
+                                  label: 'Original',
+                                  mode: LyricsDisplayMode.original,
                                 ),
-                              if (hasTranslated)
-                                segButton(
-                                  key: const Key('lyrics_mode_translated'),
-                                  label: 'Translated',
-                                  mode: LyricsDisplayMode.translated,
-                                ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                    // Text size controls
-                    FButton.icon(
-                      key: const Key('lyrics_text_size_decrease'),
-                      size: FButtonSizeVariant.xs,
-                      variant: FButtonVariant.ghost,
-                      onPress: widget.onTextSizeChanged == null
-                          ? null
-                          : () => widget.onTextSizeChanged!(
-                              (widget.textSize - 0.1).clamp(0.5, 2.0),
+                                if (hasRomanized)
+                                  segButton(
+                                    key: const Key('lyrics_mode_romanized'),
+                                    label: 'Romanized',
+                                    mode: LyricsDisplayMode.romanized,
+                                  ),
+                                if (hasTranslated)
+                                  segButton(
+                                    key: const Key('lyrics_mode_translated'),
+                                    label: 'Translated',
+                                    mode: LyricsDisplayMode.translated,
+                                  ),
+                              ],
                             ),
-                      child: const Icon(FLucideIcons.chevronLeft, size: 14),
-                    ),
-                    Text(
-                      '${(widget.textSize * 100).round()}%',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
+                          );
+                        },
                       ),
-                    ),
+                      // Text size controls
+                      FButton.icon(
+                        key: const Key('lyrics_text_size_decrease'),
+                        size: FButtonSizeVariant.xs,
+                        variant: FButtonVariant.ghost,
+                        onPress: widget.onTextSizeChanged == null
+                            ? null
+                            : () => widget.onTextSizeChanged!(
+                                (widget.textSize - 0.1).clamp(0.5, 2.0),
+                              ),
+                        child: const Icon(FLucideIcons.chevronLeft, size: 14),
+                      ),
+                      Text(
+                        '${(widget.textSize * 100).round()}%',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      FButton.icon(
+                        key: const Key('lyrics_text_size_increase'),
+                        size: FButtonSizeVariant.xs,
+                        variant: FButtonVariant.ghost,
+                        onPress: widget.onTextSizeChanged == null
+                            ? null
+                            : () => widget.onTextSizeChanged!(
+                                (widget.textSize + 0.1).clamp(0.5, 2.0),
+                              ),
+                        child: const Icon(FLucideIcons.chevronRight, size: 14),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
                     FButton.icon(
-                      key: const Key('lyrics_text_size_increase'),
+                      key: const Key('lyrics_share_button'),
                       size: FButtonSizeVariant.xs,
                       variant: FButtonVariant.ghost,
-                      onPress: widget.onTextSizeChanged == null
-                          ? null
-                          : () => widget.onTextSizeChanged!(
-                              (widget.textSize + 0.1).clamp(0.5, 2.0),
-                            ),
-                      child: const Icon(FLucideIcons.chevronRight, size: 14),
+                      onPress: _openShareDialog,
+                      child: const Icon(FLucideIcons.share2, size: 14),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 4),
+                    FButton.icon(
+                      key: const Key('lyrics_focus_mode_btn'),
+                      size: FButtonSizeVariant.xs,
+                      variant: FButtonVariant.ghost,
+                      onPress: () => setState(() => _focusMode = true),
+                      child: const Icon(FLucideIcons.maximize2, size: 14),
+                    ),
                   ],
-                  FButton.icon(
-                    key: const Key('lyrics_share_button'),
-                    size: FButtonSizeVariant.xs,
-                    variant: FButtonVariant.ghost,
-                    onPress: _openShareDialog,
-                    child: const Icon(FLucideIcons.share2, size: 14),
-                  ),
-                ],
+                ),
               ),
-            ),
             if (inMusicBreak)
               const Padding(
                 padding: EdgeInsets.only(top: 12, bottom: 4),
                 child: LyricsSquircleLoader(),
               ),
             Expanded(
-              child: NotificationListener<UserScrollNotification>(
-                onNotification: (notification) {
-                  if (notification.direction != ScrollDirection.idle) {
-                    _pauseAutoFollow();
-                  }
-                  return false;
-                },
-                child: ListView.builder(
-                  controller: _scrollController,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 24,
-                  ),
-                  itemCount: lines.length,
-                  itemBuilder: (context, index) {
-                    final line = lines[index];
-                    final active = index == activeIndex;
-                    final isPast = activeIndex >= 0
-                        ? index < activeIndex
-                        : line.start < _effectivePosition;
-                    final key = _lineKeys.putIfAbsent(index, GlobalKey.new);
-
-                    final lineContent = Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        if (active)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 10),
-                            child: AudioEqualizerBars(
-                              isPlaying: true,
-                              color: colors.primary,
-                              size: 14,
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onHorizontalDragEnd: widget.onSeekToLine == null
+                    ? null
+                    : (details) {
+                        final v = details.primaryVelocity ?? 0;
+                        if (lines.isEmpty) return;
+                        if (v < -250) {
+                          final nextIdx = (activeIndex + 1).clamp(
+                            0,
+                            lines.length - 1,
+                          );
+                          HapticFeedback.selectionClick();
+                          widget.onSeekToLine!(lines[nextIdx].start);
+                        } else if (v > 250) {
+                          final prevIdx =
+                              (activeIndex <= 0 ? 0 : activeIndex - 1).clamp(
+                                0,
+                                lines.length - 1,
+                              );
+                          HapticFeedback.selectionClick();
+                          widget.onSeekToLine!(lines[prevIdx].start);
+                        }
+                      },
+                child: Stack(
+                  children: [
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final edgePad = (constraints.maxHeight * 0.36).clamp(
+                          24.0,
+                          240.0,
+                        );
+                        return NotificationListener<UserScrollNotification>(
+                          onNotification: (notification) {
+                            if (notification.direction !=
+                                ScrollDirection.idle) {
+                              _pauseAutoFollow();
+                            }
+                            return false;
+                          },
+                          child: ListView.builder(
+                            controller: _scrollController,
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: edgePad,
                             ),
-                          ),
-                        Expanded(
-                          child: _buildLine(
-                            line,
-                            active: active,
-                            isPast: isPast,
-                            colors: colors,
-                          ),
-                        ),
-                      ],
-                    );
+                            itemCount: lines.length,
+                            itemBuilder: (context, index) {
+                              final line = lines[index];
+                              final active = index == activeIndex;
+                              final key = _lineKeys.putIfAbsent(
+                                index,
+                                GlobalKey.new,
+                              );
 
-                    return GestureDetector(
-                      key: key,
-                      behavior: HitTestBehavior.opaque,
-                      onTap: widget.onSeekToLine == null
-                          ? null
-                          : () {
-                              HapticFeedback.lightImpact();
-                              widget.onSeekToLine!(line.start);
+                              final nextStart = index + 1 < lines.length
+                                  ? lines[index + 1].start
+                                  : null;
+                              final lineEnd = line.end ?? line.start;
+                              final gapDuration = nextStart != null
+                                  ? nextStart - lineEnd
+                                  : Duration.zero;
+                              final inInterludeGap =
+                                  nextStart != null &&
+                                  gapDuration >
+                                      const Duration(milliseconds: 3500) &&
+                                  _effectivePosition > lineEnd &&
+                                  _effectivePosition < nextStart;
+
+                              final karaokeLine = KaraokeLyricLine(
+                                key: key,
+                                line: line,
+                                isActive: active,
+                                positionListenable: _livePositionNotifier,
+                                fontSize:
+                                    (_focusMode ? 25.0 : 22.0) *
+                                    widget.textSize,
+                                displayMode: widget.displayMode,
+                                onTap: widget.onSeekToLine == null
+                                    ? null
+                                    : () {
+                                        if (_verseActionIndex != null) {
+                                          setState(
+                                            () => _verseActionIndex = null,
+                                          );
+                                        }
+                                        widget.onSeekToLine!(line.start);
+                                      },
+                                activeWrapper: (child) => KaraokeSquircle(
+                                  active: true,
+                                  color: colors.primary,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 8,
+                                    horizontal: 10,
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.center,
+                                    children: [
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          right: 10,
+                                        ),
+                                        child: AudioEqualizerBars(
+                                          isPlaying: true,
+                                          color: colors.primary,
+                                          size: 14,
+                                        ),
+                                      ),
+                                      Expanded(child: child),
+                                    ],
+                                  ),
+                                ),
+                              );
+
+                              return GestureDetector(
+                                behavior: HitTestBehavior.translucent,
+                                onLongPress: () {
+                                  HapticFeedback.selectionClick();
+                                  setState(() => _verseActionIndex = index);
+                                },
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (_verseActionIndex == index)
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 6,
+                                        ),
+                                        child: Wrap(
+                                          key: const Key(
+                                            'lyrics_verse_action_bar',
+                                          ),
+                                          spacing: 6,
+                                          runSpacing: 6,
+                                          children: [
+                                            FButton(
+                                              key: const Key(
+                                                'lyrics_verse_copy',
+                                              ),
+                                              size: FButtonSizeVariant.xs,
+                                              variant: FButtonVariant.secondary,
+                                              onPress: () {
+                                                widget.logger?.info(
+                                                  'Lyrics: copied line to clipboard',
+                                                );
+                                                unawaited(
+                                                  Clipboard.setData(
+                                                    ClipboardData(
+                                                      text: line.text,
+                                                    ),
+                                                  ),
+                                                );
+                                                setState(
+                                                  () =>
+                                                      _verseActionIndex = null,
+                                                );
+                                              },
+                                              child: const Text('Copy'),
+                                            ),
+                                            FButton(
+                                              key: const Key(
+                                                'lyrics_verse_share',
+                                              ),
+                                              size: FButtonSizeVariant.xs,
+                                              variant: FButtonVariant.secondary,
+                                              onPress: () {
+                                                setState(
+                                                  () =>
+                                                      _verseActionIndex = null,
+                                                );
+                                                unawaited(_openShareDialog());
+                                              },
+                                              child: const Text('Share'),
+                                            ),
+                                            if (widget.onNudgeOffset != null)
+                                              FButton(
+                                                key: const Key(
+                                                  'lyrics_verse_sync_now',
+                                                ),
+                                                size: FButtonSizeVariant.xs,
+                                                variant: FButtonVariant.primary,
+                                                onPress: () {
+                                                  final delta =
+                                                      _effectivePosition -
+                                                      line.start;
+                                                  widget.onNudgeOffset!(delta);
+                                                  setState(
+                                                    () => _verseActionIndex =
+                                                        null,
+                                                  );
+                                                },
+                                                child: const Text(
+                                                  'Sync Line to Now',
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                    karaokeLine,
+                                    if (inInterludeGap)
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 12,
+                                        ),
+                                        child: Center(
+                                          child: MorphingSquircleIndicator(
+                                            key: ValueKey('interlude_$index'),
+                                            size: 30,
+                                            color: colors.primary,
+                                            isCountdown:
+                                                (nextStart -
+                                                    _effectivePosition) <=
+                                                const Duration(
+                                                  milliseconds: 1500,
+                                                ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              );
                             },
-                      onLongPress: () {
-                        HapticFeedback.selectionClick();
-                        widget.logger?.info('Lyrics: copied line to clipboard');
-                        unawaited(
-                          Clipboard.setData(ClipboardData(text: line.text)),
+                          ),
                         );
                       },
-                      // The active line is wrapped in the smooth continuous-corner
-                      // KaraokeSquircle highlight; inactive lines stay plain.
-                      child: active
-                          ? KaraokeSquircle(
-                              active: true,
-                              color: colors.primary,
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 8,
-                                horizontal: 10,
+                    ),
+                    if (_manualScrollPaused)
+                      Positioned(
+                        left: 16,
+                        right: 16,
+                        bottom: 14,
+                        child: Center(
+                          child: FButton(
+                            key: const Key('lyrics_resume_sync_btn'),
+                            variant: FButtonVariant.secondary,
+                            size: FButtonSizeVariant.sm,
+                            prefix: Container(
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: colors.primary,
                               ),
-                              child: lineContent,
-                            )
-                          : Padding(
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 8,
-                                horizontal: 10,
-                              ),
-                              child: lineContent,
                             ),
-                    );
-                  },
+                            onPress: _resumeAutoFollowNow,
+                            child: Text(
+                              activeIndex >= 0
+                                  ? 'Sync to Now • ${lines[activeIndex].text}'
+                                  : 'Sync to Now',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (_focusMode)
+                      Positioned(
+                        right: 12,
+                        top: 8,
+                        child: FButton(
+                          key: const Key('lyrics_exit_focus_btn'),
+                          size: FButtonSizeVariant.xs,
+                          variant: FButtonVariant.secondary,
+                          prefix: const Icon(FLucideIcons.minimize2, size: 13),
+                          onPress: () => setState(() => _focusMode = false),
+                          child: const Text('Exit Focus'),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
-            if (showOffset) _offsetBar(colors),
+            if (!_focusMode && showOffset) _offsetBar(colors),
           ],
         ),
         Positioned(
@@ -818,15 +1033,21 @@ class _LyricsViewState extends State<LyricsView> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          FButton.icon(
-            key: const Key('lyric_offset_minus'),
-            variant: FButtonVariant.ghost,
-            size: FButtonSizeVariant.xs,
-            onPress: () {
-              HapticFeedback.selectionClick();
-              widget.onNudgeOffset!(const Duration(milliseconds: -100));
-            },
-            child: const Icon(FLucideIcons.minus, size: 14),
+          GestureDetector(
+            onLongPressStart: (_) =>
+                _startOffsetRepeat(const Duration(milliseconds: -250)),
+            onLongPressEnd: (_) => _stopOffsetRepeat(),
+            onLongPressCancel: _stopOffsetRepeat,
+            child: FButton.icon(
+              key: const Key('lyric_offset_minus'),
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.xs,
+              onPress: () {
+                HapticFeedback.selectionClick();
+                widget.onNudgeOffset!(const Duration(milliseconds: -100));
+              },
+              child: const Icon(FLucideIcons.minus, size: 14),
+            ),
           ),
           GestureDetector(
             onTap: () {
@@ -841,15 +1062,21 @@ class _LyricsViewState extends State<LyricsView> {
               ),
             ),
           ),
-          FButton.icon(
-            key: const Key('lyric_offset_plus'),
-            variant: FButtonVariant.ghost,
-            size: FButtonSizeVariant.xs,
-            onPress: () {
-              HapticFeedback.selectionClick();
-              widget.onNudgeOffset!(const Duration(milliseconds: 100));
-            },
-            child: const Icon(FLucideIcons.plus, size: 14),
+          GestureDetector(
+            onLongPressStart: (_) =>
+                _startOffsetRepeat(const Duration(milliseconds: 250)),
+            onLongPressEnd: (_) => _stopOffsetRepeat(),
+            onLongPressCancel: _stopOffsetRepeat,
+            child: FButton.icon(
+              key: const Key('lyric_offset_plus'),
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.xs,
+              onPress: () {
+                HapticFeedback.selectionClick();
+                widget.onNudgeOffset!(const Duration(milliseconds: 100));
+              },
+              child: const Icon(FLucideIcons.plus, size: 14),
+            ),
           ),
         ],
       ),
@@ -881,157 +1108,6 @@ class _LyricsViewState extends State<LyricsView> {
       }
     }
     return active;
-  }
-
-  int _activeWordIndex(LyricLine line) {
-    final pos = _effectivePosition;
-    var active = -1;
-    for (var i = 0; i < line.words.length; i++) {
-      final word = line.words[i];
-      if (word.start <= pos && pos < word.end) {
-        active = i;
-      } else if (word.start > pos) {
-        break;
-      }
-    }
-    return active;
-  }
-
-  Widget _buildLine(
-    LyricLine line, {
-    required bool active,
-    required bool isPast,
-    required FColors colors,
-  }) {
-    final hasWords = line.words.isNotEmpty;
-    final activeWord = active ? _activeWordIndex(line) : -1;
-    final isRtl = _isRtl(line.text);
-    final direction = isRtl ? TextDirection.rtl : TextDirection.ltr;
-    final align = isRtl ? TextAlign.right : TextAlign.left;
-
-    // Text shown for this line under the current display mode.
-    final displayText = _lineDisplayText(line);
-
-    // Supplemental text shown below primary line in withSupplements mode.
-    final supplementText = switch (widget.displayMode) {
-      LyricsDisplayMode.withSupplements => line.romanized ?? line.translated,
-      _ => null,
-    };
-
-    final smallScreenScale = widget.isSmallScreen ? 0.85 : 1.0;
-    final baseFontSize = 17.0 * widget.textSize * smallScreenScale;
-    final activeFontSize = 23.0 * widget.textSize * smallScreenScale;
-    final wordFontSize = 22.0 * widget.textSize * smallScreenScale;
-
-    if (!active || !hasWords) {
-      final inactiveReadable = NowPlayingPalette.inactiveLyricColor(
-        colors.background,
-        colors.primary,
-        preferred: colors.mutedForeground,
-      );
-      final color = active
-          ? colors.foreground
-          : isPast
-          ? inactiveReadable.withValues(alpha: 0.90)
-          : inactiveReadable;
-      final textWidget = AnimatedDefaultTextStyle(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        style: TextStyle(
-          color: color,
-          fontSize: active ? activeFontSize : baseFontSize * 0.92,
-          fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-          height: 1.65,
-          fontFamilyFallback: _fontFallback,
-        ),
-        child: Text(displayText, textDirection: direction, textAlign: align),
-      );
-      if (!active) return textWidget;
-      // The active-line highlight container (KaraokeSquircle) is applied at
-      // the item level, so only the text and its supplement render here.
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          textWidget,
-          if (supplementText != null && supplementText.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                supplementText,
-                style: TextStyle(
-                  fontSize: baseFontSize * 0.65,
-                  fontWeight: FontWeight.w500,
-                  color: colors.primary.withValues(alpha: 0.6),
-                  height: 1.4,
-                  fontFamilyFallback: _fontFallback,
-                ),
-                textDirection: direction,
-                textAlign: align,
-              ),
-            ),
-        ],
-      );
-    }
-
-    final spans = <InlineSpan>[];
-    for (var i = 0; i < line.words.length; i++) {
-      final word = line.words[i];
-      final wordActive = i == activeWord;
-      final wordSung = word.end <= _effectivePosition;
-      final isLast = i == line.words.length - 1;
-      spans.add(
-        TextSpan(
-          text: isLast ? word.text : '${word.text} ',
-          style: TextStyle(
-            fontSize: wordFontSize,
-            height: 1.65,
-            fontFamilyFallback: _fontFallback,
-            color: wordActive
-                ? colors.primary
-                : wordSung
-                ? colors.foreground
-                : colors.mutedForeground.withValues(alpha: 0.7),
-            fontWeight: wordActive ? FontWeight.w800 : FontWeight.w700,
-            background: wordActive
-                ? (Paint()..color = colors.primary.withValues(alpha: 0.18))
-                : null,
-          ),
-        ),
-      );
-    }
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        RichText(
-          textDirection: direction,
-          textAlign: align,
-          text: TextSpan(children: spans),
-        ),
-        if (supplementText != null && supplementText.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(
-              left: 14,
-              right: 14,
-              top: 4,
-              bottom: 10,
-            ),
-            child: Text(
-              supplementText,
-              style: TextStyle(
-                fontSize: baseFontSize * 0.65,
-                fontWeight: FontWeight.w500,
-                color: colors.primary.withValues(alpha: 0.6),
-                height: 1.4,
-                fontFamilyFallback: _fontFallback,
-              ),
-              textDirection: direction,
-              textAlign: align,
-            ),
-          ),
-      ],
-    );
   }
 }
 

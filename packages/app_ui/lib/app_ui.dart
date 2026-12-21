@@ -40,3 +40,4 @@ export 'src/widgets/solid_play_icon.dart';
 export 'src/widgets/sonic_map.dart';
 export 'src/widgets/studio_skeleton.dart';
 export 'src/widgets/waveform_seekbar.dart';
+export 'src/window_size_class.dart';

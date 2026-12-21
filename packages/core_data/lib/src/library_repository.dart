@@ -49,47 +49,26 @@ final class DriftLibraryRepository implements LibraryRepository {
       }
     }
 
-    if (merged.length < limit) {
+    if (merged.length < limit && trimmed.runes.any((r) => r > 127)) {
       final remaining = limit - merged.length;
-      if (trimmed.runes.length >= 3) {
-        final escapedTrigram = '"${trimmed.replaceAll('"', '""')}"';
-        final trigramRows = await db
-            .customSelect(
-              'SELECT t.* FROM tracks t '
-              'JOIN tracks_fts_trigram f ON f.rowid = t.rowid '
-              'WHERE tracks_fts_trigram MATCH ? '
-              'ORDER BY rank LIMIT ?',
-              variables: [
-                Variable.withString(escapedTrigram),
-                Variable.withInt(remaining),
-              ],
-              readsFrom: {db.tracks},
-            )
-            .get();
-        for (final row in trigramRows) {
-          final track = db.tracks.map(row.data).toDomain();
-          if (seen.add(track.id)) merged.add(track);
-        }
-      } else if (trimmed.runes.any((r) => r > 127)) {
-        final pattern = '%$trimmed%';
-        final likeRows = await db
-            .customSelect(
-              'SELECT * FROM tracks '
-              'WHERE title LIKE ? OR artist LIKE ? OR coalesce(album, \'\') LIKE ? '
-              'LIMIT ?',
-              variables: [
-                Variable.withString(pattern),
-                Variable.withString(pattern),
-                Variable.withString(pattern),
-                Variable.withInt(remaining),
-              ],
-              readsFrom: {db.tracks},
-            )
-            .get();
-        for (final row in likeRows) {
-          final track = db.tracks.map(row.data).toDomain();
-          if (seen.add(track.id)) merged.add(track);
-        }
+      final pattern = '%$trimmed%';
+      final likeRows = await db
+          .customSelect(
+            'SELECT * FROM tracks '
+            'WHERE title LIKE ? OR artist LIKE ? OR coalesce(album, \'\') LIKE ? '
+            'LIMIT ?',
+            variables: [
+              Variable.withString(pattern),
+              Variable.withString(pattern),
+              Variable.withString(pattern),
+              Variable.withInt(remaining),
+            ],
+            readsFrom: {db.tracks},
+          )
+          .get();
+      for (final row in likeRows) {
+        final track = db.tracks.map(row.data).toDomain();
+        if (seen.add(track.id)) merged.add(track);
       }
     }
 

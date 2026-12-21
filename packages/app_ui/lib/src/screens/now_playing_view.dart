@@ -7,17 +7,14 @@ import 'package:app_ui/src/playback_seek_preview.dart';
 import 'package:app_ui/src/smoothed_progress.dart';
 import 'package:app_ui/src/screens/artist_view.dart';
 import 'package:app_ui/src/theme/now_playing_palette.dart';
-import 'package:app_ui/src/theme/studio_dark_theme.dart';
-import 'package:app_ui/src/widgets/ambient_backdrop.dart';
+import 'package:app_ui/src/widgets/eq_panel.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/lyrics_view.dart';
 import 'package:app_ui/src/widgets/lyrics_provider_picker.dart';
-import 'package:app_ui/src/widgets/marquee_text.dart';
-import 'package:app_ui/src/widgets/retro_deck.dart';
-import 'package:app_ui/src/widgets/now_playing_hero_stage.dart';
+import 'package:app_ui/src/widgets/immersive_marquee.dart';
+import 'package:app_ui/src/widgets/picture_disc_stage.dart';
 import 'package:app_ui/src/widgets/signal_path_panel.dart';
 import 'package:app_ui/src/widgets/solid_play_icon.dart';
-import 'package:app_ui/src/widgets/spectrum_analyzer.dart';
 import 'package:app_ui/src/widgets/track_action_sheet.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
 import 'package:app_ui/src/widgets/up_next_queue_sheet.dart';
@@ -115,13 +112,13 @@ class _NowPlayingViewState extends State<NowPlayingView>
   int _lastQueueIndex = -1;
   bool _programmaticPageJump = false;
   late final PageController _artPageController;
-  late final AnimationController _breatheController;
   ({Track track, int index})? _pendingRemoved;
   Timer? _undoTimer;
   PlaylistCopilotResult? _copilotResult;
   bool _loadingCopilot = false;
   bool _immersiveLyrics = false;
   bool _mobileLyricsOpen = false;
+  int _compactLandscapeTab = 0;
   double _lyricsTextSize = 1.0;
 
   /// Shared scrub position so lyrics + clocks track the finger live while the
@@ -147,15 +144,11 @@ class _NowPlayingViewState extends State<NowPlayingView>
     final maxPage = math.max(0, controller.queue.tracks.length - 1);
     final initialPage = controller.queue.currentIndex.clamp(0, maxPage);
     _artPageController = PageController(initialPage: initialPage);
-    _breatheController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 6),
-    );
     _smoothedProgress = SmoothedProgress(vsync: this);
     _smoothedProgress.addListener(_pushLyricsPosition);
-    controller.addListener(_syncBreathing);
+    controller.addListener(_syncTrackPage);
     controller.playbackListenable.addListener(_syncProgress);
-    _syncBreathing();
+    _syncTrackPage();
     _syncProgress();
     if (widget.openQueueOnInit) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -195,7 +188,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
     _lyricsPosition.value = next;
   }
 
-  void _syncBreathing() {
+  void _syncTrackPage() {
     if (!mounted) return;
     final current = controller.currentTrack;
     final newIdx = controller.queue.currentIndex;
@@ -207,7 +200,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
       _lastQueueIndex = newIdx;
     }
     if (newIdx >= 0 &&
-        _artPageController.hasClients &&
+        _artPageController.positions.length == 1 &&
         _artPageController.page?.round() != newIdx) {
       _programmaticPageJump = true;
       final disableAnims =
@@ -226,13 +219,6 @@ class _NowPlayingViewState extends State<NowPlayingView>
               .whenComplete(() => _programmaticPageJump = false),
         );
       }
-    }
-    final shouldBreathe =
-        controller.isPlaying && !liteMode && controller.breathingArtworkEnabled;
-    if (shouldBreathe && !_breatheController.isAnimating) {
-      _breatheController.repeat(reverse: true);
-    } else if (!shouldBreathe && _breatheController.isAnimating) {
-      _breatheController.stop();
     }
     _syncProgress();
   }
@@ -254,13 +240,13 @@ class _NowPlayingViewState extends State<NowPlayingView>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != controller) {
       oldWidget.controller
-        ..removeListener(_syncBreathing)
+        ..removeListener(_syncTrackPage)
         ..playbackListenable.removeListener(_syncProgress);
       controller
-        ..addListener(_syncBreathing)
+        ..addListener(_syncTrackPage)
         ..playbackListenable.addListener(_syncProgress);
     }
-    _syncBreathing();
+    _syncTrackPage();
   }
 
   @override
@@ -269,10 +255,9 @@ class _NowPlayingViewState extends State<NowPlayingView>
     _edgeSeekTimer?.cancel();
     _dragOffsetY.dispose();
     controller
-      ..removeListener(_syncBreathing)
+      ..removeListener(_syncTrackPage)
       ..playbackListenable.removeListener(_syncProgress);
     _artPageController.dispose();
-    _breatheController.dispose();
     _seekPreview.dispose();
     _smoothedProgress
       ..removeListener(_pushLyricsPosition)
@@ -314,14 +299,18 @@ class _NowPlayingViewState extends State<NowPlayingView>
 
     final size = MediaQuery.sizeOf(context);
     final width = size.width;
+    final layoutClass = consoleLayoutClassFor(size);
+    final isCompactLandscape =
+        layoutClass == ConsoleLayoutClass.compactLandscape;
     final sizeClass = windowSizeClassFor(width);
     final isLandscape =
         size.width > size.height && size.height < 540 && size.width >= 520;
     final shortLandscape = isLandscape && size.height < 520;
     final wide =
-        sizeClass == WindowSizeClass.expanded ||
-        sizeClass == WindowSizeClass.large ||
-        isLandscape;
+        !isCompactLandscape &&
+        (sizeClass == WindowSizeClass.expanded ||
+            sizeClass == WindowSizeClass.large ||
+            isLandscape);
     final artSize = wide
         ? math
               .min(math.min(width * 0.32, size.height * 0.46), 400.0)
@@ -331,7 +320,9 @@ class _NowPlayingViewState extends State<NowPlayingView>
     // ValueListenableBuilder below so drag frames repaint only the
     // transform subtree, not the entire widget tree.
 
-    final Widget body = wide
+    final Widget body = isCompactLandscape
+        ? _compactLandscapeDualDeck(context, track)
+        : wide
         ? Padding(
             padding: shortLandscape
                 ? const EdgeInsets.fromLTRB(16, 4, 16, 8)
@@ -510,35 +501,23 @@ class _NowPlayingViewState extends State<NowPlayingView>
             ),
           );
 
-    final Widget surface = Stack(
-      fit: StackFit.expand,
-      children: [
-        ListenableBuilder(
-          listenable: controller,
-          builder: (context, _) {
-            final colors = context.theme.colors;
-            final current = controller.currentTrack ?? track;
-            return AmbientBackdrop(
-              artworkUri: controller.resolvedArtworkUri(current),
-              tint: controller.activeAccentColor(colors.primary),
-              baseColor: colors.background,
-              enableBlur: controller.blurAmbientBackdrop,
-              liteMode: liteMode || !controller.animatedBackgroundEnabled,
-              isPlaying: controller.isPlaying,
-              scrubPreview: _seekPreview,
-              trackDuration: current.duration,
-            );
-          },
+    final colors = context.theme.colors;
+    final tint = NowPlayingPalette.resolveTint(
+      controller.activeAccentColor(colors.primary),
+    );
+    final canvasColor =
+        Color.lerp(colors.background, tint, 0.09) ?? colors.background;
+
+    final Widget surface = ColoredBox(
+      color: canvasColor,
+      child: SafeArea(
+        child: Column(
+          children: [
+            if (!isCompactLandscape) _topBar(context, track),
+            Expanded(child: body),
+          ],
         ),
-        SafeArea(
-          child: Column(
-            children: [
-              _topBar(context, track),
-              Expanded(child: body),
-            ],
-          ),
-        ),
-      ],
+      ),
     );
 
     return CallbackShortcuts(
@@ -586,6 +565,257 @@ class _NowPlayingViewState extends State<NowPlayingView>
                 ),
               )
             : surface,
+      ),
+    );
+  }
+
+  Widget _compactLandscapeDualDeck(BuildContext context, Track track) {
+    final colors = context.theme.colors;
+    final tint = NowPlayingPalette.resolveTint(
+      controller.activeAccentColor(colors.primary),
+    );
+    final canvasColor =
+        Color.lerp(colors.background, tint, 0.09) ?? colors.background;
+
+    return Padding(
+      key: const Key('now_playing_compact_landscape_deck'),
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Left Turntable Deck (44%)
+          Expanded(
+            flex: 44,
+            child: Column(
+              children: [
+                SizedBox(
+                  height: 36,
+                  child: Row(
+                    children: [
+                      if (onClose != null)
+                        FButton.icon(
+                          key: const Key('now_playing_close_button'),
+                          variant: FButtonVariant.ghost,
+                          size: FButtonSizeVariant.xs,
+                          onPress: onClose,
+                          child: const Icon(FLucideIcons.chevronDown, size: 18),
+                        ),
+                      const Spacer(),
+                      Flexible(
+                        child: FBadge(
+                          variant: FBadgeVariant.secondary,
+                          child: Text(
+                            'PLAYING FROM ${track.sourceId.toUpperCase()}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final discSize = math
+                          .min(box.maxWidth - 28, box.maxHeight - 12)
+                          .clamp(110.0, 320.0);
+                      return Center(
+                        child: ValueListenableBuilder<double>(
+                          valueListenable: _smoothedProgress.fractionListenable,
+                          builder: (context, progress, _) => PictureDiscStage(
+                            key: ValueKey(
+                              'hero_stage:${track.sourceId}:${track.id}',
+                            ),
+                            sourceId: track.sourceId,
+                            trackId: track.id,
+                            artworkUri: controller.resolvedArtworkUri(track),
+                            thumbnailUri: controller.resolvedThumbnailUri(
+                              track,
+                            ),
+                            size: discSize,
+                            isPlaying: controller.isPlaying,
+                            progress: progress,
+                            accentColor: tint,
+                            onScrubDeltaSeconds: (deltaSec) {
+                              if (track.isLiveStream ||
+                                  track.duration <= Duration.zero) {
+                                return;
+                              }
+                              final delta = Duration(
+                                milliseconds: (deltaSec * 1000).round(),
+                              );
+                              final next = controller.playback.position + delta;
+                              final clamped = next < Duration.zero
+                                  ? Duration.zero
+                                  : (next > track.duration
+                                        ? track.duration
+                                        : next);
+                              controller.seek(clamped);
+                            },
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Container(width: 1, color: colors.border),
+          const SizedBox(width: 12),
+          // Right Interactive Deck (56%)
+          Expanded(
+            flex: 56,
+            child: Column(
+              key: const Key('now_playing_compact_right_deck'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Top utility & 3-option segmented switcher
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (_dapBadgeText(track) case final badgeText?)
+                      FBadge(
+                        key: const Key('xray_signal_badge'),
+                        variant: FBadgeVariant.secondary,
+                        child: Text(
+                          badgeText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    FButton.icon(
+                      key: const Key('compact_landscape_favorite'),
+                      variant: FButtonVariant.ghost,
+                      size: FButtonSizeVariant.xs,
+                      onPress: () => controller.toggleFavorite(track),
+                      child: Icon(
+                        FLucideIcons.heart,
+                        size: 15,
+                        color: controller.isFavorite(track.id)
+                            ? tint
+                            : colors.mutedForeground,
+                      ),
+                    ),
+                    for (final (idx, label) in [
+                      (0, 'Controls'),
+                      (1, 'Karaoke'),
+                      (2, 'Up Next'),
+                    ])
+                      FButton(
+                        key: Key('landscape_mode_$idx'),
+                        variant: _compactLandscapeTab == idx
+                            ? FButtonVariant.primary
+                            : FButtonVariant.outline,
+                        size: FButtonSizeVariant.xs,
+                        onPress: () =>
+                            setState(() => _compactLandscapeTab = idx),
+                        child: Text(label),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: switch (_compactLandscapeTab) {
+                    1 => ListenableBuilder(
+                      listenable: Listenable.merge([
+                        _lyricsPosition,
+                        _seekPreview,
+                      ]),
+                      builder: (context, _) => LyricsView(
+                        lyrics: controller.currentLyrics,
+                        position: _seekPreview.value ?? _lyricsPosition.value,
+                        offset: controller.lyricOffset,
+                        onNudgeOffset: controller.nudgeLyricOffset,
+                        onResetOffset: controller.resetLyricOffset,
+                        onSeekToLine: controller.seek,
+                        displayMode: controller.lyricsDisplayMode,
+                        onDisplayModeChanged: controller.setLyricsDisplayMode,
+                        textSize: 0.9,
+                        isSmallScreen: true,
+                      ),
+                    ),
+                    2 => UpNextQueueBody(
+                      controller: controller,
+                      onOpenAlbum: widget.onOpenAlbum,
+                    ),
+                    _ => SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ImmersiveMarquee(
+                            text: MetadataCleaner.clean(track.title),
+                            fadeColor: canvasColor,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          ImmersiveMarquee(
+                            text: MetadataCleaner.clean(track.artist),
+                            fadeColor: canvasColor,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: colors.mutedForeground,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          ListenableBuilder(
+                            listenable: Listenable.merge([
+                              controller,
+                              controller.playbackListenable,
+                              _seekPreview,
+                            ]),
+                            builder: (context, _) => _transport(
+                              context,
+                              controller.playback,
+                              controller.currentTrack ?? track,
+                              showUtilityPills: false,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              FButton(
+                                key: const Key('open_tools_sheet'),
+                                variant: FButtonVariant.outline,
+                                size: FButtonSizeVariant.xs,
+                                prefix: const Icon(
+                                  FLucideIcons.slidersHorizontal,
+                                  size: 13,
+                                ),
+                                onPress: () =>
+                                    _openAudioAndDetailsSheet(context, track),
+                                child: const Text('EQ & Audio'),
+                              ),
+                              FButton(
+                                variant: FButtonVariant.outline,
+                                size: FButtonSizeVariant.xs,
+                                prefix: const Icon(
+                                  FLucideIcons.activity,
+                                  size: 13,
+                                ),
+                                onPress: () => _openXRaySheet(context, track),
+                                child: const Text('X-Ray Signal Path'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  },
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -701,11 +931,12 @@ class _NowPlayingViewState extends State<NowPlayingView>
     required double artSize,
   }) {
     final colors = context.theme.colors;
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final isPlaying = controller.isPlaying;
     final tint = NowPlayingPalette.resolveTint(
       controller.activeAccentColor(colors.primary),
     );
+    final canvasColor =
+        Color.lerp(colors.background, tint, 0.09) ?? colors.background;
     final queueTracks = controller.queue.tracks.isEmpty
         ? <Track>[track]
         : controller.queue.tracks;
@@ -737,7 +968,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
                 animation: _artPageController,
                 builder: (context, child) {
                   var delta = 0.0;
-                  if (_artPageController.hasClients &&
+                  if (_artPageController.positions.length == 1 &&
                       _artPageController.position.haveDimensions) {
                     final page =
                         _artPageController.page ?? activeIdx.toDouble();
@@ -783,162 +1014,54 @@ class _NowPlayingViewState extends State<NowPlayingView>
                             }
                           }
                         : null,
-                    child: AnimatedBuilder(
-                      animation: _breatheController,
-                      builder: (context, child) {
-                        final breathe =
-                            (isCurrentPage &&
-                                !liteMode &&
-                                !disableAnimations &&
-                                isPlaying &&
-                                controller.breathingArtworkEnabled)
-                            ? 1.0 +
-                                  0.012 *
-                                      Curves.easeInOutSine.transform(
-                                        _breatheController.value,
-                                      )
-                            : 1.0;
-                        return Transform.scale(scale: breathe, child: child);
-                      },
-                      child: AnimatedContainer(
-                        duration: disableAnimations
-                            ? Duration.zero
-                            : const Duration(milliseconds: 500),
-                        curve: Curves.easeInOutCubic,
-                        width: artSize,
-                        height: artSize,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(22),
-                          boxShadow: [
-                            BoxShadow(
-                              color: tint.withValues(
-                                alpha: isPlaying && isCurrentPage ? 0.35 : 0.18,
-                              ),
-                              blurRadius: 36,
-                              offset: const Offset(0, 18),
-                            ),
-                          ],
-                        ),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            if (!isCurrentPage)
-                              _artwork(context, pageTrack, size: artSize)
-                            else
-                              NowPlayingHeroStage(
-                                key: ValueKey(
-                                  'hero_stage:${track.sourceId}:${track.id}',
-                                ),
-                                sourceId: track.sourceId,
-                                trackId: track.id,
-                                artworkUri: controller.resolvedArtworkUri(
-                                  track,
-                                ),
-                                thumbnailUri: controller.resolvedThumbnailUri(
-                                  track,
-                                ),
+                    child: !isCurrentPage
+                        ? ClipOval(
+                            child: SizedBox(
+                              width: artSize,
+                              height: artSize,
+                              child: _artwork(
+                                context,
+                                pageTrack,
                                 size: artSize,
-                                isPlaying: isPlaying,
-                                accentColor: tint,
-                                enableHero: true,
-                                spectrumBuilder: (context) => GlassSurface(
-                                  key: ValueKey('viz:${track.id}'),
-                                  borderRadius: BorderRadius.circular(22),
-                                  liteMode:
-                                      liteMode ||
-                                      !controller.animatedBackgroundEnabled,
-                                  accentBorderColor: tint,
-                                  padding: const EdgeInsets.all(20),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      Text(
-                                        '24-BAND SPECTRUM',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          letterSpacing: 1.2,
-                                          color: colors.mutedForeground,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 12),
-                                      Expanded(
-                                        child: controller.spectrumEnabled
-                                            ? SpectrumVisualizer(
-                                                color: tint,
-                                                seed: track.id.hashCode,
-                                                isPlaying: isPlaying,
-                                              )
-                                            : Center(
-                                                child: Text(
-                                                  'Spectrum disabled in Motion settings',
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    color:
-                                                        colors.mutedForeground,
-                                                  ),
-                                                ),
-                                              ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                deckBuilder: (context) => GlassSurface(
-                                  key: ValueKey('deck:${track.id}'),
-                                  borderRadius: BorderRadius.circular(22),
-                                  liteMode:
-                                      liteMode ||
-                                      !controller.animatedBackgroundEnabled,
-                                  accentBorderColor: tint,
-                                  padding: const EdgeInsets.all(14),
-                                  child: RetroDeckWidget(
-                                    isCassette:
-                                        controller.themePreset ==
-                                        PlayerThemePreset.walkmanRetro,
-                                    isPlaying: isPlaying,
-                                    progress: track.duration.inMilliseconds > 0
-                                        ? (controller
-                                                      .playback
-                                                      .position
-                                                      .inMilliseconds /
-                                                  track.duration.inMilliseconds)
-                                              .clamp(0.0, 1.0)
-                                        : 0.0,
-                                    accentColor: tint,
-                                    title: track.title,
-                                  ),
-                                ),
-                                onJumpSeconds: (seconds) {
-                                  final playbackPos =
-                                      controller.playback.position;
-                                  if (seconds < 0) {
-                                    final step = 15 * _edgeSeekMultiplier;
-                                    final target =
-                                        playbackPos - Duration(seconds: step);
-                                    unawaited(HapticEvent.confirm());
-                                    controller.seek(
-                                      target.isNegative
-                                          ? Duration.zero
-                                          : target,
-                                    );
-                                  } else {
-                                    final step = 30 * _edgeSeekMultiplier;
-                                    final target =
-                                        playbackPos + Duration(seconds: step);
-                                    unawaited(HapticEvent.confirm());
-                                    controller.seek(
-                                      target > track.duration
-                                          ? track.duration
-                                          : target,
-                                    );
-                                  }
-                                },
                               ),
-                          ],
-                        ),
-                      ),
-                    ),
+                            ),
+                          )
+                        : ValueListenableBuilder<double>(
+                            valueListenable:
+                                _smoothedProgress.fractionListenable,
+                            builder: (context, progress, _) => PictureDiscStage(
+                              key: ValueKey(
+                                'hero_stage:${track.sourceId}:${track.id}',
+                              ),
+                              sourceId: track.sourceId,
+                              trackId: track.id,
+                              artworkUri: controller.resolvedArtworkUri(track),
+                              thumbnailUri: controller.resolvedThumbnailUri(
+                                track,
+                              ),
+                              size: artSize,
+                              isPlaying: isPlaying,
+                              progress: progress,
+                              accentColor: tint,
+                              onScrubDeltaSeconds: (deltaSec) {
+                                if (track.isLiveStream ||
+                                    track.duration <= Duration.zero) {
+                                  return;
+                                }
+                                final delta = Duration(
+                                  milliseconds: (deltaSec * 1000).round(),
+                                );
+                                final next =
+                                    controller.playback.position + delta;
+                                final clamped = next < Duration.zero
+                                    ? Duration.zero
+                                    : (next > track.duration
+                                          ? track.duration
+                                          : next);
+                                controller.seek(clamped);
+                              },
+                            ),
+                          ),
                   ),
                 ),
               );
@@ -950,9 +1073,9 @@ class _NowPlayingViewState extends State<NowPlayingView>
           key: const Key('now_playing_track_header'),
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            MarqueeText(
-              MetadataCleaner.clean(track.title),
-              textAlign: TextAlign.center,
+            ImmersiveMarquee(
+              text: MetadataCleaner.clean(track.title),
+              fadeColor: canvasColor,
               style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 4),
@@ -991,9 +1114,9 @@ class _NowPlayingViewState extends State<NowPlayingView>
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Flexible(
-                    child: MarqueeText(
-                      MetadataCleaner.clean(track.artist),
-                      textAlign: TextAlign.center,
+                    child: ImmersiveMarquee(
+                      text: MetadataCleaner.clean(track.artist),
+                      fadeColor: canvasColor,
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w500,
@@ -1103,39 +1226,118 @@ class _NowPlayingViewState extends State<NowPlayingView>
         dockTrigger(
           key: const Key('open_tools_sheet'),
           icon: FLucideIcons.slidersHorizontal,
-          label: 'Tools',
-          onPress: () => _openBottomSheet(
-            context,
-            title: 'Audio & Tools',
-            heightFraction: 0.52,
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _utilityPills(context),
-                  const SizedBox(height: 12),
-                  Builder(
-                    builder: (sheetCtx) => FButton(
-                      key: const Key('now_playing_dont_recommend'),
-                      variant: FButtonVariant.outline,
-                      prefix: const Icon(FLucideIcons.thumbsDown, size: 15),
-                      onPress: () {
-                        Navigator.of(sheetCtx).pop();
-                        controller.dontRecommendTrack(
-                          controller.currentTrack ?? track,
-                        );
-                      },
-                      child: const Text("Don't recommend"),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  _metadata(context, controller.currentTrack ?? track),
-                ],
-              ),
-            ),
-          ),
+          label: 'Audio & Details',
+          onPress: () => _openAudioAndDetailsSheet(context, track),
         ),
       ],
+    );
+  }
+
+  Future<void> _openAudioAndDetailsSheet(BuildContext context, Track track) {
+    var parametricMode = false;
+    var selectedBand = 0;
+
+    var showSignalTab = false;
+
+    return _openBottomSheet(
+      context,
+      title: 'Effects & Details',
+      heightFraction: 0.72,
+      child: StatefulBuilder(
+        builder: (sheetCtx, setSheetState) {
+          final current = controller.currentTrack ?? track;
+          final dsp = controller.dspProfile;
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: FButton(
+                      variant: !showSignalTab
+                          ? FButtonVariant.primary
+                          : FButtonVariant.outline,
+                      size: FButtonSizeVariant.xs,
+                      onPress: () => setSheetState(() => showSignalTab = false),
+                      child: const Text(
+                        'Equalizer',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FButton(
+                      variant: showSignalTab
+                          ? FButtonVariant.primary
+                          : FButtonVariant.outline,
+                      size: FButtonSizeVariant.xs,
+                      onPress: () => setSheetState(() => showSignalTab = true),
+                      child: const Text('Signal'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: SingleChildScrollView(
+                  child: !showSignalTab
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            EqPanel(
+                              profile: dsp,
+                              selectedPreset: controller.selectedPreset,
+                              onSelectPreset: controller.applyEqPreset,
+                              onBandChanged: controller.setEqBandGain,
+                              onFrequencyChanged: controller.setEqBandFrequency,
+                              onQChanged: controller.setEqBandQ,
+                              onReset: () =>
+                                  controller.applyEqPreset(EqPreset.flat),
+                              parametricMode: parametricMode,
+                              selectedParametricBand: selectedBand,
+                              onParametricModeChanged: (v) =>
+                                  setSheetState(() => parametricMode = v),
+                              onParametricBandChanged: (v) =>
+                                  setSheetState(() => selectedBand = v),
+                            ),
+                            const SizedBox(height: 12),
+                            _utilityPills(sheetCtx),
+                          ],
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SignalPathPanel(
+                              controller: controller,
+                              track: current,
+                            ),
+                            const SizedBox(height: 12),
+                            FButton(
+                              key: const Key('now_playing_dont_recommend'),
+                              variant: FButtonVariant.outline,
+                              prefix: const Icon(
+                                FLucideIcons.thumbsDown,
+                                size: 15,
+                              ),
+                              onPress: () {
+                                Navigator.of(sheetCtx).pop();
+                                controller.dontRecommendTrack(current);
+                              },
+                              child: const Text("Don't recommend"),
+                            ),
+                            const SizedBox(height: 14),
+                            _metadata(sheetCtx, current),
+                          ],
+                        ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 
@@ -2366,13 +2568,6 @@ class _NowPlayingViewState extends State<NowPlayingView>
                                   ? playSize / 2
                                   : playSize * 0.28,
                             ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: accent.withValues(alpha: 0.35),
-                                blurRadius: 18,
-                                offset: const Offset(0, 6),
-                              ),
-                            ],
                           ),
                           alignment: Alignment.center,
                           child: AnimatedSwitcher(

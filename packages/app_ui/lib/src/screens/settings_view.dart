@@ -192,14 +192,25 @@ class _SettingsViewState extends State<SettingsView> {
                   FTileGroup(
                     label: const Text('Playback & DSP'),
                     children: [
-                      if (_matchesTile('audio engine libmpv mpv_audio_kit'))
+                      if (_matchesTile(
+                        'audio engine libmpv mpv_audio_kit lgpl driver sample rate',
+                      ))
                         FTile(
+                          key: const Key('settings_audio_backend_card'),
                           prefix: const Icon(FLucideIcons.cpu, size: 17),
                           title: const Text('Audio engine'),
-                          subtitle: const Text('libmpv via mpv_audio_kit'),
+                          subtitle: Text(
+                            '${controller.audioBackendName} • Driver: ${controller.audioDriverName} • '
+                            '${((controller.currentTrack?.sampleRate ?? 48000) / 1000).toStringAsFixed((controller.currentTrack?.sampleRate ?? 48000) % 1000 == 0 ? 0 : 1)} kHz\n'
+                            'Dynamically linked libmpv (LGPL-2.1+/3.0+).',
+                          ),
                           details: FBadge(
-                            variant: FBadgeVariant.secondary,
-                            child: const Text('Active'),
+                            variant: dsp.bitPerfect
+                                ? FBadgeVariant.primary
+                                : FBadgeVariant.secondary,
+                            child: Text(
+                              dsp.bitPerfect ? 'BIT-PERFECT' : 'Active',
+                            ),
                           ),
                         ),
                       if (_matchesTile(

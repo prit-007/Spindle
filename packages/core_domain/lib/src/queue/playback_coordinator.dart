@@ -237,15 +237,30 @@ final class PlaybackCoordinator {
       return false;
     }
 
+    final resolvable = <Track>[];
+    var adjustedIndex = 0;
+    for (var i = 0; i < checkpoint.tracks.length; i++) {
+      final track = checkpoint.tracks[i];
+      if (track.uri == null) continue;
+      if (i <= checkpoint.activeIndex) {
+        adjustedIndex = resolvable.length;
+      }
+      resolvable.add(track);
+    }
+    if (resolvable.isEmpty) {
+      return false;
+    }
+    final safeIndex = adjustedIndex.clamp(0, resolvable.length - 1);
+
     queue.restore(
-      checkpoint.tracks,
-      startIndex: checkpoint.activeIndex,
+      resolvable,
+      startIndex: safeIndex,
       repeatMode: checkpoint.repeatMode,
       shuffle: checkpoint.shuffleEnabled,
     );
     await engine.loadQueue(
-      _items(checkpoint.tracks),
-      initialIndex: checkpoint.activeIndex,
+      _items(resolvable),
+      initialIndex: safeIndex,
       startAt: checkpoint.position,
     );
     _lastSnapshot = engine.currentState;

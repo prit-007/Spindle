@@ -172,6 +172,18 @@ class _MusicPlayerAppState extends State<MusicPlayerApp>
             const Locale('hi'),
             const Locale('gu'),
           ],
+          localeResolutionCallback: (locale, supportedLocales) {
+            if (locale == null) return const Locale('en');
+            for (final supported in supportedLocales) {
+              if (supported == locale) return supported;
+            }
+            for (final supported in supportedLocales) {
+              if (supported.languageCode == locale.languageCode) {
+                return supported;
+              }
+            }
+            return const Locale('en');
+          },
           onGenerateRoute: (settings) {
             if (settings.name == '/logs') {
               return MaterialPageRoute<void>(

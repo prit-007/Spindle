@@ -29,8 +29,8 @@ class NowPlayingHeroStage extends StatefulWidget {
     required this.size,
     required this.isPlaying,
     required this.accentColor,
-    required this.spectrumBuilder,
-    required this.deckBuilder,
+    this.spectrumBuilder,
+    this.deckBuilder,
     required this.onJumpSeconds,
     this.enableHero = true,
     super.key,
@@ -43,8 +43,8 @@ class NowPlayingHeroStage extends StatefulWidget {
   final double size;
   final bool isPlaying;
   final Color accentColor;
-  final WidgetBuilder spectrumBuilder;
-  final WidgetBuilder deckBuilder;
+  final WidgetBuilder? spectrumBuilder;
+  final WidgetBuilder? deckBuilder;
   final ValueChanged<int> onJumpSeconds;
   final bool enableHero;
 
@@ -193,8 +193,10 @@ class _NowPlayingHeroStageState extends State<NowPlayingHeroStage> {
                       ),
                       padding: const EdgeInsets.all(18),
                       child: _mode == _HeroStageMode.spectrum
-                          ? widget.spectrumBuilder(context)
-                          : widget.deckBuilder(context),
+                          ? (widget.spectrumBuilder?.call(context) ??
+                                const SizedBox.shrink())
+                          : (widget.deckBuilder?.call(context) ??
+                                const SizedBox.shrink()),
                     ),
                   ),
                 ),
@@ -245,40 +247,41 @@ class _NowPlayingHeroStageState extends State<NowPlayingHeroStage> {
                 ),
 
               // 4. Bottom-Right Stage Mode Pill
-              Positioned(
-                right: 12,
-                bottom: 12,
-                child: GestureDetector(
-                  key: const Key('artwork_visualizer_toggle'),
-                  onTap: _cycleMode,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xCC0B0C10),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: const Color(0x28FFFFFF)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(modeIcon, size: 14, color: widget.accentColor),
-                        const SizedBox(width: 5),
-                        Text(
-                          modeLabel,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFFF4F4F6),
+              if (widget.spectrumBuilder != null && widget.deckBuilder != null)
+                Positioned(
+                  right: 12,
+                  bottom: 12,
+                  child: GestureDetector(
+                    key: const Key('artwork_visualizer_toggle'),
+                    onTap: _cycleMode,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xCC0B0C10),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: const Color(0x28FFFFFF)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(modeIcon, size: 14, color: widget.accentColor),
+                          const SizedBox(width: 5),
+                          Text(
+                            modeLabel,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFFF4F4F6),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
             ],
           ),
         ),
