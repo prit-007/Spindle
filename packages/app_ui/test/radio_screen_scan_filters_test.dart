@@ -228,4 +228,32 @@ void main() {
       expect(controller.currentTrack?.isLiveStream, isTrue);
     },
   );
+
+  testWidgets(
+    'RadioScreen region selector forwards country code (e.g. India -> in)',
+    (tester) async {
+      String? capturedCountry;
+      final controller = PlayerController(
+        onScanRadioStations:
+            ({
+              String? genre,
+              String? country,
+              int? bitrate,
+              int limit = 25,
+            }) async {
+              capturedCountry = country;
+              return const [];
+            },
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(_wrap(RadioScreen(controller: controller)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('radio_region_in')));
+      await tester.pumpAndSettle();
+
+      expect(capturedCountry, 'in');
+    },
+  );
 }

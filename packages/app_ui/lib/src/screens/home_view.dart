@@ -14,6 +14,7 @@ import 'package:app_ui/src/widgets/section_morph_route.dart';
 import 'package:app_ui/src/widgets/studio_skeleton.dart';
 import 'package:app_ui/src/widgets/track_action_sheet.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
+import 'package:app_ui/src/window_size_class.dart';
 
 /// Calm, library-first home screen: recent activity, recent additions, and mixes.
 class HomeView extends StatefulWidget {
@@ -87,8 +88,11 @@ class _HomeViewState extends State<HomeView> {
         final suggested = widget.controller.suggestedTracks
             .where((t) => !widget.controller.dislikedTrackIds.contains(t.id))
             .toList(growable: false);
-        final width = MediaQuery.sizeOf(context).width;
-        final wide = width >= 840;
+        final size = MediaQuery.sizeOf(context);
+        final layoutClass = consoleLayoutClassFor(size);
+        final isCompactLandscape =
+            layoutClass == ConsoleLayoutClass.compactLandscape;
+        final wide = !isCompactLandscape && size.width >= 840;
         final isSmallLibrary = allTracks.length < 20;
 
         final albums = <String, List<Track>>{};
@@ -150,7 +154,7 @@ class _HomeViewState extends State<HomeView> {
                     recent.isEmpty
                         ? tracks.take(4).toList()
                         : recent.take(4).toList(),
-                    wide: wide,
+                    wide: wide || isCompactLandscape,
                   ),
                   const SizedBox(height: 20),
                   _sectionLabel(context, 'Recently Added'),
@@ -197,7 +201,7 @@ class _HomeViewState extends State<HomeView> {
           ),
         );
 
-        return wide
+        return wide || isCompactLandscape
             ? primaryContent
             : ReachabilityPullDown(child: primaryContent);
       },
@@ -378,64 +382,64 @@ class _HomeViewState extends State<HomeView> {
         constraints: const BoxConstraints(minHeight: 58),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-        decoration: BoxDecoration(
-          color: colors.secondary,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isCurrent
-                ? colors.primary.withValues(alpha: 0.55)
-                : colors.border,
-            width: 1,
+          decoration: BoxDecoration(
+            color: colors.secondary,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: isCurrent
+                  ? colors.primary.withValues(alpha: 0.55)
+                  : colors.border,
+              width: 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              TrackArtwork(
+                uri: widget.controller.resolvedArtworkUri(track),
+                thumbnailUri: widget.controller.resolvedThumbnailUri(track),
+                size: 46,
+                borderRadius: 8,
+                colorSeed: track.album ?? track.artist,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      MetadataCleaner.clean(track.title),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: isCurrent ? colors.primary : colors.foreground,
+                      ),
+                    ),
+                    Text(
+                      MetadataCleaner.clean(track.artist),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colors.mutedForeground,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (isCurrent) ...[
+                const SizedBox(width: 4),
+                AudioEqualizerBars(
+                  isPlaying: widget.controller.isPlaying,
+                  color: colors.primary,
+                  size: 13,
+                ),
+              ],
+            ],
           ),
         ),
-        child: Row(
-          children: [
-            TrackArtwork(
-              uri: widget.controller.resolvedArtworkUri(track),
-              thumbnailUri: widget.controller.resolvedThumbnailUri(track),
-              size: 46,
-              borderRadius: 8,
-              colorSeed: track.album ?? track.artist,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    MetadataCleaner.clean(track.title),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: isCurrent ? colors.primary : colors.foreground,
-                    ),
-                  ),
-                  Text(
-                    MetadataCleaner.clean(track.artist),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: colors.mutedForeground,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (isCurrent) ...[
-              const SizedBox(width: 4),
-              AudioEqualizerBars(
-                isPlaying: widget.controller.isPlaying,
-                color: colors.primary,
-                size: 13,
-              ),
-            ],
-          ],
-        ),
-      ),
       ),
     );
   }

@@ -234,28 +234,29 @@ void main() {
     expect(closed, isTrue);
   });
 
-  testWidgets('rotating NowPlayingView between portrait and landscape does not throw ScrollController error', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(400, 890);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'rotating NowPlayingView between portrait and landscape does not throw ScrollController error',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 890);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    final controller = PlayerController();
-    addTearDown(controller.dispose);
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
 
-    await tester.pumpWidget(_wrap(NowPlayingView(controller: controller)));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(_wrap(NowPlayingView(controller: controller)));
+      await tester.pumpAndSettle();
 
-    // Rotate to landscape (triggers compact -> wide layout switch)
-    tester.view.physicalSize = const Size(890, 400);
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
+      // Rotate to landscape (triggers compact -> wide layout switch)
+      tester.view.physicalSize = const Size(890, 400);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
 
-    // Rotate back to portrait
-    tester.view.physicalSize = const Size(400, 890);
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-  });
+      // Rotate back to portrait
+      tester.view.physicalSize = const Size(400, 890);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

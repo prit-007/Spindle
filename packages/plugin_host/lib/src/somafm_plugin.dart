@@ -83,8 +83,7 @@ class SomaFmPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
           final id = ch['id']?.toString().trim() ?? '';
           if (id.isEmpty) return null;
           final streamUrl = 'https://ice1.somafm.com/$id-128-mp3';
-          final image =
-              ch['largeimage']?.toString() ?? ch['image']?.toString();
+          final image = ch['largeimage']?.toString() ?? ch['image']?.toString();
           final genre = ch['genre']?.toString().trim() ?? '';
           final desc = ch['description']?.toString().trim() ?? '';
           return Track(

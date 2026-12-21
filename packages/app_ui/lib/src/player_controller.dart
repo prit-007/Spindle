@@ -355,6 +355,24 @@ final class PlayerController extends ChangeNotifier {
   MoodFilter _homeMoodFilter = MoodFilter.all;
   HomeShowFilter _homeShowFilter = HomeShowFilter.all;
   final Set<String> _dislikedTrackIds = <String>{};
+  final Set<String> _favoriteTrackIds = <String>{};
+
+  Set<String> get favoriteTrackIds =>
+      Set<String>.unmodifiable(_favoriteTrackIds);
+
+  bool isFavorite(String trackId) => _favoriteTrackIds.contains(trackId);
+
+  void toggleFavorite(Track track) {
+    if (_favoriteTrackIds.contains(track.id)) {
+      _favoriteTrackIds.remove(track.id);
+      logger.info('Library: removed favorite "${track.title}"');
+    } else {
+      _favoriteTrackIds.add(track.id);
+      logger.info('Library: favorited "${track.title}"');
+    }
+    notifyListeners();
+  }
+
   bool _forYouMigrationDismissed = false;
   final ValueNotifier<({int id, Track track})?> dontRecommendUndoListenable =
       ValueNotifier<({int id, Track track})?>(null);
@@ -1715,7 +1733,8 @@ final class PlayerController extends ChangeNotifier {
   }
 
   /// User-configured directory URLs (Radio Browser mirror, SomaFM JSON, M3U, PLS).
-  List<Uri> get customRadioScanUrls => List<Uri>.unmodifiable(_customRadioScanUrls);
+  List<Uri> get customRadioScanUrls =>
+      List<Uri>.unmodifiable(_customRadioScanUrls);
 
   /// Adds a manual directory URL to scan for radio stations.
   void addCustomRadioScanUrl(Uri url) {

@@ -19,6 +19,7 @@ import 'package:app_ui/src/widgets/track_artwork.dart';
 import 'package:app_ui/src/widgets/reachability_pull_down.dart';
 import 'package:app_ui/src/widgets/studio_skeleton.dart';
 import 'package:app_ui/src/widgets/section_morph_route.dart';
+import 'package:app_ui/src/window_size_class.dart';
 
 enum _LibraryTab { tracks, albums, artists, playlists, folders }
 
@@ -122,10 +123,14 @@ class _LibraryViewState extends State<LibraryView> {
   /// Wraps [child] in [ReachabilityPullDown] on compact viewports only, so the
   /// header controls and filter pills can be pulled into one-handed thumb
   /// range. Wide viewports render [child] unwrapped.
-  Widget _pullDownIfNeeded(BuildContext context, Widget child) =>
-      MediaQuery.sizeOf(context).width < 840
-      ? ReachabilityPullDown(child: child)
-      : child;
+  Widget _pullDownIfNeeded(BuildContext context, Widget child) {
+    final size = MediaQuery.sizeOf(context);
+    final isCompactLandscape =
+        consoleLayoutClassFor(size) == ConsoleLayoutClass.compactLandscape;
+    return !isCompactLandscape && size.width < 840
+        ? ReachabilityPullDown(child: child)
+        : child;
+  }
 
   Widget _buildContent(BuildContext context) {
     final tracks = widget.controller.sortedLibraryTracks;
@@ -1085,8 +1090,9 @@ class _LibraryViewState extends State<LibraryView> {
         padding: EdgeInsets.fromLTRB(16, 0, rightPad, 100),
         sliver: SliverList.separated(
           itemCount: tracks.length,
-          separatorBuilder: (_, _) =>
-              _compactRows ? const SizedBox(height: 4) : const SizedBox.shrink(),
+          separatorBuilder: (_, _) => _compactRows
+              ? const SizedBox(height: 4)
+              : const SizedBox.shrink(),
           itemBuilder: (context, index) {
             final track = tracks[index];
             final isCurrent = track.id == currentId;
@@ -1255,163 +1261,171 @@ class _LibraryViewState extends State<LibraryView> {
               ?albumLabel,
               if (qualityTag.isNotEmpty) qualityTag,
             ];
+            final isCompactLandscape =
+                consoleLayoutClassFor(MediaQuery.sizeOf(context)) ==
+                ConsoleLayoutClass.compactLandscape;
             return wrapSection(
               RepaintBoundary(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 64),
+                  constraints: BoxConstraints(
+                    minHeight: isCompactLandscape ? 58 : 64,
+                  ),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    padding: EdgeInsets.symmetric(
+                      vertical: isCompactLandscape ? 6 : 8,
+                    ),
                     child: Row(
-                    children: [
-                      Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => widget.controller.playTracks(
-                            tracks,
-                            startIndex: index,
-                          ),
-                          onLongPress: () => showTrackActionSheet(
-                            context,
-                            controller: widget.controller,
-                            track: track,
-                            onOpenAlbum: widget.onOpenAlbum,
-                          ),
-                          child: Row(
-                            children: [
-                              TrackArtwork(
-                                uri: widget.controller.resolvedArtworkUri(
-                                  track,
+                      children: [
+                        Expanded(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => widget.controller.playTracks(
+                              tracks,
+                              startIndex: index,
+                            ),
+                            onLongPress: () => showTrackActionSheet(
+                              context,
+                              controller: widget.controller,
+                              track: track,
+                              onOpenAlbum: widget.onOpenAlbum,
+                            ),
+                            child: Row(
+                              children: [
+                                TrackArtwork(
+                                  uri: widget.controller.resolvedArtworkUri(
+                                    track,
+                                  ),
+                                  thumbnailUri: widget.controller
+                                      .resolvedThumbnailUri(track),
+                                  size: isCompactLandscape ? 42 : 46,
+                                  borderRadius: 8,
+                                  icon: isCurrent
+                                      ? FLucideIcons.volume2
+                                      : FLucideIcons.music,
+                                  active: isCurrent,
+                                  colorSeed: track.album ?? track.artist,
                                 ),
-                                thumbnailUri: widget.controller
-                                    .resolvedThumbnailUri(track),
-                                size: 46,
-                                borderRadius: 8,
-                                icon: isCurrent
-                                    ? FLucideIcons.volume2
-                                    : FLucideIcons.music,
-                                active: isCurrent,
-                                colorSeed: track.album ?? track.artist,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      MetadataCleaner.clean(track.title),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
-                                        color: isCurrent
-                                            ? accent
-                                            : colors.foreground,
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        MetadataCleaner.clean(track.title),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                          color: isCurrent
+                                              ? accent
+                                              : colors.foreground,
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      subtitleParts.join(' • '),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: colors.mutedForeground,
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        subtitleParts.join(' • '),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: colors.mutedForeground,
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (track.sourceId != 'local') ...[
-                        const SizedBox(width: 6),
-                        FBadge(
-                          variant: FBadgeVariant.secondary,
-                          child: Text(track.sourceId.toUpperCase()),
-                        ),
-                      ],
-                      if (isCurrent) ...[
-                        const SizedBox(width: 6),
-                        AudioEqualizerBars(
-                          isPlaying: widget.controller.isPlaying,
-                          color: accent,
-                          size: 14,
-                        ),
-                      ],
-                      const SizedBox(width: 8),
-                      Text(
-                        _format(track.duration),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: colors.mutedForeground,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      FPopoverMenu(
-                        menu: [
-                          FItemGroup(
-                            children: [
-                              FItem(
-                                prefix: const Icon(
-                                  FLucideIcons.listPlus,
-                                  size: 15,
-                                ),
-                                title: const Text('Play next'),
-                                onPress: () =>
-                                    widget.controller.playNext(track),
-                              ),
-                              FItem(
-                                prefix: const Icon(
-                                  FLucideIcons.plus,
-                                  size: 15,
-                                ),
-                                title: const Text('Add to queue'),
-                                onPress: () =>
-                                    widget.controller.addToQueue(track),
-                              ),
-                              FItem(
-                                prefix: const Icon(
-                                  FLucideIcons.radio,
-                                  size: 15,
-                                ),
-                                title: const Text('Start radio'),
-                                onPress: () =>
-                                    widget.controller.startRadio(seed: track),
-                              ),
-                              FItem(
-                                prefix: const Icon(
-                                  FLucideIcons.sparkles,
-                                  size: 15,
-                                ),
-                                title: const Text('More like this (AI)'),
-                                onPress: () =>
-                                    widget.controller.startSimilarRadio(track),
-                              ),
-                            ],
-                          ),
-                        ],
-                        builder: (context, popoverController, _) => SizedBox(
-                          width: 48,
-                          height: 48,
-                          child: FButton.icon(
-                            variant: FButtonVariant.ghost,
-                            size: FButtonSizeVariant.xs,
-                            onPress: popoverController.toggle,
-                            child: const Icon(
-                              FLucideIcons.ellipsisVertical,
-                              size: 16,
+                              ],
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                        if (track.sourceId != 'local') ...[
+                          const SizedBox(width: 6),
+                          FBadge(
+                            variant: FBadgeVariant.secondary,
+                            child: Text(track.sourceId.toUpperCase()),
+                          ),
+                        ],
+                        if (isCurrent) ...[
+                          const SizedBox(width: 6),
+                          AudioEqualizerBars(
+                            isPlaying: widget.controller.isPlaying,
+                            color: accent,
+                            size: 14,
+                          ),
+                        ],
+                        const SizedBox(width: 8),
+                        Text(
+                          _format(track.duration),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colors.mutedForeground,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        FPopoverMenu(
+                          menu: [
+                            FItemGroup(
+                              children: [
+                                FItem(
+                                  prefix: const Icon(
+                                    FLucideIcons.listPlus,
+                                    size: 15,
+                                  ),
+                                  title: const Text('Play next'),
+                                  onPress: () =>
+                                      widget.controller.playNext(track),
+                                ),
+                                FItem(
+                                  prefix: const Icon(
+                                    FLucideIcons.plus,
+                                    size: 15,
+                                  ),
+                                  title: const Text('Add to queue'),
+                                  onPress: () =>
+                                      widget.controller.addToQueue(track),
+                                ),
+                                FItem(
+                                  prefix: const Icon(
+                                    FLucideIcons.radio,
+                                    size: 15,
+                                  ),
+                                  title: const Text('Start radio'),
+                                  onPress: () =>
+                                      widget.controller.startRadio(seed: track),
+                                ),
+                                FItem(
+                                  prefix: const Icon(
+                                    FLucideIcons.sparkles,
+                                    size: 15,
+                                  ),
+                                  title: const Text('More like this (AI)'),
+                                  onPress: () => widget.controller
+                                      .startSimilarRadio(track),
+                                ),
+                              ],
+                            ),
+                          ],
+                          builder: (context, popoverController, _) => SizedBox(
+                            width: 48,
+                            height: 48,
+                            child: FButton.icon(
+                              variant: FButtonVariant.ghost,
+                              size: FButtonSizeVariant.xs,
+                              onPress: popoverController.toggle,
+                              child: const Icon(
+                                FLucideIcons.ellipsisVertical,
+                                size: 16,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
               ),
             );
           },

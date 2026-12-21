@@ -84,9 +84,7 @@ void main() {
   testWidgets(
     'GlassSurface renders solid elevated DecoratedBox with zero BackdropFilter',
     (tester) async {
-      await tester.pumpWidget(
-        _wrap(const GlassSurface(child: Text('Solid'))),
-      );
+      await tester.pumpWidget(_wrap(const GlassSurface(child: Text('Solid'))));
       await tester.pumpAndSettle();
       expect(find.byType(BackdropFilter), findsNothing);
       expect(find.byType(DecoratedBox), findsWidgets);

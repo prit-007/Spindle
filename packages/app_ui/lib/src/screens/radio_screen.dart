@@ -8,6 +8,7 @@ import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/immersive_marquee.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
+import 'package:app_ui/src/window_size_class.dart';
 
 /// Live Radio screen — manages and plays live stream tracks ([isLiveStream]).
 ///
@@ -19,11 +20,7 @@ import 'package:app_ui/src/widgets/track_artwork.dart';
 /// plugin callbacks, with genre/country/bitrate filtering and one-tap add to
 /// library.
 class RadioScreen extends StatefulWidget {
-  const RadioScreen({
-    required this.controller,
-    this.onFindTrack,
-    super.key,
-  });
+  const RadioScreen({required this.controller, this.onFindTrack, super.key});
 
   final PlayerController controller;
   final ValueChanged<String>? onFindTrack;
@@ -42,6 +39,17 @@ class _RadioScreenState extends State<RadioScreen> {
     'Bollywood',
     'Ambient',
     'Electronic',
+  ];
+
+  static const List<({String label, String? code})> _regions = [
+    (label: 'All Regions', code: null),
+    (label: 'India', code: 'in'),
+    (label: 'US', code: 'us'),
+    (label: 'UK', code: 'gb'),
+    (label: 'Germany', code: 'de'),
+    (label: 'Japan', code: 'jp'),
+    (label: 'France', code: 'fr'),
+    (label: 'Brazil', code: 'br'),
   ];
 
   final _genreController = TextEditingController();
@@ -303,6 +311,42 @@ class _RadioScreenState extends State<RadioScreen> {
                 },
               ),
             ),
+            const SizedBox(height: 8),
+
+            // 38dp Quick Region / Country Selector
+            SizedBox(
+              height: 38,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: _regions.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final region = _regions[index];
+                  final selected =
+                      (_scanCountry?.toLowerCase() ?? '') ==
+                      (region.code ?? '');
+                  return FButton(
+                    key: Key('radio_region_${region.code ?? 'all'}'),
+                    variant: selected
+                        ? FButtonVariant.secondary
+                        : FButtonVariant.ghost,
+                    size: FButtonSizeVariant.xs,
+                    onPress: () {
+                      setState(() {
+                        _scanCountry = region.code;
+                        if (region.code == null) {
+                          _countryController.clear();
+                        } else {
+                          _countryController.text = region.code!;
+                        }
+                      });
+                      unawaited(_scanRadioStations());
+                    },
+                    child: Text(region.label),
+                  );
+                },
+              ),
+            ),
             const SizedBox(height: 12),
 
             // Station scanning section (FCollapsible filter drawer)
@@ -445,7 +489,11 @@ class _RadioScreenState extends State<RadioScreen> {
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 padding: EdgeInsets.zero,
-                itemExtent: 68,
+                itemExtent:
+                    consoleLayoutClassFor(MediaQuery.sizeOf(context)) ==
+                        ConsoleLayoutClass.compactLandscape
+                    ? 60
+                    : 68,
                 itemCount: liveTracks.length,
                 itemBuilder: (context, index) {
                   final track = liveTracks[index];
@@ -870,6 +918,80 @@ class _CurrentStreamCard extends StatelessWidget {
     final icyText = track.artist.trim().isNotEmpty
         ? track.artist.trim()
         : 'LIVE STREAM';
+    final isCompactLandscape =
+        consoleLayoutClassFor(MediaQuery.sizeOf(context)) ==
+        ConsoleLayoutClass.compactLandscape;
+
+    if (isCompactLandscape) {
+      return DecoratedBox(
+        key: const Key('radio_on_air_banner'),
+        decoration: BoxDecoration(
+          color: colors.muted,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: colors.border, width: 1),
+        ),
+        child: SizedBox(
+          height: 48,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isPlaying ? colors.primary : colors.mutedForeground,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  'ON AIR',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.8,
+                    color: colors.primary,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '${track.title} • $icyText',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: colors.foreground,
+                    ),
+                  ),
+                ),
+                if (icyText != 'LIVE STREAM' && onFindTrack != null) ...[
+                  const SizedBox(width: 8),
+                  FButton(
+                    key: const Key('radio_find_track_btn'),
+                    size: FButtonSizeVariant.xs,
+                    variant: FButtonVariant.outline,
+                    onPress: () => onFindTrack!(icyText),
+                    child: const Text('Find Track'),
+                  ),
+                ],
+                const SizedBox(width: 6),
+                FButton.icon(
+                  variant: FButtonVariant.ghost,
+                  onPress: () => controller.togglePlay(),
+                  child: Icon(
+                    isPlaying ? FLucideIcons.pause : FLucideIcons.play,
+                    size: 16,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return DecoratedBox(
       key: const Key('radio_on_air_banner'),

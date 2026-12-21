@@ -144,4 +144,63 @@ void main() {
       expect(find.byKey(const Key('lyrics_resume_sync_btn')), findsNothing);
     },
   );
+
+  testWidgets(
+    'LyricsView supports Focus Mode, Sync Line to Now, and horizontal verse swipe',
+    (tester) async {
+      Duration? soughtTo;
+      Duration nudgedBy = Duration.zero;
+      final lyrics = LyricsPayload(
+        lines: const [
+          LyricLine(
+            start: Duration(seconds: 2),
+            end: Duration(seconds: 6),
+            text: 'First verse line',
+          ),
+          LyricLine(
+            start: Duration(seconds: 6),
+            end: Duration(seconds: 10),
+            text: 'Second verse line',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _wrap(
+          LyricsView(
+            lyrics: lyrics,
+            position: const Duration(seconds: 3),
+            onSeekToLine: (d) => soughtTo = d,
+            onNudgeOffset: (delta) => nudgedBy += delta,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // Horizontal swipe left seeks to next verse line (6s)
+      await tester.fling(find.byType(ListView), const Offset(-180, 0), 900);
+      await tester.pump();
+      expect(soughtTo, const Duration(seconds: 6));
+
+      // Long-press opens verse action bar -> Sync Line to Now computes delta
+      await tester.longPress(find.text('Second verse line'));
+      await tester.pump();
+      expect(find.byKey(const Key('lyrics_verse_action_bar')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('lyrics_verse_sync_now')));
+      await tester.pump();
+      // position (3s) - line.start (6s) = -3s
+      expect(nudgedBy, const Duration(seconds: -3));
+
+      // Focus Mode hides top toolbar & reveals Exit Focus pill
+      await tester.tap(find.byKey(const Key('lyrics_focus_mode_btn')));
+      await tester.pump();
+      expect(find.byKey(const Key('lyrics_exit_focus_btn')), findsOneWidget);
+      expect(find.byKey(const Key('lyrics_share_button')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('lyrics_exit_focus_btn')));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.byKey(const Key('lyrics_share_button')), findsOneWidget);
+    },
+  );
 }

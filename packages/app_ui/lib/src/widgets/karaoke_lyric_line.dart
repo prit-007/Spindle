@@ -140,7 +140,9 @@ class KaraokeLyricLine extends StatelessWidget {
             style: TextStyle(
               fontSize: fontSize * 0.62,
               fontWeight: FontWeight.w500,
-              color: colors.foreground.withValues(alpha: isActive ? 0.68 : 0.30),
+              color: colors.foreground.withValues(
+                alpha: isActive ? 0.68 : 0.30,
+              ),
             ),
           ),
         ],

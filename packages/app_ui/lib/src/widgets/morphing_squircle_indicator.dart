@@ -81,10 +81,8 @@ class _MorphingSquircleIndicatorState extends State<MorphingSquircleIndicator>
 }
 
 class _MorphingPolarPainter extends CustomPainter {
-  _MorphingPolarPainter({
-    required this.animation,
-    required this.color,
-  }) : super(repaint: animation);
+  _MorphingPolarPainter({required this.animation, required this.color})
+    : super(repaint: animation);
 
   final Animation<double>? animation;
   final Color color;

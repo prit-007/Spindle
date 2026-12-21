@@ -151,7 +151,10 @@ void main() {
       tester.view.physicalSize = const Size(760, 360);
       await tester.pumpWidget(_wrap(NowPlayingView(controller: controller)));
       await tester.pump(const Duration(milliseconds: 200));
-      expect(find.byKey(const ValueKey('now_playing_tabs')), findsOneWidget);
+      expect(
+        find.byKey(const Key('now_playing_compact_landscape_deck')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );

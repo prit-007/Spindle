@@ -43,8 +43,10 @@ class PictureDiscStage extends StatefulWidget {
 }
 
 class _PictureDiscStageState extends State<PictureDiscStage>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final AnimationController _spinController;
+  late final AnimationController _tonearmController;
+  late final Animation<double> _tonearmEngage;
   double _manualAngleOffset = 0.0;
   double? _lastTouchAngle;
   double _accumulatedHapticAngle = 0.0;
@@ -54,7 +56,16 @@ class _PictureDiscStageState extends State<PictureDiscStage>
     super.initState();
     _spinController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 3600),
+      duration: const Duration(milliseconds: 9000),
+    );
+    _tonearmController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 380),
+      value: widget.isPlaying ? 1.0 : 0.0,
+    );
+    _tonearmEngage = CurvedAnimation(
+      parent: _tonearmController,
+      curve: Curves.easeOutCubic,
     );
     if (widget.isPlaying) {
       unawaited(_spinController.repeat());
@@ -64,11 +75,18 @@ class _PictureDiscStageState extends State<PictureDiscStage>
   @override
   void didUpdateWidget(covariant PictureDiscStage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.isPlaying != oldWidget.isPlaying) {
+      if (widget.isPlaying) {
+        unawaited(_tonearmController.forward());
+      } else {
+        unawaited(_tonearmController.reverse());
+      }
+    }
     if (_lastTouchAngle != null) return;
     if (widget.isPlaying && !_spinController.isAnimating) {
       unawaited(_spinController.repeat());
     } else if (!widget.isPlaying && _spinController.isAnimating) {
-      final target = _spinController.value + 0.04;
+      final target = _spinController.value + 0.03;
       unawaited(
         _spinController.animateTo(
           target,
@@ -122,6 +140,7 @@ class _PictureDiscStageState extends State<PictureDiscStage>
 
   @override
   void dispose() {
+    _tonearmController.dispose();
     _spinController.dispose();
     super.dispose();
   }
@@ -256,14 +275,20 @@ class _PictureDiscStageState extends State<PictureDiscStage>
               ),
             ),
 
-            // 5. Minimal Tracking Tonearm Indicator
+            // 5. Minimal Tracking Tonearm Indicator (animated pin drop/lift)
             Positioned.fill(
               child: IgnorePointer(
-                child: CustomPaint(
-                  painter: _TonearmPainter(
-                    progress: widget.progress.clamp(0.0, 1.0),
-                    isPlaying: widget.isPlaying,
-                    accentColor: widget.accentColor,
+                child: AnimatedBuilder(
+                  animation: _tonearmEngage,
+                  builder: (context, _) => CustomPaint(
+                    painter: _TonearmPainter(
+                      progress: widget.progress.clamp(0.0, 1.0),
+                      engage: disableAnimations
+                          ? (widget.isPlaying ? 1.0 : 0.0)
+                          : _tonearmEngage.value,
+                      isPlaying: widget.isPlaying,
+                      accentColor: widget.accentColor,
+                    ),
                   ),
                 ),
               ),
@@ -317,11 +342,13 @@ class _VinylGroovesPainter extends CustomPainter {
 class _TonearmPainter extends CustomPainter {
   const _TonearmPainter({
     required this.progress,
+    required this.engage,
     required this.isPlaying,
     required this.accentColor,
   });
 
   final double progress;
+  final double engage;
   final bool isPlaying;
   final Color accentColor;
 
@@ -329,7 +356,9 @@ class _TonearmPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final pivot = Offset(size.width * 0.90, size.height * 0.10);
     final armLength = size.width * 0.44;
-    final angle = isPlaying ? (2.12 + progress * 0.28) : 1.82;
+    const parkedAngle = 1.82;
+    final activeAngle = 2.12 + progress * 0.28;
+    final angle = parkedAngle + (activeAngle - parkedAngle) * engage;
 
     final tip = Offset(
       pivot.dx + math.cos(angle) * armLength,
@@ -363,6 +392,7 @@ class _TonearmPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _TonearmPainter oldDelegate) =>
       oldDelegate.progress != progress ||
+      oldDelegate.engage != engage ||
       oldDelegate.isPlaying != isPlaying ||
       oldDelegate.accentColor != accentColor;
 }

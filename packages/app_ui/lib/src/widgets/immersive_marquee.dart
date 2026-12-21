@@ -134,17 +134,19 @@ class _ImmersiveMarqueeState extends State<ImmersiveMarquee>
                     builder: (context, child) {
                       return Transform.translate(
                         offset: Offset(-_controller.value * travel, 0),
-                        child: child,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            child!,
+                            if (_controller.isAnimating) ...[
+                              SizedBox(width: widget.gap),
+                              ExcludeSemantics(child: child),
+                            ],
+                          ],
+                        ),
                       );
                     },
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(widget.text, maxLines: 1, style: widget.style),
-                        SizedBox(width: widget.gap),
-                        Text(widget.text, maxLines: 1, style: widget.style),
-                      ],
-                    ),
+                    child: Text(widget.text, maxLines: 1, style: widget.style),
                   ),
                 ),
               ),

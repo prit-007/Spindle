@@ -55,8 +55,12 @@ class _AdaptiveShellState extends State<AdaptiveShell>
   ({String title, List<Track> tracks})? _pendingAlbumAfterPop;
 
   /// Whether the screen is wide enough (≥840dp) for the desktop inspector.
-  bool _isLargeScreen(BuildContext context) =>
-      MediaQuery.sizeOf(context).width >= 840;
+  bool _isLargeScreen(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final layoutClass = consoleLayoutClassFor(size);
+    return layoutClass != ConsoleLayoutClass.compactLandscape &&
+        size.width >= 840;
+  }
 
   bool _inspectorVisible = true;
   final ValueNotifier<int> _inspectorTabNotifier = ValueNotifier<int>(0);
@@ -419,11 +423,10 @@ class _AdaptiveShellState extends State<AdaptiveShell>
       return ColoredBox(color: context.theme.colors.background);
     }
 
-    final width = size.width;
-    final sizeClass = windowSizeClassFor(width);
-    final compact =
-        sizeClass == WindowSizeClass.compact ||
-        sizeClass == WindowSizeClass.medium;
+    final layoutClass = consoleLayoutClassFor(size);
+    final isCompactLandscape =
+        layoutClass == ConsoleLayoutClass.compactLandscape;
+    final compact = !isCompactLandscape && size.width < 840;
 
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
 
@@ -589,7 +592,22 @@ class _AdaptiveShellState extends State<AdaptiveShell>
       ],
     );
 
-    final shellRoot = compact
+    final shellRoot = isCompactLandscape
+        ? FScaffold(
+            key: const ValueKey('shell_root'),
+            childPad: false,
+            child: Row(
+              children: [
+                _compactLandscapeRail(context),
+                const ColoredBox(
+                  color: Color(0xFF242832),
+                  child: SizedBox(width: 1, height: double.infinity),
+                ),
+                Expanded(child: content),
+              ],
+            ),
+          )
+        : compact
         ? FScaffold(
             key: const ValueKey('shell_root'),
             childPad: false,
@@ -880,6 +898,85 @@ class _AdaptiveShellState extends State<AdaptiveShell>
             ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _compactLandscapeRail(BuildContext context) {
+    final padding = MediaQuery.paddingOf(context);
+    final colors = context.theme.colors;
+    final items =
+        <({String label, IconData icon, bool selected, VoidCallback onTap})>[
+          for (final (index, dest) in _destinations.take(3).indexed)
+            (
+              label: dest.label,
+              icon: dest.icon,
+              selected:
+                  _openAlbum == null &&
+                  _secondaryRoute == _SecondaryRoute.none &&
+                  _index == index,
+              onTap: () => _openTab(index, dest.label),
+            ),
+          (
+            label: 'Radio',
+            icon: FLucideIcons.radio,
+            selected:
+                _openAlbum == null && _secondaryRoute == _SecondaryRoute.radio,
+            onTap: _openRadio,
+          ),
+          (
+            label: _destinations[3].label,
+            icon: _destinations[3].icon,
+            selected:
+                _openAlbum == null &&
+                _secondaryRoute == _SecondaryRoute.none &&
+                _index == 3,
+            onTap: () => _openTab(3, _destinations[3].label),
+          ),
+        ];
+
+    return ColoredBox(
+      key: const Key('compact_landscape_nav_rail'),
+      color: const Color(0xFF0A0B0E),
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: padding.left,
+          top: padding.top + 8,
+          bottom: padding.bottom + 8,
+        ),
+        child: SizedBox(
+          width: 64,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (final item in items)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Semantics(
+                      label: item.label,
+                      button: true,
+                      selected: item.selected,
+                      child: FButton.icon(
+                        key: Key('compact_rail_${item.label.toLowerCase()}'),
+                        variant: item.selected
+                            ? FButtonVariant.secondary
+                            : FButtonVariant.ghost,
+                        onPress: item.onTap,
+                        child: Icon(
+                          item.icon,
+                          size: 20,
+                          color: item.selected
+                              ? colors.primary
+                              : colors.mutedForeground,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

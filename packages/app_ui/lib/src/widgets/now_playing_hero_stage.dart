@@ -251,37 +251,37 @@ class _NowPlayingHeroStageState extends State<NowPlayingHeroStage> {
                 Positioned(
                   right: 12,
                   bottom: 12,
-                child: GestureDetector(
-                  key: const Key('artwork_visualizer_toggle'),
-                  onTap: _cycleMode,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xCC0B0C10),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: const Color(0x28FFFFFF)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(modeIcon, size: 14, color: widget.accentColor),
-                        const SizedBox(width: 5),
-                        Text(
-                          modeLabel,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFFF4F4F6),
+                  child: GestureDetector(
+                    key: const Key('artwork_visualizer_toggle'),
+                    onTap: _cycleMode,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xCC0B0C10),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: const Color(0x28FFFFFF)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(modeIcon, size: 14, color: widget.accentColor),
+                          const SizedBox(width: 5),
+                          Text(
+                            modeLabel,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFFF4F4F6),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
             ],
           ),
         ),

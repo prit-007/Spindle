@@ -89,126 +89,132 @@ class LyricsShareDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
+    final screenHeight = MediaQuery.sizeOf(context).height;
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
+        constraints: BoxConstraints(
+          maxWidth: 420,
+          maxHeight: screenHeight * 0.90,
+        ),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(24),
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: CustomPaint(
-                    painter: MeshBackdropPainter(
-                      tint: accentColor,
-                      baseColor: colors.background,
-                      phase: 0.25,
+            child: SingleChildScrollView(
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: MeshBackdropPainter(
+                        tint: accentColor,
+                        baseColor: colors.background,
+                        phase: 0.25,
+                      ),
                     ),
                   ),
-                ),
-                RepaintBoundary(
-                  key: _cardKey,
-                  child: Padding(
-                    padding: const EdgeInsets.all(22),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            TrackArtwork(
-                              uri: artworkUri,
-                              thumbnailUri: track.thumbnailUri,
-                              size: 46,
-                              borderRadius: 10,
-                              colorSeed: track.album ?? track.artist,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    track.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  Text(
-                                    track.artist,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: colors.mutedForeground,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (track.format != null)
-                              FBadge(
-                                variant: FBadgeVariant.secondary,
-                                child: Text(track.format!.toUpperCase()),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 18),
-                        for (final line in lines.take(4)) ...[
-                          Text(
-                            line,
-                            style: const TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                              height: 1.35,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                        ],
-                        const SizedBox(height: 14),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
+                  RepaintBoundary(
+                    key: _cardKey,
+                    child: Padding(
+                      padding: const EdgeInsets.all(22),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
                             children: [
-                              FButton(
-                                key: const Key('export_lyrics_png_btn'),
-                                size: FButtonSizeVariant.sm,
-                                mainAxisSize: MainAxisSize.min,
-                                variant: FButtonVariant.outline,
-                                prefix: const Icon(
-                                  FLucideIcons.download,
-                                  size: 14,
+                              TrackArtwork(
+                                uri: artworkUri,
+                                thumbnailUri: track.thumbnailUri,
+                                size: 46,
+                                borderRadius: 10,
+                                colorSeed: track.album ?? track.artist,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      track.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    Text(
+                                      track.artist,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: colors.mutedForeground,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                onPress: () => _exportPng(context),
-                                child: const Text('Export PNG'),
                               ),
-                              const SizedBox(width: 8),
-                              FButton(
-                                key: const Key('close_lyrics_share_dialog'),
-                                size: FButtonSizeVariant.sm,
-                                mainAxisSize: MainAxisSize.min,
-                                variant: FButtonVariant.outline,
-                                onPress: () {
-                                  logger?.info(
-                                    'Lyrics: share card dismissed for "${track.title}"',
-                                  );
-                                  Navigator.of(context).pop();
-                                },
-                                child: const Text('Done'),
-                              ),
+                              if (track.format != null)
+                                FBadge(
+                                  variant: FBadgeVariant.secondary,
+                                  child: Text(track.format!.toUpperCase()),
+                                ),
                             ],
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 18),
+                          for (final line in lines.take(4)) ...[
+                            Text(
+                              line,
+                              style: const TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                                height: 1.35,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                          ],
+                          const SizedBox(height: 14),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                FButton(
+                                  key: const Key('export_lyrics_png_btn'),
+                                  size: FButtonSizeVariant.sm,
+                                  mainAxisSize: MainAxisSize.min,
+                                  variant: FButtonVariant.outline,
+                                  prefix: const Icon(
+                                    FLucideIcons.download,
+                                    size: 14,
+                                  ),
+                                  onPress: () => _exportPng(context),
+                                  child: const Text('Export PNG'),
+                                ),
+                                const SizedBox(width: 8),
+                                FButton(
+                                  key: const Key('close_lyrics_share_dialog'),
+                                  size: FButtonSizeVariant.sm,
+                                  mainAxisSize: MainAxisSize.min,
+                                  variant: FButtonVariant.outline,
+                                  onPress: () {
+                                    logger?.info(
+                                      'Lyrics: share card dismissed for "${track.title}"',
+                                    );
+                                    Navigator.of(context).pop();
+                                  },
+                                  child: const Text('Done'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

@@ -86,7 +86,10 @@ void main() {
       await tester.pumpWidget(_wrap(SettingsView(controller: controller)));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('settings_audio_backend_card')), findsOneWidget);
+      expect(
+        find.byKey(const Key('settings_audio_backend_card')),
+        findsOneWidget,
+      );
       expect(find.textContaining('libmpv 0.38.0'), findsOneWidget);
       expect(find.textContaining('AAudio'), findsOneWidget);
       expect(find.textContaining('96 kHz'), findsOneWidget);

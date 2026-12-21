@@ -47,10 +47,7 @@ void main() {
       final resolved = await plugin.resolveStream(tracks.first.id);
       expect(resolved.isLive, isTrue);
       expect(resolved.protocol, StreamProtocol.icecast);
-      expect(
-        resolved.url.toString(),
-        'https://stream.example.org/groove.mp3',
-      );
+      expect(resolved.url.toString(), 'https://stream.example.org/groove.mp3');
     });
 
     test('forwards genre tag, country, and min bitrate filters', () async {
@@ -83,89 +80,98 @@ void main() {
   });
 
   group('SomaFmPlugin', () {
-    test('parses SomaFM channels JSON into live radio Tracks and resolves stream', () async {
-      final client = MockClient((request) async {
-        expect(request.url.toString(), 'https://api.somafm.com/channels.json');
-        return http.Response(
-          jsonEncode({
-            'channels': [
-              {
-                'id': 'groovesalad',
-                'title': 'Groove Salad',
-                'description': 'Ambient/downtempo beats',
-                'genre': 'ambient|electronica',
-                'image': 'https://api.somafm.com/img/groovesalad120.png',
-                'playlists': [
-                  {
-                    'url': 'https://somafm.com/groovesalad256.pls',
-                    'format': 'mp3',
-                    'quality': 'highest',
-                  },
-                ],
-              },
-            ],
-          }),
-          200,
+    test(
+      'parses SomaFM channels JSON into live radio Tracks and resolves stream',
+      () async {
+        final client = MockClient((request) async {
+          expect(
+            request.url.toString(),
+            'https://api.somafm.com/channels.json',
+          );
+          return http.Response(
+            jsonEncode({
+              'channels': [
+                {
+                  'id': 'groovesalad',
+                  'title': 'Groove Salad',
+                  'description': 'Ambient/downtempo beats',
+                  'genre': 'ambient|electronica',
+                  'image': 'https://api.somafm.com/img/groovesalad120.png',
+                  'playlists': [
+                    {
+                      'url': 'https://somafm.com/groovesalad256.pls',
+                      'format': 'mp3',
+                      'quality': 'highest',
+                    },
+                  ],
+                },
+              ],
+            }),
+            200,
+          );
+        });
+
+        final plugin = SomaFmPlugin(
+          httpClient: AllowlistedHttpClient(
+            allowedDomains: const {'api.somafm.com', 'ice1.somafm.com'},
+            inner: client,
+          ),
         );
-      });
 
-      final plugin = SomaFmPlugin(
-        httpClient: AllowlistedHttpClient(
-          allowedDomains: const {'api.somafm.com', 'ice1.somafm.com'},
-          inner: client,
-        ),
-      );
+        final channels = await plugin.searchTracks('groove');
+        expect(channels, hasLength(1));
+        expect(channels.first.sourceId, 'somafm');
+        expect(channels.first.title, 'Groove Salad');
+        expect(channels.first.genre, 'ambient|electronica');
+        expect(channels.first.isLiveStream, isTrue);
 
-      final channels = await plugin.searchTracks('groove');
-      expect(channels, hasLength(1));
-      expect(channels.first.sourceId, 'somafm');
-      expect(channels.first.title, 'Groove Salad');
-      expect(channels.first.genre, 'ambient|electronica');
-      expect(channels.first.isLiveStream, isTrue);
-
-      final resolved = await plugin.resolveStream(channels.first.id);
-      expect(resolved.isLive, isTrue);
-      expect(resolved.protocol, StreamProtocol.icecast);
-      expect(resolved.url.host, 'ice1.somafm.com');
-    });
+        final resolved = await plugin.resolveStream(channels.first.id);
+        expect(resolved.isLive, isTrue);
+        expect(resolved.protocol, StreamProtocol.icecast);
+        expect(resolved.url.host, 'ice1.somafm.com');
+      },
+    );
   });
 
   group('RadioDirectoryScanner', () {
-    test('parses custom M3U and PLS station playlists from manual URLs', () async {
-      final client = MockClient((request) async {
-        if (request.url.path.endsWith('.m3u')) {
+    test(
+      'parses custom M3U and PLS station playlists from manual URLs',
+      () async {
+        final client = MockClient((request) async {
+          if (request.url.path.endsWith('.m3u')) {
+            return http.Response(
+              '#EXTM3U\n'
+              '#EXTINF:-1,Chillhop Radio\n'
+              'https://radio.example.org/chillhop.mp3\n'
+              '#EXTINF:-1,Nightwave Plaza\n'
+              'https://plaza.one/mp3\n',
+              200,
+            );
+          }
           return http.Response(
-            '#EXTM3U\n'
-            '#EXTINF:-1,Chillhop Radio\n'
-            'https://radio.example.org/chillhop.mp3\n'
-            '#EXTINF:-1,Nightwave Plaza\n'
-            'https://plaza.one/mp3\n',
+            '[playlist]\n'
+            'File1=https://ice.example.org/ambient\n'
+            'Title1=Ambient Space\n'
+            'NumberOfEntries=1\n',
             200,
           );
-        }
-        return http.Response(
-          '[playlist]\n'
-          'File1=https://ice.example.org/ambient\n'
-          'Title1=Ambient Space\n'
-          'NumberOfEntries=1\n',
-          200,
+        });
+
+        final scanner = RadioDirectoryScanner(httpClient: client);
+        final m3uTracks = await scanner.scanUrl(
+          Uri.parse('https://radio.example.org/stations.m3u'),
         );
-      });
+        expect(m3uTracks, hasLength(2));
+        expect(m3uTracks.first.title, 'Chillhop Radio');
+        expect(m3uTracks.first.isLiveStream, isTrue);
 
-      final scanner = RadioDirectoryScanner(httpClient: client);
-      final m3uTracks = await scanner.scanUrl(
-        Uri.parse('https://radio.example.org/stations.m3u'),
-      );
-      expect(m3uTracks, hasLength(2));
-      expect(m3uTracks.first.title, 'Chillhop Radio');
-      expect(m3uTracks.first.isLiveStream, isTrue);
-
-      final plsTracks = await scanner.scanUrl(
-        Uri.parse('https://ice.example.org/listen.pls'),
-      );
-      expect(plsTracks, hasLength(1));
-      expect(plsTracks.first.title, 'Ambient Space');
-      expect(plsTracks.first.isLiveStream, isTrue);
-    });
+        final plsTracks = await scanner.scanUrl(
+          Uri.parse('https://ice.example.org/listen.pls'),
+        );
+        expect(plsTracks, hasLength(1));
+        expect(plsTracks.first.title, 'Ambient Space');
+        expect(plsTracks.first.isLiveStream, isTrue);
+      },
+    );
   });
 }

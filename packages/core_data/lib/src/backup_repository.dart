@@ -85,11 +85,7 @@ final class BackupRepository {
       // Write human-readable M3U8 playlist fallback alongside the backup.
       await _writeM3u8Fallback('$path.m3u8', tables);
 
-      return BackupResult(
-        success: true,
-        metadata: metadata,
-        filePath: path,
-      );
+      return BackupResult(success: true, metadata: metadata, filePath: path);
     } catch (e) {
       return BackupResult(success: false, error: e.toString());
     }

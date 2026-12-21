@@ -85,6 +85,7 @@ class _UpNextQueueSheet extends StatefulWidget {
 class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
   bool _showAiSuggestions = false;
   bool _loadingAi = false;
+  bool _showHistory = false;
   List<({Track track, double matchScore})> _suggestions = const [];
   Track? _lastRemovedTrack;
   int? _lastRemovedIndex;
@@ -544,65 +545,198 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                   ),
                 ),
 
-              // Pinned Now Playing Anchor
-              if (currentTrack != null)
-                Container(
-                  margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.primary.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: colors.primary.withValues(alpha: 0.35),
+              // Collapsed History Toggle when currentIndex > 0
+              if (currentIndex > 0) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: FButton(
+                      key: const Key('queue_history_toggle'),
+                      variant: FButtonVariant.ghost,
+                      size: FButtonSizeVariant.xs,
+                      prefix: Icon(
+                        _showHistory
+                            ? FLucideIcons.chevronUp
+                            : FLucideIcons.history,
+                        size: 13,
+                      ),
+                      onPress: () =>
+                          setState(() => _showHistory = !_showHistory),
+                      child: Text(
+                        _showHistory
+                            ? 'Hide $currentIndex Played'
+                            : 'Show $currentIndex Played',
+                      ),
                     ),
                   ),
-                  child: Row(
-                    children: [
-                      TrackArtwork(
-                        uri: widget.controller.resolvedArtworkUri(currentTrack),
-                        thumbnailUri: widget.controller.resolvedThumbnailUri(
-                          currentTrack,
+                ),
+                if (_showHistory)
+                  for (var hi = 0; hi < currentIndex; hi++)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                      child: GestureDetector(
+                        onTap: () => widget.controller.playAt(hi),
+                        child: Container(
+                          height: 52,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          decoration: BoxDecoration(
+                            color: colors.secondary.withValues(alpha: 0.55),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: colors.border),
+                          ),
+                          child: Row(
+                            children: [
+                              TrackArtwork(
+                                uri: widget.controller.resolvedArtworkUri(
+                                  tracks[hi],
+                                ),
+                                thumbnailUri: widget.controller
+                                    .resolvedThumbnailUri(tracks[hi]),
+                                size: 36,
+                                borderRadius: 8,
+                                colorSeed:
+                                    tracks[hi].album ?? tracks[hi].artist,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  MetadataCleaner.clean(tracks[hi].title),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: colors.mutedForeground,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                        size: 40,
-                        borderRadius: 8,
-                        active: true,
-                        colorSeed: currentTrack.album ?? currentTrack.artist,
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'NOW PLAYING',
-                              style: TextStyle(
-                                fontSize: 9,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 1.1,
+                    ),
+              ],
+
+              // Pinned Now Playing Anchor (#1B1E26, 12px radius, mini-disc + 2px progress)
+              if (currentTrack != null)
+                Container(
+                  key: const Key('queue_pinned_now_playing'),
+                  margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  decoration: BoxDecoration(
+                    color: colors.muted,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: colors.primary.withValues(alpha: 0.45),
+                      width: 1,
+                    ),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 42,
+                                height: 42,
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    ClipOval(
+                                      child: TrackArtwork(
+                                        uri: widget.controller
+                                            .resolvedArtworkUri(currentTrack),
+                                        thumbnailUri: widget.controller
+                                            .resolvedThumbnailUri(currentTrack),
+                                        size: 42,
+                                        borderRadius: 21,
+                                        active: true,
+                                        colorSeed:
+                                            currentTrack.album ??
+                                            currentTrack.artist,
+                                      ),
+                                    ),
+                                    Container(
+                                      width: 10,
+                                      height: 10,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: const Color(0xFF0A0B0E),
+                                        border: Border.all(
+                                          color: const Color(0x66FFFFFF),
+                                          width: 1,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'NOW PLAYING',
+                                      style: TextStyle(
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 1.1,
+                                        color: colors.primary,
+                                      ),
+                                    ),
+                                    Text(
+                                      MetadataCleaner.clean(currentTrack.title),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              AudioEqualizerBars(
+                                isPlaying: widget.controller.isPlaying,
                                 color: colors.primary,
+                                size: 16,
                               ),
-                            ),
-                            Text(
-                              MetadataCleaner.clean(currentTrack.title),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                      AudioEqualizerBars(
-                        isPlaying: widget.controller.isPlaying,
-                        color: colors.primary,
-                        size: 16,
-                      ),
-                    ],
+                        SizedBox(
+                          height: 2,
+                          width: double.infinity,
+                          child: ValueListenableBuilder<PlaybackSnapshot>(
+                            valueListenable:
+                                widget.controller.playbackListenable,
+                            builder: (context, snap, _) {
+                              final totalMs =
+                                  currentTrack.duration.inMilliseconds;
+                              final frac = totalMs > 0
+                                  ? (snap.position.inMilliseconds / totalMs)
+                                        .clamp(0.0, 1.0)
+                                  : 0.0;
+                              return ColoredBox(
+                                color: colors.border.withValues(alpha: 0.45),
+                                child: FractionallySizedBox(
+                                  alignment: Alignment.centerLeft,
+                                  widthFactor: frac,
+                                  child: ColoredBox(color: colors.primary),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
 
@@ -646,6 +780,10 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                             child: Dismissible(
                               key: ValueKey('dismiss_${track.id}_$index'),
                               direction: DismissDirection.horizontal,
+                              dismissThresholds: const {
+                                DismissDirection.startToEnd: 0.35,
+                                DismissDirection.endToStart: 0.35,
+                              },
                               confirmDismiss: (direction) async {
                                 if (direction == DismissDirection.startToEnd) {
                                   HapticFeedback.selectionClick();
@@ -662,7 +800,7 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                                 return true;
                               },
                               onDismissed: (_) {
-                                HapticFeedback.lightImpact();
+                                HapticFeedback.mediumImpact();
                                 _removeWithUndo(index, track);
                               },
                               background: Container(
@@ -670,8 +808,8 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                                 padding: const EdgeInsets.only(left: 18),
                                 alignment: Alignment.centerLeft,
                                 decoration: BoxDecoration(
-                                  color: colors.primary.withValues(alpha: 0.22),
-                                  borderRadius: BorderRadius.circular(14),
+                                  color: const Color(0xFF142230),
+                                  borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: Icon(
                                   FLucideIcons.listPlus,
@@ -684,10 +822,8 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                                 padding: const EdgeInsets.only(right: 18),
                                 alignment: Alignment.centerRight,
                                 decoration: BoxDecoration(
-                                  color: colors.destructive.withValues(
-                                    alpha: 0.22,
-                                  ),
-                                  borderRadius: BorderRadius.circular(14),
+                                  color: const Color(0xFF2A1519),
+                                  borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: Icon(
                                   FLucideIcons.trash2,
@@ -705,6 +841,7 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                                   widget.controller.playAt(index);
                                 },
                                 child: Container(
+                                  height: 60,
                                   margin: const EdgeInsets.only(bottom: 8),
                                   padding: const EdgeInsets.fromLTRB(
                                     10,
@@ -713,12 +850,8 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                                     8,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: isCurrent
-                                        ? colors.secondary
-                                        : colors.secondary.withValues(
-                                            alpha: 0.65,
-                                          ),
-                                    borderRadius: BorderRadius.circular(14),
+                                    color: colors.secondary,
+                                    borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
                                       color: isCurrent
                                           ? colors.primary.withValues(
@@ -729,13 +862,32 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                                   ),
                                   child: Row(
                                     children: [
+                                      SizedBox(
+                                        width: 24,
+                                        child: Text(
+                                          (index + 1).toString().padLeft(
+                                            2,
+                                            '0',
+                                          ),
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: isCurrent
+                                                ? colors.primary
+                                                : colors.mutedForeground,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
                                       TrackArtwork(
                                         key: Key('queue_poster_$index'),
                                         uri: widget.controller
                                             .resolvedArtworkUri(track),
                                         thumbnailUri: widget.controller
                                             .resolvedThumbnailUri(track),
-                                        size: 42,
+                                        size: 44,
                                         borderRadius: 8,
                                         active: isCurrent,
                                         colorSeed: track.album ?? track.artist,

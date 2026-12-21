@@ -6,17 +6,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:local_ai/local_ai.dart';
 
 List<Track> _library(int count) => [
-      for (var i = 0; i < count; i++)
-        Track(
-          id: 't$i',
-          title: 'Track $i',
-          artist: 'Artist ${i % 4}',
-          album: 'Album ${i % 4}',
-          duration: const Duration(minutes: 3),
-          format: i.isEven ? 'flac' : 'mp3',
-          uri: Uri.parse('file:///track_$i.${i.isEven ? 'flac' : 'mp3'}'),
-        ),
-    ];
+  for (var i = 0; i < count; i++)
+    Track(
+      id: 't$i',
+      title: 'Track $i',
+      artist: 'Artist ${i % 4}',
+      album: 'Album ${i % 4}',
+      duration: const Duration(minutes: 3),
+      format: i.isEven ? 'flac' : 'mp3',
+      uri: Uri.parse('file:///track_$i.${i.isEven ? 'flac' : 'mp3'}'),
+    ),
+];
 
 void main() {
   testWidgets(
