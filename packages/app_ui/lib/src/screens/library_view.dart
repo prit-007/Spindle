@@ -140,7 +140,7 @@ class _LibraryViewState extends State<LibraryView> {
     if (widget.controller.isLibraryLoading && tracks.isEmpty) {
       return Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1020),
+          constraints: const BoxConstraints(maxWidth: 1600),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
             child: Column(
@@ -1289,6 +1289,12 @@ class _LibraryViewState extends State<LibraryView> {
                               track: track,
                               onOpenAlbum: widget.onOpenAlbum,
                             ),
+                            onSecondaryTapUp: (_) => showTrackActionSheet(
+                              context,
+                              controller: widget.controller,
+                              track: track,
+                              onOpenAlbum: widget.onOpenAlbum,
+                            ),
                             child: Row(
                               children: [
                                 TrackArtwork(
@@ -1446,77 +1452,80 @@ class _LibraryViewState extends State<LibraryView> {
     final entries = grouped.entries.toList()
       ..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase()));
 
-    final gridWidth = math.max(0.0, MediaQuery.sizeOf(context).width - 32);
-    final columns = math.max(2, ((gridWidth + 12) / (156 + 12)).floor());
-
     return [
-      SliverPadding(
-        key: const Key('albums_grid'),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        sliver: SliverGrid(
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
-            childAspectRatio: 0.78,
-          ),
-          delegate: SliverChildBuilderDelegate((context, index) {
-            final albumTitle = entries[index].key;
-            final albumTracks = entries[index].value;
-            final lead = albumTracks.first;
-            return GestureDetector(
-              onTap: () {
-                if (widget.onOpenAlbum != null) {
-                  widget.onOpenAlbum!(
-                    albumTitle,
-                    albumTracks,
-                    captureSourceRect(context),
-                  );
-                } else {
-                  widget.controller.playTracks(albumTracks);
-                }
-              },
-              child: FCard(
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Center(
-                          child: TrackArtwork(
-                            uri: widget.controller.resolvedArtworkUri(lead),
-                            thumbnailUri: widget.controller
-                                .resolvedThumbnailUri(lead),
-                            size: 132,
-                            borderRadius: 10,
-                            icon: FLucideIcons.disc3,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        albumTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      Text(
-                        '${MultiArtistParser.normalizeDisplay(MetadataCleaner.clean(lead.artist))} • ${albumTracks.length} ${albumTracks.length == 1 ? 'track' : 'tracks'}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: colors.mutedForeground,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+      SliverLayoutBuilder(
+        builder: (context, constraints) {
+          final gridWidth = math.max(0.0, constraints.crossAxisExtent - 32);
+          final columns = math.max(2, ((gridWidth + 12) / (168 + 12)).floor());
+          return SliverPadding(
+            key: const Key('albums_grid'),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            sliver: SliverGrid(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                childAspectRatio: 0.78,
               ),
-            );
-          }, childCount: entries.length),
-        ),
+              delegate: SliverChildBuilderDelegate((context, index) {
+                final albumTitle = entries[index].key;
+                final albumTracks = entries[index].value;
+                final lead = albumTracks.first;
+                return GestureDetector(
+                  onTap: () {
+                    if (widget.onOpenAlbum != null) {
+                      widget.onOpenAlbum!(
+                        albumTitle,
+                        albumTracks,
+                        captureSourceRect(context),
+                      );
+                    } else {
+                      widget.controller.playTracks(albumTracks);
+                    }
+                  },
+                  child: FCard(
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Center(
+                              child: TrackArtwork(
+                                uri: widget.controller.resolvedArtworkUri(lead),
+                                thumbnailUri: widget.controller
+                                    .resolvedThumbnailUri(lead),
+                                size: 132,
+                                borderRadius: 10,
+                                icon: FLucideIcons.disc3,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            albumTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          Text(
+                            '${MultiArtistParser.normalizeDisplay(MetadataCleaner.clean(lead.artist))} • ${albumTracks.length} ${albumTracks.length == 1 ? 'track' : 'tracks'}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: colors.mutedForeground,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }, childCount: entries.length),
+            ),
+          );
+        },
       ),
     ];
   }

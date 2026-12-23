@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:path_provider/path_provider.dart';
@@ -76,6 +77,7 @@ class _LogsViewState extends State<LogsView> {
 
   @override
   void dispose() {
+    _copyAllTimer?.cancel();
     _throttleTimer?.cancel();
     unawaited(_logSubscription?.cancel());
     _searchController.dispose();
@@ -135,6 +137,22 @@ class _LogsViewState extends State<LogsView> {
     widget.logger.info('Logs: export shared');
   }
 
+  bool _copiedAll = false;
+  Timer? _copyAllTimer;
+
+  Future<void> _copyAll() async {
+    final records = _filtered;
+    if (records.isEmpty) return;
+    final text = widget.logger.buildExportText(records: records);
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    _copyAllTimer?.cancel();
+    setState(() => _copiedAll = true);
+    _copyAllTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copiedAll = false);
+    });
+  }
+
   void _selectFilter(LogLevel level, String label) {
     widget.logger.info('Logs: filtered by $label');
     setState(() => _filter = level);
@@ -171,226 +189,259 @@ class _LogsViewState extends State<LogsView> {
         .where((level) => (counts[level] ?? 0) > 0)
         .toList(growable: false);
 
-    return GlassSurface(
-      borderRadius: BorderRadius.circular(22),
-      accentBorderColor: colors.primary,
-      opacity: 0.8,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-      child: ListView(
-        children: [
-          GlassSurface(
-            key: const Key('logs_hero'),
-            borderRadius: BorderRadius.circular(16),
-            accentBorderColor: colors.primary,
-            opacity: 0.72,
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: colors.primary.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(14),
+    return FScaffold(
+      header: FHeader.nested(
+        title: const Text('Diagnostics'),
+        prefixes: [
+          FHeaderAction.back(onPress: () => Navigator.of(context).maybePop()),
+        ],
+      ),
+      child: GlassSurface(
+        borderRadius: BorderRadius.circular(22),
+        accentBorderColor: colors.primary,
+        opacity: 0.8,
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+        child: ListView(
+          children: [
+            GlassSurface(
+              key: const Key('logs_hero'),
+              borderRadius: BorderRadius.circular(16),
+              accentBorderColor: colors.primary,
+              opacity: 0.72,
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: colors.primary.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Icon(
+                          FLucideIcons.fileText,
+                          color: colors.primary,
+                          size: 20,
+                        ),
                       ),
-                      child: Icon(
-                        FLucideIcons.fileText,
-                        color: colors.primary,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Activity Logs',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              color: colors.foreground,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Activity Logs',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: colors.foreground,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Everything the app does — playback, navigation, '
-                            'settings, plugins, scans and errors.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: colors.mutedForeground,
+                            const SizedBox(height: 2),
+                            Text(
+                              'Everything the app does — playback, navigation, '
+                              'settings, plugins, scans and errors.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: colors.mutedForeground,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: FTextField(
-                    key: const Key('logs_search_field'),
-                    control: FTextFieldControl.managed(
-                      controller: _searchController,
-                      onChange: (value) {
-                        if (_searchQuery == value.text) return;
-                        setState(() => _searchQuery = value.text);
-                      },
-                    ),
-                    hint: 'Search logs',
+                    ],
                   ),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _LevelChip(
-                      key: const Key('logs_filter_all'),
-                      label: 'All',
-                      selected: _filter == LogLevel.debug,
-                      onSelect: () => _selectFilter(LogLevel.debug, 'All'),
-                    ),
-                    for (final level in _levels.skip(1))
-                      _LevelChip(
-                        key: Key('logs_filter_${level.name}'),
-                        label: level.name.toUpperCase(),
-                        selected: _filter == level,
-                        onSelect: () =>
-                            _selectFilter(level, level.name.toUpperCase()),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FTextField(
+                      key: const Key('logs_search_field'),
+                      control: FTextFieldControl.managed(
+                        controller: _searchController,
+                        onChange: (value) {
+                          if (_searchQuery == value.text) return;
+                          setState(() => _searchQuery = value.text);
+                        },
                       ),
-                  ],
-                ),
-                if (summaryLevels.isNotEmpty) ...[
-                  const SizedBox(height: 10),
+                      hint: 'Search logs',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      for (final level in summaryLevels)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.card,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            '${level.name.toUpperCase()} ${counts[level]}',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
+                      _LevelChip(
+                        key: const Key('logs_filter_all'),
+                        label: 'All',
+                        selected: _filter == LogLevel.debug,
+                        onSelect: () => _selectFilter(LogLevel.debug, 'All'),
+                      ),
+                      for (final level in _levels.skip(1))
+                        _LevelChip(
+                          key: Key('logs_filter_${level.name}'),
+                          label: level.name.toUpperCase(),
+                          selected: _filter == level,
+                          onSelect: () =>
+                              _selectFilter(level, level.name.toUpperCase()),
                         ),
                     ],
                   ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          if (records.isEmpty)
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  children: [
-                    Icon(
-                      FLucideIcons.inbox,
-                      size: 40,
-                      color: colors.mutedForeground,
-                    ),
+                  if (summaryLevels.isNotEmpty) ...[
                     const SizedBox(height: 10),
-                    Text(
-                      'No logs yet',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: colors.foreground,
-                      ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final level in summaryLevels)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.card,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              '${level.name.toUpperCase()} ${counts[level]}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Activities appear here as you use the app.',
-                      style: TextStyle(
-                        fontSize: 12,
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            if (records.isEmpty)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    children: [
+                      Icon(
+                        FLucideIcons.inbox,
+                        size: 40,
                         color: colors.mutedForeground,
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 10),
+                      Text(
+                        'No logs yet',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: colors.foreground,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Activities appear here as you use the app.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colors.mutedForeground,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            )
-          else ...[
-            for (final record in records) _LogTile(record: record),
-            const SizedBox(height: 12),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                const labelStyle = TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                );
-                final clearButton = FButton(
-                  key: const Key('logs_clear_button'),
-                  size: FButtonSizeVariant.sm,
-                  mainAxisSize: MainAxisSize.min,
-                  variant: FButtonVariant.outline,
-                  onPress: _confirmClear,
-                  child: const Text(
-                    'Clear all',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: labelStyle,
-                  ),
-                );
-                final exportButton = FButton(
-                  key: const Key('logs_export_button'),
-                  size: FButtonSizeVariant.sm,
-                  mainAxisSize: MainAxisSize.min,
-                  variant: FButtonVariant.primary,
-                  onPress: _exportAndShare,
-                  child: const Text(
-                    'Export & share',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: labelStyle,
-                  ),
-                );
-                if (constraints.maxWidth < 400) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+              )
+            else ...[
+              for (final record in records) _LogTile(record: record),
+              const SizedBox(height: 12),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  const labelStyle = TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  );
+                  final clearButton = FButton(
+                    key: const Key('logs_clear_button'),
+                    size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.min,
+                    variant: FButtonVariant.outline,
+                    onPress: _confirmClear,
+                    child: const Text(
+                      'Clear all',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: labelStyle,
+                    ),
+                  );
+                  final copyAllButton = FButton(
+                    key: const Key('logs_copy_all_button'),
+                    size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.min,
+                    variant: FButtonVariant.outline,
+                    prefix: Icon(
+                      _copiedAll ? FLucideIcons.check : FLucideIcons.copy,
+                      size: 13,
+                    ),
+                    onPress: () => unawaited(_copyAll()),
+                    child: Text(
+                      _copiedAll ? 'Copied' : 'Copy all',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: labelStyle,
+                    ),
+                  );
+                  final exportButton = FButton(
+                    key: const Key('logs_export_button'),
+                    size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.min,
+                    variant: FButtonVariant.primary,
+                    onPress: _exportAndShare,
+                    child: const Text(
+                      'Export & share',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: labelStyle,
+                    ),
+                  );
+                  if (constraints.maxWidth < 460) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        exportButton,
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(child: copyAllButton),
+                            const SizedBox(width: 8),
+                            Expanded(child: clearButton),
+                          ],
+                        ),
+                      ],
+                    );
+                  }
+                  return Row(
                     children: [
-                      exportButton,
-                      const SizedBox(height: 8),
-                      clearButton,
+                      Expanded(child: clearButton),
+                      const SizedBox(width: 10),
+                      Expanded(child: copyAllButton),
+                      const SizedBox(width: 10),
+                      Expanded(child: exportButton),
                     ],
                   );
-                }
-                return Row(
-                  children: [
-                    Expanded(child: clearButton),
-                    const SizedBox(width: 10),
-                    Expanded(child: exportButton),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 8),
-            Center(
-              child: Text(
-                '${records.length} record${records.length == 1 ? '' : 's'}',
-                style: TextStyle(fontSize: 11, color: colors.mutedForeground),
+                },
               ),
-            ),
+              const SizedBox(height: 8),
+              Center(
+                child: Text(
+                  '${records.length} record${records.length == 1 ? '' : 's'}',
+                  style: TextStyle(fontSize: 11, color: colors.mutedForeground),
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -507,10 +558,49 @@ class _LevelChip extends StatelessWidget {
   }
 }
 
-class _LogTile extends StatelessWidget {
+class _LogTile extends StatefulWidget {
   const _LogTile({required this.record});
 
   final TalkerData record;
+
+  @override
+  State<_LogTile> createState() => _LogTileState();
+}
+
+class _LogTileState extends State<_LogTile> {
+  bool _copied = false;
+  Timer? _resetTimer;
+
+  TalkerData get record => widget.record;
+
+  @override
+  void dispose() {
+    _resetTimer?.cancel();
+    super.dispose();
+  }
+
+  String _formattedEntryText() {
+    final parts = <String>[
+      redactSecrets(record.message ?? ''),
+      if (record.error != null)
+        'Error: ${redactSecrets(record.error.toString())}',
+      if (record.exception != null)
+        'Exception: ${redactSecrets(record.exception.toString())}',
+      if (record.stackTrace != null)
+        'StackTrace:\n${redactSecrets(record.stackTrace.toString())}',
+    ];
+    return parts.join('\n\n');
+  }
+
+  Future<void> _copyEntry() async {
+    await Clipboard.setData(ClipboardData(text: _formattedEntryText()));
+    if (!mounted) return;
+    _resetTimer?.cancel();
+    setState(() => _copied = true);
+    _resetTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
 
   Color _levelColor(BuildContext context) {
     switch (record.logLevel) {
@@ -552,7 +642,10 @@ class _LogTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     final level = record.logLevel ?? LogLevel.debug;
-    final hasDetail = record.exception != null || record.stackTrace != null;
+    final hasDetail =
+        record.error != null ||
+        record.exception != null ||
+        record.stackTrace != null;
     return FTile(
       key: ValueKey(
         'log_${record.time.millisecondsSinceEpoch}_${record.hashCode}',
@@ -589,67 +682,120 @@ class _LogTile extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(fontSize: 13, color: colors.foreground, height: 1.3),
       ),
-      suffix: hasDetail
-          ? Icon(
+      suffix: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FButton.icon(
+            key: const Key('log_copy_btn'),
+            size: FButtonSizeVariant.xs,
+            variant: FButtonVariant.ghost,
+            onPress: () => unawaited(_copyEntry()),
+            child: Icon(
+              _copied ? FLucideIcons.check : FLucideIcons.copy,
+              size: 14,
+              color: _copied ? colors.primary : colors.mutedForeground,
+            ),
+          ),
+          if (hasDetail) ...[
+            const SizedBox(width: 2),
+            Icon(
               FLucideIcons.circleAlert,
               size: 16,
               color: colors.mutedForeground,
-            )
-          : null,
+            ),
+          ],
+        ],
+      ),
       onPress: hasDetail ? () => _showDetail(context) : null,
     );
   }
 
   void _showDetail(BuildContext context) {
+    final text = _formattedEntryText();
+    var copied = false;
     showFDialog<void>(
       context: context,
-      builder: (_, style, _) => Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560, maxHeight: 420),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        'Log detail',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: context.theme.colors.foreground,
-                        ),
-                      ),
-                      const Spacer(),
-                      FButton(
-                        size: FButtonSizeVariant.xs,
-                        mainAxisSize: MainAxisSize.min,
-                        variant: FButtonVariant.outline,
-                        onPress: () => Navigator.of(context).pop(),
-                        child: const Text('Close'),
-                      ),
-                    ],
+      builder: (dialogCtx, style, _) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final colors = ctx.theme.colors;
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560, maxHeight: 420),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.card,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: colors.border),
                   ),
-                  const SizedBox(height: 12),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      child: Text(
-                        '${redactSecrets(record.message ?? '')}'
-                        '${record.exception != null ? '\n\nException: ${redactSecrets(record.exception.toString())}' : ''}'
-                        '${record.stackTrace != null ? '\n\nStackTrace:\n${redactSecrets(record.stackTrace.toString())}' : ''}',
-                        style: const TextStyle(fontSize: 12, height: 1.4),
-                      ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              'Log detail',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: colors.foreground,
+                              ),
+                            ),
+                            const Spacer(),
+                            FButton(
+                              key: const Key('log_detail_copy_btn'),
+                              size: FButtonSizeVariant.xs,
+                              mainAxisSize: MainAxisSize.min,
+                              variant: FButtonVariant.outline,
+                              prefix: Icon(
+                                copied ? FLucideIcons.check : FLucideIcons.copy,
+                                size: 13,
+                              ),
+                              onPress: () async {
+                                await Clipboard.setData(
+                                  ClipboardData(text: text),
+                                );
+                                if (ctx.mounted) {
+                                  setDialogState(() => copied = true);
+                                }
+                              },
+                              child: Text(copied ? 'Copied' : 'Copy'),
+                            ),
+                            const SizedBox(width: 8),
+                            FButton(
+                              size: FButtonSizeVariant.xs,
+                              mainAxisSize: MainAxisSize.min,
+                              variant: FButtonVariant.outline,
+                              onPress: () => Navigator.of(dialogCtx).pop(),
+                              child: const Text('Close'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            child: Text(
+                              text,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                height: 1.4,
+                                fontFamily: 'monospace',
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }

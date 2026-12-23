@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart' show FlutterExceptionHandler;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import 'package:app_ui/src/logging/app_logger.dart';
+import 'package:app_ui/src/logging/log_redaction.dart';
 
 /// Global error boundary for the music player.
 ///
@@ -172,9 +174,9 @@ final class AppErrorHandler {
   }
 }
 
-/// Popup shown when a caught error occurs. Tapping "View Logs" opens the Logs
-/// page; "Dismiss" just closes the popup. The app keeps running either way.
-class _ErrorPopup extends StatelessWidget {
+/// Popup shown when a caught error occurs. Lets the user copy the redacted
+/// error + stack trace, view logs, or dismiss without crashing the app.
+class _ErrorPopup extends StatefulWidget {
   const _ErrorPopup({
     required this.error,
     this.stackTrace,
@@ -192,96 +194,151 @@ class _ErrorPopup extends StatelessWidget {
   final FDialogStyle style;
 
   @override
+  State<_ErrorPopup> createState() => _ErrorPopupState();
+}
+
+class _ErrorPopupState extends State<_ErrorPopup> {
+  bool _copied = false;
+  Timer? _resetTimer;
+
+  @override
+  void dispose() {
+    _resetTimer?.cancel();
+    super.dispose();
+  }
+
+  String _formattedText() {
+    final parts = <String>[
+      if (widget.message != null && widget.message!.isNotEmpty) widget.message!,
+      widget.error,
+      if (widget.stackTrace != null && widget.stackTrace!.isNotEmpty)
+        'StackTrace:\n${widget.stackTrace!}',
+    ];
+    return redactSecrets(parts.join('\n\n'));
+  }
+
+  Future<void> _copyError() async {
+    await Clipboard.setData(ClipboardData(text: _formattedText()));
+    if (!mounted) return;
+    _resetTimer?.cancel();
+    setState(() => _copied = true);
+    _resetTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
+        constraints: const BoxConstraints(maxWidth: 440),
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: colors.error.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.card,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: colors.border),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: colors.error.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(FLucideIcons.circleAlert, size: 20),
                       ),
-                      child: const Icon(FLucideIcons.circleAlert, size: 20),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Something went wrong',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              color: colors.foreground,
-                            ),
-                          ),
-                          if (message != null && message!.isNotEmpty) ...[
-                            const SizedBox(height: 4),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             Text(
-                              message!,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
+                              'Something went wrong',
                               style: TextStyle(
-                                fontSize: 12,
-                                color: colors.mutedForeground,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: colors.foreground,
                               ),
                             ),
+                            if (widget.message != null &&
+                                widget.message!.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                widget.message!,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: colors.mutedForeground,
+                                ),
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  error,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colors.mutedForeground,
-                    fontFamily: 'monospace',
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FButton(
-                        size: FButtonSizeVariant.sm,
+                      const SizedBox(width: 8),
+                      FButton(
+                        key: const Key('error_popup_copy_btn'),
+                        size: FButtonSizeVariant.xs,
                         mainAxisSize: MainAxisSize.min,
                         variant: FButtonVariant.outline,
-                        onPress: onDismiss,
-                        child: const Text('Dismiss'),
+                        prefix: Icon(
+                          _copied ? FLucideIcons.check : FLucideIcons.copy,
+                          size: 13,
+                        ),
+                        onPress: () => unawaited(_copyError()),
+                        child: Text(_copied ? 'Copied' : 'Copy'),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    redactSecrets(widget.error),
+                    maxLines: 5,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colors.mutedForeground,
+                      fontFamily: 'monospace',
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: FButton(
-                        size: FButtonSizeVariant.sm,
-                        mainAxisSize: MainAxisSize.min,
-                        variant: FButtonVariant.primary,
-                        onPress: onViewLogs,
-                        child: const Text('View Logs'),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FButton(
+                          size: FButtonSizeVariant.sm,
+                          mainAxisSize: MainAxisSize.min,
+                          variant: FButtonVariant.outline,
+                          onPress: widget.onDismiss,
+                          child: const Text('Dismiss'),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FButton(
+                          size: FButtonSizeVariant.sm,
+                          mainAxisSize: MainAxisSize.min,
+                          variant: FButtonVariant.primary,
+                          onPress: widget.onViewLogs,
+                          child: const Text('View Logs'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),

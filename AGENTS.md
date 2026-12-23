@@ -28,7 +28,7 @@ Read `PLAN.md` for architecture, corrected research facts, roadmap, and the agen
 3. **Background safety** — never run directory walks, tag parsing, plugin JS, or WASM on the Flutter UI isolate. Stream batches from isolates/FFI.
 4. **Purity** — `core_domain` must not import `package:flutter`, `package:drift`, `package:mpv_audio_kit`, `package:media_kit`, `dart:ffi`, or `dart:io`.
 5. **Licensing** — dynamic-link `libmpv` (LGPL-3.0+), ship in-app notices, and keep core builds free of proprietary blobs/trackers (F-Droid compatible).
-6. **Atomic commits** — tests + implementation + doc updates in one commit, only after gates pass. Do not commit unless the user asks.
+6. **Atomic commits** — tests + implementation + doc updates in one commit, only after formatting (`dart format --output=none --set-exit-if-changed .` across all Dart/Flutter packages) and all gates pass. Do not commit unless the user asks.
 7. **One UI system** — `forui` owns shell/chrome; media controls are bespoke painters. Do not add a second component library (`mix`, `shadcn_*`, `fluent_ui`, `macos_ui`). Pin exact versions.
 8. **Single source of truth for state** — widgets bind to controllers/`PlaybackSnapshot` streams; no data/engine singletons in widget code.
 
@@ -54,8 +54,8 @@ Skills live in `.agents/skills/<name>/SKILL.md` (Agent Skills spec). Each has a 
 
 ```bash
 # Per-package (monorepo has no single root pubspec)
-(cd packages/core_domain && dart analyze --fatal-infos && dart test)
-(cd packages/app_ui && flutter analyze --fatal-infos && flutter test)
+(cd packages/core_domain && dart format --output=none --set-exit-if-changed . && dart analyze --fatal-infos && dart test)
+(cd packages/app_ui && dart format --output=none --set-exit-if-changed . && flutter analyze --fatal-infos && flutter test)
 flutter test --update-goldens           # inspect visual diff before committing
 flutter test test/golden                # golden subset
 

@@ -164,12 +164,24 @@ class _PlaylistViewState extends State<PlaylistView> {
             break;
           }
         }
-        if (latestFound == null) {
-          return const Center(child: FCircularProgress());
-        }
-        final colors = context.theme.colors;
-        final isEmpty = latestFound.tracks.isEmpty;
-        return _buildContent(context, latestFound, colors, isEmpty);
+        return FScaffold(
+          header: FHeader.nested(
+            title: const Text('Playlist'),
+            prefixes: [
+              FHeaderAction.back(
+                onPress: () => Navigator.of(context).maybePop(),
+              ),
+            ],
+          ),
+          child: latestFound == null
+              ? const Center(child: FCircularProgress())
+              : _buildContent(
+                  context,
+                  latestFound,
+                  context.theme.colors,
+                  latestFound.tracks.isEmpty,
+                ),
+        );
       },
     );
   }
@@ -182,7 +194,7 @@ class _PlaylistViewState extends State<PlaylistView> {
   ) {
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1020),
+        constraints: const BoxConstraints(maxWidth: 1440),
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
           children: [

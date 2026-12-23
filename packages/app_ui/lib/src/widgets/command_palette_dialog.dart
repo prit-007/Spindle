@@ -15,6 +15,8 @@ class CommandPaletteDialog extends StatefulWidget {
     this.onOpenSearch,
     this.onOpenRadio,
     this.onOpenPlugins,
+    this.onManageFolders,
+    this.onToggleInspector,
     super.key,
   });
 
@@ -22,6 +24,8 @@ class CommandPaletteDialog extends StatefulWidget {
   final VoidCallback? onOpenSearch;
   final VoidCallback? onOpenRadio;
   final VoidCallback? onOpenPlugins;
+  final VoidCallback? onManageFolders;
+  final VoidCallback? onToggleInspector;
 
   static Future<void> show(
     BuildContext context, {
@@ -29,6 +33,8 @@ class CommandPaletteDialog extends StatefulWidget {
     VoidCallback? onOpenSearch,
     VoidCallback? onOpenRadio,
     VoidCallback? onOpenPlugins,
+    VoidCallback? onManageFolders,
+    VoidCallback? onToggleInspector,
   }) {
     return showFDialog<void>(
       context: context,
@@ -37,6 +43,8 @@ class CommandPaletteDialog extends StatefulWidget {
         onOpenSearch: onOpenSearch,
         onOpenRadio: onOpenRadio,
         onOpenPlugins: onOpenPlugins,
+        onManageFolders: onManageFolders,
+        onToggleInspector: onToggleInspector,
       ),
     );
   }
@@ -127,6 +135,22 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
           subtitle: 'Manage streaming sources and repositories',
           icon: FLucideIcons.blocks,
           onRun: widget.onOpenPlugins!,
+        ),
+      if (widget.onManageFolders != null)
+        _PaletteAction(
+          id: 'manage_folders',
+          title: 'Manage Music Folders',
+          subtitle: 'Add, browse, remove, or rescan local folders',
+          icon: FLucideIcons.folderSearch,
+          onRun: widget.onManageFolders!,
+        ),
+      if (widget.onToggleInspector != null)
+        _PaletteAction(
+          id: 'toggle_inspector',
+          title: 'Toggle Inspector Panel',
+          subtitle: 'Show or hide lyrics, queue, and signal path (Ctrl+I)',
+          icon: FLucideIcons.panelRight,
+          onRun: widget.onToggleInspector!,
         ),
     ];
 

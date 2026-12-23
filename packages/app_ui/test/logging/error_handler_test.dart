@@ -1,5 +1,6 @@
 import 'dart:ui' show PlatformDispatcher;
 
+import 'package:flutter/services.dart' show MethodCall, SystemChannels;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
@@ -200,5 +201,73 @@ void main() {
       PlatformDispatcher.instance.onError?.call(other, StackTrace.empty);
       expect(logger.count, 2);
     });
+
+    testWidgets(
+      'error popup Copy button copies redacted error and stack trace',
+      (tester) async {
+        String? copiedText;
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (MethodCall call) async {
+            if (call.method == 'Clipboard.setData') {
+              copiedText = (call.arguments as Map)['text'] as String?;
+            }
+            return null;
+          },
+        );
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          ),
+        );
+
+        final logger = AppLogger();
+        final navigatorKey = GlobalKey<NavigatorState>();
+        final handler = AppErrorHandler(
+          logger: logger,
+          navigatorKey: navigatorKey,
+        );
+        addTearDown(handler.dispose);
+
+        await tester.pumpWidget(
+          _wrap(
+            MaterialApp(
+              navigatorKey: navigatorKey,
+              home: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => handler.report(
+                    context,
+                    error: StateError(
+                      'flutter_rust_bridge has not been initialized',
+                    ),
+                    stackTrace: StackTrace.fromString('#0 foo (bar.dart:12)'),
+                    message: 'Uncaught error',
+                  ),
+                  child: const Text('trigger'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('trigger'));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('error_popup_copy_btn')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('error_popup_copy_btn')));
+        await tester.pump();
+
+        expect(copiedText, contains('Uncaught error'));
+        expect(
+          copiedText,
+          contains('flutter_rust_bridge has not been initialized'),
+        );
+        expect(copiedText, contains('#0 foo (bar.dart:12)'));
+        expect(find.text('Copied'), findsOneWidget);
+        await tester.pumpAndSettle(const Duration(seconds: 3));
+      },
+    );
   });
 }

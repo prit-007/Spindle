@@ -48,6 +48,10 @@ final class PlayerController extends ChangeNotifier {
     this.embeddingRepository,
     RadioRecommender? radioRecommender,
     this.onRescanLibrary,
+    List<String>? libraryFolders,
+    this.onAddLibraryFolder,
+    this.onRemoveLibraryFolder,
+    this.onBrowseLibraryFolder,
     this.artworkFetcher,
     this.pluginsProvider,
     this.onTogglePlugin,
@@ -125,6 +129,9 @@ final class PlayerController extends ChangeNotifier {
        ),
        _catalogPlugins = List<PluginCatalogItem>.of(
          initialCatalogPlugins ?? const [],
+       ),
+       _libraryFolders = List<String>.unmodifiable(
+         libraryFolders ?? const <String>[],
        ) {
     _smartPlaylists
       ..clear()
@@ -273,6 +280,10 @@ final class PlayerController extends ChangeNotifier {
   final Future<void> Function()? onClearLyricsCache;
   final RadioRecommender _radioRecommender;
   final Future<void> Function()? onRescanLibrary;
+  final Future<List<String>> Function(String path)? onAddLibraryFolder;
+  final Future<List<String>> Function(String path)? onRemoveLibraryFolder;
+  final Future<String?> Function()? onBrowseLibraryFolder;
+  List<String> _libraryFolders = const <String>[];
   final Future<Uri?> Function(Track track)? artworkFetcher;
   final List<({PluginManifest manifest, bool enabled})> Function()?
   pluginsProvider;
@@ -2328,6 +2339,45 @@ final class PlayerController extends ChangeNotifier {
   }
 
   List<Track> get libraryTracks => _libraryTracks;
+
+  List<String> get libraryFolders => List.unmodifiable(_libraryFolders);
+
+  bool get canManageLibraryFolders =>
+      onAddLibraryFolder != null && onRemoveLibraryFolder != null;
+
+  bool get canBrowseLibraryFolder => onBrowseLibraryFolder != null;
+
+  Future<String?> browseLibraryFolder() async {
+    final cb = onBrowseLibraryFolder;
+    if (cb == null) return null;
+    logger.info('Library: opening native folder picker');
+    return cb();
+  }
+
+  void setLibraryFolders(List<String> folders) {
+    _libraryFolders = List<String>.unmodifiable(folders);
+    _notify();
+  }
+
+  Future<void> addLibraryFolder(String path) async {
+    final trimmed = path.trim();
+    if (trimmed.isEmpty) return;
+    final cb = onAddLibraryFolder;
+    if (cb == null) return;
+    logger.info('Library: adding music folder');
+    final updated = await cb(trimmed);
+    _libraryFolders = List<String>.unmodifiable(updated);
+    _notify();
+  }
+
+  Future<void> removeLibraryFolder(String path) async {
+    final cb = onRemoveLibraryFolder;
+    if (cb == null) return;
+    logger.info('Library: removing music folder');
+    final updated = await cb(path);
+    _libraryFolders = List<String>.unmodifiable(updated);
+    _notify();
+  }
 
   bool get canRescanLibrary => onRescanLibrary != null;
 

@@ -197,211 +197,213 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        // Header
-        Text(
-          'Backup & Restore',
-          style: TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.w800,
-            color: colors.foreground,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Export and import your entire library, settings, and listening history.',
-          style: TextStyle(fontSize: 14, color: colors.mutedForeground),
-        ),
-        const SizedBox(height: 24),
-
-        // Stats section
-        if (_loading) ...[
-          const Center(
-            child: Padding(
-              padding: EdgeInsets.all(48),
-              child: FCircularProgress(),
-            ),
-          ),
-        ] else ...[
+    return FScaffold(
+      header: FHeader.nested(
+        title: const Text('Backup & Restore'),
+        prefixes: [
+          FHeaderAction.back(onPress: () => Navigator.of(context).maybePop()),
+        ],
+      ),
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
           Text(
-            'Current Library',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: colors.foreground,
-            ),
+            'Export and import your entire library, settings, and listening history.',
+            style: TextStyle(fontSize: 14, color: colors.mutedForeground),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 24),
+
+          // Stats section
+          if (_loading) ...[
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(48),
+                child: FCircularProgress(),
+              ),
+            ),
+          ] else ...[
+            Text(
+              'Current Library',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: colors.foreground,
+              ),
+            ),
+            const SizedBox(height: 16),
+            GlassSurface(
+              borderRadius: BorderRadius.circular(20),
+              opacity: 0.72,
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: StatChip(
+                          label: 'Tracks',
+                          value: _stats?.uniqueTracks.toString() ?? '-',
+                          icon: FLucideIcons.music,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: StatChip(
+                          label: 'Total Plays',
+                          value: _stats?.totalPlays.toString() ?? '-',
+                          icon: FLucideIcons.playCircle,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: StatChip(
+                          label: 'Artists',
+                          value: _stats?.uniqueArtists.toString() ?? '-',
+                          icon: FLucideIcons.users,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: StatChip(
+                          label: 'First Play',
+                          value: _stats?.firstPlayAt != null
+                              ? _formatDate(_stats!.firstPlayAt!)
+                              : '-',
+                          icon: FLucideIcons.clock,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: StatChip(
+                          label: 'Last Play',
+                          value: _stats?.lastPlayAt != null
+                              ? _formatDate(_stats!.lastPlayAt!)
+                              : '-',
+                          icon: FLucideIcons.clock,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            if (_statsError != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _statsError!,
+                key: const Key('backup_stats_error'),
+                style: TextStyle(fontSize: 12, color: colors.destructive),
+              ),
+            ],
+            const SizedBox(height: 24),
+          ],
+
+          // Backup actions
           GlassSurface(
             borderRadius: BorderRadius.circular(20),
             opacity: 0.72,
             padding: const EdgeInsets.all(24),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: StatChip(
-                        label: 'Tracks',
-                        value: _stats?.uniqueTracks.toString() ?? '-',
-                        icon: FLucideIcons.music,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: StatChip(
-                        label: 'Total Plays',
-                        value: _stats?.totalPlays.toString() ?? '-',
-                        icon: FLucideIcons.playCircle,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: StatChip(
-                        label: 'Artists',
-                        value: _stats?.uniqueArtists.toString() ?? '-',
-                        icon: FLucideIcons.users,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: StatChip(
-                        label: 'First Play',
-                        value: _stats?.firstPlayAt != null
-                            ? _formatDate(_stats!.firstPlayAt!)
-                            : '-',
-                        icon: FLucideIcons.clock,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: StatChip(
-                        label: 'Last Play',
-                        value: _stats?.lastPlayAt != null
-                            ? _formatDate(_stats!.lastPlayAt!)
-                            : '-',
-                        icon: FLucideIcons.clock,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          if (_statsError != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              _statsError!,
-              key: const Key('backup_stats_error'),
-              style: TextStyle(fontSize: 12, color: colors.destructive),
-            ),
-          ],
-          const SizedBox(height: 24),
-        ],
-
-        // Backup actions
-        GlassSurface(
-          borderRadius: BorderRadius.circular(20),
-          opacity: 0.72,
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Backup & Restore',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: colors.foreground,
-                ),
-              ),
-              const SizedBox(height: 16),
-              if (_statusMessage != null) ...[
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: (_isSuccess ? colors.primary : colors.destructive)
-                        .withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: (_isSuccess ? colors.primary : colors.destructive)
-                          .withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Text(
-                    _statusMessage!,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: (_isSuccess ? colors.primary : colors.destructive)
-                          .withValues(alpha: 0.8),
-                    ),
+                Text(
+                  'Backup & Restore',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: colors.foreground,
                   ),
                 ),
                 const SizedBox(height: 16),
-              ],
-              SizedBox(
-                width: double.infinity,
-                child: FButton(
-                  key: const Key('backup_export_btn'),
-                  variant: FButtonVariant.primary,
-                  onPress: _loading ? null : _exportBackup,
-                  child: _loading
-                      ? const FCircularProgress(
-                          size: FCircularProgressSizeVariant.xs,
-                        )
-                      : const Text('Export Backup'),
+                if (_statusMessage != null) ...[
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: (_isSuccess ? colors.primary : colors.destructive)
+                          .withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color:
+                            (_isSuccess ? colors.primary : colors.destructive)
+                                .withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Text(
+                      _statusMessage!,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color:
+                            (_isSuccess ? colors.primary : colors.destructive)
+                                .withValues(alpha: 0.8),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                SizedBox(
+                  width: double.infinity,
+                  child: FButton(
+                    key: const Key('backup_export_btn'),
+                    variant: FButtonVariant.primary,
+                    onPress: _loading ? null : _exportBackup,
+                    child: _loading
+                        ? const FCircularProgress(
+                            size: FCircularProgressSizeVariant.xs,
+                          )
+                        : const Text('Export Backup'),
+                  ),
                 ),
-              ),
-              if (_lastExportedPath != null) ...[
+                if (_lastExportedPath != null) ...[
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FButton(
+                      key: const Key('backup_share_btn'),
+                      variant: FButtonVariant.secondary,
+                      prefix: const Icon(FLucideIcons.share2, size: 15),
+                      onPress: _loading
+                          ? null
+                          : () => _shareBackupPath(_lastExportedPath!),
+                      child: const Text('Share / Save Backup (.mplaybackup)'),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
                   child: FButton(
-                    key: const Key('backup_share_btn'),
-                    variant: FButtonVariant.secondary,
-                    prefix: const Icon(FLucideIcons.share2, size: 15),
-                    onPress: _loading
-                        ? null
-                        : () => _shareBackupPath(_lastExportedPath!),
-                    child: const Text('Share / Save Backup (.mplaybackup)'),
+                    key: const Key('backup_import_btn'),
+                    variant: FButtonVariant.outline,
+                    onPress: _loading ? null : _importBackup,
+                    child: const Text('Import Backup'),
                   ),
                 ),
+                const SizedBox(height: 16),
+                Text(
+                  'Import File Path',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: colors.mutedForeground,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                FTextField(
+                  control: FTextFieldControl.managed(
+                    controller: _pathController,
+                  ),
+                  hint: '/path/to/backup.mplaybackup',
+                  label: const Text('File Path'),
+                ),
               ],
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: FButton(
-                  key: const Key('backup_import_btn'),
-                  variant: FButtonVariant.outline,
-                  onPress: _loading ? null : _importBackup,
-                  child: const Text('Import Backup'),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Import File Path',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: colors.mutedForeground,
-                ),
-              ),
-              const SizedBox(height: 8),
-              FTextField(
-                control: FTextFieldControl.managed(controller: _pathController),
-                hint: '/path/to/backup.mplaybackup',
-                label: const Text('File Path'),
-              ),
-            ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

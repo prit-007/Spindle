@@ -19,10 +19,24 @@ class PlatformMediaBridge {
   /// [trackResolver] optionally resolves a domain [Track] from a track id so
   /// Windows SMTC can show title/artist/artwork. When omitted only the id is
   /// shown.
-  PlatformMediaBridge(this._engine, {this.trackResolver});
+  PlatformMediaBridge(
+    this._engine, {
+    this.trackResolver,
+    this.onWarning,
+    this._isWindowsOverride,
+    this._initializeSmtc,
+    this._createSmtc,
+  });
 
   final AudioEngine _engine;
   final Track? Function(String trackId)? trackResolver;
+  final void Function(String message)? onWarning;
+  final bool? _isWindowsOverride;
+  final Future<void> Function()? _initializeSmtc;
+  final smtc.SMTCWindows Function()? _createSmtc;
+
+  static bool _rustLibInitialized = false;
+
   smtc.SMTCWindows? _smtc;
   StreamSubscription<PlaybackSnapshot>? _stateSub;
   StreamSubscription<smtc.PressedButton>? _buttonSub;
@@ -35,26 +49,44 @@ class PlatformMediaBridge {
   Future<void> initialize() async {
     if (_disposed) return;
 
-    if (Platform.isWindows) {
+    if (_isWindowsOverride ?? Platform.isWindows) {
       await _initWindows();
     }
 
+    if (_disposed) return;
     _stateSub = _engine.stateStream.listen(_syncMetadata);
   }
 
   Future<void> _initWindows() async {
-    _smtc = smtc.SMTCWindows(
-      config: const smtc.SMTCConfig(
-        playEnabled: true,
-        pauseEnabled: true,
-        stopEnabled: true,
-        nextEnabled: true,
-        prevEnabled: true,
-        fastForwardEnabled: false,
-        rewindEnabled: false,
-      ),
-      metadata: const smtc.MusicMetadata(),
-    );
+    try {
+      if (_initializeSmtc != null) {
+        await _initializeSmtc();
+      } else if (!_rustLibInitialized) {
+        await smtc.SMTCWindows.initialize();
+        _rustLibInitialized = true;
+      }
+
+      if (_disposed) return;
+
+      _smtc = _createSmtc != null
+          ? _createSmtc()
+          : smtc.SMTCWindows(
+              config: const smtc.SMTCConfig(
+                playEnabled: true,
+                pauseEnabled: true,
+                stopEnabled: true,
+                nextEnabled: true,
+                prevEnabled: true,
+                fastForwardEnabled: false,
+                rewindEnabled: false,
+              ),
+              metadata: const smtc.MusicMetadata(),
+            );
+    } on Object catch (error) {
+      _smtc = null;
+      onWarning?.call('Windows SMTC unavailable: $error');
+      return;
+    }
 
     _buttonSub = _smtc!.buttonPressStream.listen((button) {
       switch (button) {
@@ -113,6 +145,17 @@ class PlatformMediaBridge {
     _disposed = true;
     await _stateSub?.cancel();
     await _buttonSub?.cancel();
-    await _smtc?.dispose();
+    final smtcInstance = _smtc;
+    _smtc = null;
+    if (smtcInstance != null) {
+      try {
+        await smtcInstance.dispose();
+        if (_initializeSmtc == null) {
+          _rustLibInitialized = false;
+        }
+      } on Object catch (error) {
+        onWarning?.call('Windows SMTC dispose warning: $error');
+      }
+    }
   }
 }

@@ -249,7 +249,7 @@ class _SearchViewState extends State<SearchView> {
 
         return Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 960),
+            constraints: const BoxConstraints(maxWidth: 1600),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
               child: Column(
@@ -539,6 +539,13 @@ class _SearchViewState extends State<SearchView> {
                                         track: track,
                                         onOpenAlbum: widget.onOpenAlbum,
                                       ),
+                                      onSecondaryTapUp: (_) =>
+                                          showTrackActionSheet(
+                                            context,
+                                            controller: widget.controller,
+                                            track: track,
+                                            onOpenAlbum: widget.onOpenAlbum,
+                                          ),
                                       child: FTile(
                                         title: Text(
                                           MetadataCleaner.clean(track.title),

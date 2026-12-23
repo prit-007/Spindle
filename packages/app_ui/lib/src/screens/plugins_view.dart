@@ -7,6 +7,7 @@ import 'package:forui/forui.dart';
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/plugins/capability_labels.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
+import 'package:app_ui/src/window_size_class.dart';
 import 'package:app_ui/src/widgets/studio_skeleton.dart';
 
 /// Dedicated Sources & Extensions hub with declarative plugin config drawers,
@@ -42,8 +43,6 @@ class _PluginsViewState extends State<PluginsView> {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        final width = MediaQuery.sizeOf(context).width;
-        final wide = width >= 840;
         final plugins = controller.plugins;
         final repos = controller.pluginRepositories;
 
@@ -51,64 +50,104 @@ class _PluginsViewState extends State<PluginsView> {
           return const PluginsPageSkeleton();
         }
 
-        return Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1180),
-            child: wide
-                ? Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(
-                          flex: 7,
-                          child: ListView(
-                            padding: const EdgeInsets.only(bottom: 120),
-                            children: [
-                              _header(
-                                context,
-                                controller.activePluginCount,
-                                repos.length,
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final isCompactLandscape =
+                consoleLayoutClassFor(MediaQuery.sizeOf(context)) ==
+                ConsoleLayoutClass.compactLandscape;
+            final showSidePanel =
+                !isCompactLandscape && constraints.maxWidth >= 980;
+            final mainWidth = showSidePanel
+                ? constraints.maxWidth - 368.0
+                : constraints.maxWidth - 32.0;
+            final gridColumns = isCompactLandscape
+                ? 1
+                : mainWidth >= 1020
+                ? 3
+                : mainWidth >= 560
+                ? 2
+                : 1;
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1600),
+                child: showSidePanel
+                    ? Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: ListView(
+                                padding: const EdgeInsets.only(bottom: 120),
+                                children: [
+                                  _header(
+                                    context,
+                                    controller.activePluginCount,
+                                    repos.length,
+                                  ),
+                                  const SizedBox(height: 14),
+                                  _sectionPills(
+                                    context,
+                                    includeFailover: false,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  if (_activeSection == 1)
+                                    _discoverTab(
+                                      context,
+                                      embedded: true,
+                                      gridColumns: gridColumns,
+                                    )
+                                  else
+                                    _installedTab(
+                                      context,
+                                      embedded: true,
+                                      gridColumns: gridColumns,
+                                    ),
+                                ],
                               ),
-                              const SizedBox(height: 14),
-                              _sectionPills(context, includeFailover: false),
-                              const SizedBox(height: 8),
-                              if (_activeSection == 1)
-                                _discoverTab(context, embedded: true)
-                              else
-                                _installedTab(context, embedded: true),
-                            ],
-                          ),
+                            ),
+                            const SizedBox(width: 20),
+                            SizedBox(
+                              width: 320,
+                              child: _failoverPanel(context),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 20),
-                        SizedBox(width: 340, child: _failoverPanel(context)),
-                      ],
-                    ),
-                  )
-                : ListView(
-                    key: const Key('plugins_full_page_list'),
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
-                    children: [
-                      _header(
-                        context,
-                        controller.activePluginCount,
-                        repos.length,
+                      )
+                    : ListView(
+                        key: const Key('plugins_full_page_list'),
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
+                        children: [
+                          _header(
+                            context,
+                            controller.activePluginCount,
+                            repos.length,
+                          ),
+                          if (_statusMessage != null) ...[
+                            const SizedBox(height: 10),
+                            _statusBanner(context),
+                          ],
+                          const SizedBox(height: 14),
+                          _sectionPills(context, includeFailover: true),
+                          const SizedBox(height: 8),
+                          switch (_activeSection) {
+                            1 => _discoverTab(
+                              context,
+                              embedded: true,
+                              gridColumns: gridColumns,
+                            ),
+                            2 => _failoverPanel(context, embedded: true),
+                            _ => _installedTab(
+                              context,
+                              embedded: true,
+                              gridColumns: gridColumns,
+                            ),
+                          },
+                        ],
                       ),
-                      if (_statusMessage != null) ...[
-                        const SizedBox(height: 10),
-                        _statusBanner(context),
-                      ],
-                      const SizedBox(height: 14),
-                      _sectionPills(context, includeFailover: true),
-                      const SizedBox(height: 8),
-                      switch (_activeSection) {
-                        1 => _discoverTab(context, embedded: true),
-                        2 => _failoverPanel(context, embedded: true),
-                        _ => _installedTab(context, embedded: true),
-                      },
-                    ],
-                  ),
-          ),
+              ),
+            );
+          },
         );
       },
     );
@@ -254,7 +293,11 @@ class _PluginsViewState extends State<PluginsView> {
     );
   }
 
-  Widget _installedTab(BuildContext context, {bool embedded = false}) {
+  Widget _installedTab(
+    BuildContext context, {
+    bool embedded = false,
+    int gridColumns = 1,
+  }) {
     final all = controller.plugins;
     final builtIn = all
         .where((e) => !e.manifest.isExternal)
@@ -262,7 +305,6 @@ class _PluginsViewState extends State<PluginsView> {
     final external = all
         .where((e) => e.manifest.isExternal)
         .toList(growable: false);
-    final twoCols = MediaQuery.sizeOf(context).width >= 600;
 
     return ListView(
       shrinkWrap: embedded,
@@ -338,7 +380,7 @@ class _PluginsViewState extends State<PluginsView> {
             ),
           )
         else
-          _pluginGrid(context, builtIn, twoCols: twoCols),
+          _pluginGrid(context, builtIn, columns: gridColumns),
         const SizedBox(height: 20),
         _groupTitle(context, 'EXTERNAL SANDBOX PLUGINS'),
         const SizedBox(height: 8),
@@ -351,7 +393,7 @@ class _PluginsViewState extends State<PluginsView> {
             ),
           )
         else
-          _pluginGrid(context, external, twoCols: twoCols),
+          _pluginGrid(context, external, columns: gridColumns),
       ],
     );
   }
@@ -359,9 +401,9 @@ class _PluginsViewState extends State<PluginsView> {
   Widget _pluginGrid(
     BuildContext context,
     List<({PluginManifest manifest, bool enabled})> entries, {
-    required bool twoCols,
+    required int columns,
   }) {
-    if (!twoCols) {
+    if (columns <= 1) {
       return Column(
         children: [
           for (final entry in entries) ...[
@@ -374,11 +416,11 @@ class _PluginsViewState extends State<PluginsView> {
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 10,
-        mainAxisExtent: 164,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: columns,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        mainAxisExtent: 176,
       ),
       itemCount: entries.length,
       itemBuilder: (context, index) =>
@@ -578,7 +620,11 @@ class _PluginsViewState extends State<PluginsView> {
     );
   }
 
-  Widget _discoverTab(BuildContext context, {bool embedded = false}) {
+  Widget _discoverTab(
+    BuildContext context, {
+    bool embedded = false,
+    int gridColumns = 1,
+  }) {
     final colors = context.theme.colors;
     final repos = controller.pluginRepositories;
     final q = _catalogQuery.text.trim().toLowerCase();
@@ -722,86 +768,115 @@ class _PluginsViewState extends State<PluginsView> {
               'Add a signed repository URL to discover external plugins.',
             ),
           )
+        else if (gridColumns >= 2)
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: gridColumns,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              mainAxisExtent: 132,
+            ),
+            itemCount: filteredCatalog.length,
+            itemBuilder: (context, index) {
+              final item = filteredCatalog[index];
+              return _catalogCard(context, item, colors);
+            },
+          )
         else
           for (final item in filteredCatalog) ...[
-            FCard(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${item.manifest.name} v${item.manifest.version}',
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            item.description,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: colors.mutedForeground,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            '${item.manifest.allowedDomains.length} declared domains',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: colors.mutedForeground,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    if (item.hasUpdate)
-                      FButton(
-                        key: Key('install_catalog_${item.manifest.id}'),
-                        size: FButtonSizeVariant.xs,
-                        mainAxisSize: MainAxisSize.min,
-                        variant: FButtonVariant.outline,
-                        onPress: () => _showAllowlistDialog(
-                          context,
-                          item.manifest,
-                          repositoryUrl: item.downloadUrl?.toString(),
-                          onConfirm: () => _installWithFeedback(item),
-                        ),
-                        child: const Text('Update'),
-                      )
-                    else if (item.isInstalled)
-                      FBadge(
-                        variant: FBadgeVariant.secondary,
-                        child: const Text('Installed'),
-                      )
-                    else
-                      FButton(
-                        key: Key('install_catalog_${item.manifest.id}'),
-                        size: FButtonSizeVariant.xs,
-                        mainAxisSize: MainAxisSize.min,
-                        variant: FButtonVariant.primary,
-                        onPress: () => _showAllowlistDialog(
-                          context,
-                          item.manifest,
-                          repositoryUrl: item.downloadUrl?.toString(),
-                          onConfirm: () => _installWithFeedback(item),
-                        ),
-                        child: const Text('Install'),
-                      ),
-                  ],
-                ),
-              ),
-            ),
+            _catalogCard(context, item, colors),
             const SizedBox(height: 10),
           ],
       ],
+    );
+  }
+
+  Widget _catalogCard(
+    BuildContext context,
+    PluginCatalogItem item,
+    FColors colors,
+  ) {
+    return FCard(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${item.manifest.name} v${item.manifest.version}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    item.description,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${item.manifest.allowedDomains.length} declared domains',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            if (item.hasUpdate)
+              FButton(
+                key: Key('install_catalog_${item.manifest.id}'),
+                size: FButtonSizeVariant.xs,
+                mainAxisSize: MainAxisSize.min,
+                variant: FButtonVariant.outline,
+                onPress: () => _showAllowlistDialog(
+                  context,
+                  item.manifest,
+                  repositoryUrl: item.downloadUrl?.toString(),
+                  onConfirm: () => _installWithFeedback(item),
+                ),
+                child: const Text('Update'),
+              )
+            else if (item.isInstalled)
+              FBadge(
+                variant: FBadgeVariant.secondary,
+                child: const Text('Installed'),
+              )
+            else
+              FButton(
+                key: Key('install_catalog_${item.manifest.id}'),
+                size: FButtonSizeVariant.xs,
+                mainAxisSize: MainAxisSize.min,
+                variant: FButtonVariant.primary,
+                onPress: () => _showAllowlistDialog(
+                  context,
+                  item.manifest,
+                  repositoryUrl: item.downloadUrl?.toString(),
+                  onConfirm: () => _installWithFeedback(item),
+                ),
+                child: const Text('Install'),
+              ),
+          ],
+        ),
+      ),
     );
   }
 

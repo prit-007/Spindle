@@ -49,51 +49,58 @@ class PrivacyDashboardView extends StatelessWidget {
             ),
         ];
 
-        return ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            const Text(
-              'Privacy Dashboard',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Review every active feature that makes network requests and what metadata it sends.',
-              style: TextStyle(fontSize: 13, color: colors.mutedForeground),
-            ),
-            const SizedBox(height: 16),
-            if (activeItems.isEmpty)
-              FAlert(
-                key: const Key('privacy_all_offline_banner'),
-                icon: const Icon(FLucideIcons.shieldCheck),
-                title: const Text('All network features are off'),
-                subtitle: const Text(
-                  'The app is running completely offline with local files only.',
-                ),
-              )
-            else ...[
-              FTileGroup(
-                label: Text('Active Network Features (${activeItems.length})'),
-                children: [
-                  for (final item in activeItems)
-                    FTile(
-                      key: Key(item.key),
-                      prefix: const Icon(FLucideIcons.globe, size: 17),
-                      title: Text(item.title),
-                      subtitle: Text(item.sends),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              FButton(
-                key: const Key('privacy_turn_off_all_btn'),
-                variant: FButtonVariant.destructive,
-                prefix: const Icon(FLucideIcons.wifiOff, size: 16),
-                onPress: controller.disableAllNetworkFeatures,
-                child: const Text('Turn off all network features'),
+        return FScaffold(
+          header: FHeader.nested(
+            title: const Text('Privacy Dashboard'),
+            prefixes: [
+              FHeaderAction.back(
+                onPress: () => Navigator.of(context).maybePop(),
               ),
             ],
-          ],
+          ),
+          child: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              Text(
+                'Review every active feature that makes network requests and what metadata it sends.',
+                style: TextStyle(fontSize: 13, color: colors.mutedForeground),
+              ),
+              const SizedBox(height: 16),
+              if (activeItems.isEmpty)
+                FAlert(
+                  key: const Key('privacy_all_offline_banner'),
+                  icon: const Icon(FLucideIcons.shieldCheck),
+                  title: const Text('All network features are off'),
+                  subtitle: const Text(
+                    'The app is running completely offline with local files only.',
+                  ),
+                )
+              else ...[
+                FTileGroup(
+                  label: Text(
+                    'Active Network Features (${activeItems.length})',
+                  ),
+                  children: [
+                    for (final item in activeItems)
+                      FTile(
+                        key: Key(item.key),
+                        prefix: const Icon(FLucideIcons.globe, size: 17),
+                        title: Text(item.title),
+                        subtitle: Text(item.sends),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                FButton(
+                  key: const Key('privacy_turn_off_all_btn'),
+                  variant: FButtonVariant.destructive,
+                  prefix: const Icon(FLucideIcons.wifiOff, size: 16),
+                  onPress: controller.disableAllNetworkFeatures,
+                  child: const Text('Turn off all network features'),
+                ),
+              ],
+            ],
+          ),
         );
       },
     );

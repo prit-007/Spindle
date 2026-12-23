@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show MethodCall, SystemChannels;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
@@ -240,5 +241,92 @@ void main() {
     // After the 250ms throttle window elapses, the coalesced update renders.
     await tester.pump(const Duration(milliseconds: 250));
     expect(find.text('burst-log-4'), findsOneWidget);
+  });
+
+  testWidgets('LogsView copies any log entry and detail dialog text', (
+    tester,
+  ) async {
+    String? copiedText;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (MethodCall call) async {
+        if (call.method == 'Clipboard.setData') {
+          copiedText = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+
+    final logger = AppLogger();
+    logger.handle(
+      StateError('bridge boom'),
+      StackTrace.fromString('#0 baz (qux.dart:99)'),
+      'Startup failure',
+    );
+
+    await tester.pumpWidget(_wrap(LogsView(logger: logger)));
+    await tester.pumpAndSettle();
+
+    // Quick copy directly from the tile
+    expect(find.byKey(const Key('log_copy_btn')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('log_copy_btn')));
+    await tester.pump();
+    expect(copiedText, contains('Startup failure'));
+    expect(copiedText, contains('bridge boom'));
+    expect(copiedText, contains('#0 baz (qux.dart:99)'));
+
+    // Copy from the detail dialog too
+    copiedText = null;
+    await tester.tap(find.text('Startup failure'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('log_detail_copy_btn')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('log_detail_copy_btn')));
+    await tester.pump();
+    expect(copiedText, contains('Startup failure'));
+    expect(copiedText, contains('bridge boom'));
+    expect(copiedText, contains('#0 baz (qux.dart:99)'));
+    await tester.pumpAndSettle(const Duration(seconds: 3));
+  });
+
+  testWidgets('LogsView Copy all button copies every visible log entry', (
+    tester,
+  ) async {
+    String? copiedText;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (MethodCall call) async {
+        if (call.method == 'Clipboard.setData') {
+          copiedText = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+
+    final logger = AppLogger();
+    logger.info('First event');
+    logger.warning('Second event');
+
+    await tester.pumpWidget(_wrap(LogsView(logger: logger)));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('logs_copy_all_button')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('logs_copy_all_button')));
+    await tester.pump();
+
+    expect(copiedText, contains('First event'));
+    expect(copiedText, contains('Second event'));
+    await tester.pumpAndSettle(const Duration(seconds: 3));
   });
 }

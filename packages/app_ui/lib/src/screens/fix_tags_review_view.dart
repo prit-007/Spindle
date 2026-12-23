@@ -56,79 +56,78 @@ class _FixTagsReviewViewState extends State<FixTagsReviewView> {
         .where((e) => e.value.status == TagProposalStatus.pending)
         .toList();
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Row(
-          children: [
-            const Expanded(
-              child: Text(
-                'Fix Tags Review',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-              ),
+    return FScaffold(
+      header: FHeader.nested(
+        title: const Text('Fix Tags Review'),
+        prefixes: [
+          FHeaderAction.back(onPress: () => Navigator.of(context).maybePop()),
+        ],
+        suffixes: [
+          if (pending.isNotEmpty)
+            FButton(
+              key: const Key('fix_tags_accept_all_btn'),
+              size: FButtonSizeVariant.sm,
+              mainAxisSize: MainAxisSize.min,
+              onPress: _acceptAll,
+              child: const Text('Accept all'),
             ),
-            if (pending.isNotEmpty)
-              FButton(
-                key: const Key('fix_tags_accept_all_btn'),
-                size: FButtonSizeVariant.sm,
-                mainAxisSize: MainAxisSize.min,
-                onPress: _acceptAll,
-                child: const Text('Accept all'),
-              ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        if (pending.isEmpty)
-          const FAlert(
-            key: Key('fix_tags_empty_state'),
-            title: Text('No pending tag cleanups'),
-          )
-        else
-          for (final entry in pending)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: FCard(
-                key: Key('tag_proposal_${entry.value.trackId}'),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Before: ${entry.value.originalTitle} — ${entry.value.originalArtist}',
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'After: ${entry.value.proposedTitle} — ${entry.value.proposedArtist}',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          FButton(
-                            key: Key('tag_accept_${entry.value.trackId}'),
-                            size: FButtonSizeVariant.xs,
-                            mainAxisSize: MainAxisSize.min,
-                            onPress: () => _accept(entry.key),
-                            child: const Text('Accept'),
-                          ),
-                          const SizedBox(width: 8),
-                          FButton(
-                            key: Key('tag_reject_${entry.value.trackId}'),
-                            size: FButtonSizeVariant.xs,
-                            variant: FButtonVariant.outline,
-                            mainAxisSize: MainAxisSize.min,
-                            onPress: () => _reject(entry.key),
-                            child: const Text('Reject'),
-                          ),
-                        ],
-                      ),
-                    ],
+        ],
+      ),
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (pending.isEmpty)
+            const FAlert(
+              key: Key('fix_tags_empty_state'),
+              title: Text('No pending tag cleanups'),
+            )
+          else
+            for (final entry in pending)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: FCard(
+                  key: Key('tag_proposal_${entry.value.trackId}'),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Before: ${entry.value.originalTitle} — ${entry.value.originalArtist}',
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'After: ${entry.value.proposedTitle} — ${entry.value.proposedArtist}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            FButton(
+                              key: Key('tag_accept_${entry.value.trackId}'),
+                              size: FButtonSizeVariant.xs,
+                              mainAxisSize: MainAxisSize.min,
+                              onPress: () => _accept(entry.key),
+                              child: const Text('Accept'),
+                            ),
+                            const SizedBox(width: 8),
+                            FButton(
+                              key: Key('tag_reject_${entry.value.trackId}'),
+                              size: FButtonSizeVariant.xs,
+                              variant: FButtonVariant.outline,
+                              mainAxisSize: MainAxisSize.min,
+                              onPress: () => _reject(entry.key),
+                              child: const Text('Reject'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-      ],
+        ],
+      ),
     );
   }
 }

@@ -27,6 +27,7 @@ export 'src/theme/studio_dark_theme.dart';
 export 'src/theme/now_playing_palette.dart';
 export 'src/widgets/command_palette_dialog.dart';
 export 'src/widgets/editorial_hero_carousel.dart';
+export 'src/widgets/library_folders_dialog.dart';
 export 'src/widgets/listening_sparkline.dart';
 export 'src/widgets/lyrics_share_dialog.dart';
 export 'src/widgets/mini_player.dart';

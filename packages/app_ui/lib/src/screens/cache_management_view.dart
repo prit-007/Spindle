@@ -209,258 +209,260 @@ class _CacheManagementViewState extends State<CacheManagementView> {
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        // Header
-        Text(
-          'Cache Management',
-          style: TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.w800,
-            color: colors.foreground,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Analyze storage usage and selectively clear caches to free disk space.',
-          style: TextStyle(fontSize: 13, color: colors.mutedForeground),
-        ),
-        const SizedBox(height: 16),
-
-        if (widget.controller.freeStorageBytes != null &&
-            widget.controller.freeStorageBytes! < 1024 * 1024 * 1024) ...[
-          FAlert(
-            key: const Key('low_storage_warning'),
-            variant: FAlertVariant.destructive,
-            icon: const Icon(FLucideIcons.hardDrive),
-            title: Text(
-              'Low device storage (${_formatBytes(widget.controller.freeStorageBytes!)} free)',
-            ),
-            subtitle: const Text(
-              'Less than 1 GB free. Consider clearing cached files.',
-            ),
-          ),
-          const SizedBox(height: 12),
+    return FScaffold(
+      header: FHeader.nested(
+        title: const Text('Cache Management'),
+        prefixes: [
+          FHeaderAction.back(onPress: () => Navigator.of(context).maybePop()),
         ],
-
-        if (_stats != null &&
-            widget.controller.cacheLimitBytes != null &&
-            _stats!.cacheBytes > widget.controller.cacheLimitBytes!) ...[
-          FAlert(
-            key: const Key('cache_limit_warning'),
-            icon: const Icon(FLucideIcons.triangleAlert),
-            title: Text(
-              'Cache (${_formatBytes(_stats!.cacheBytes)}) exceeds your ${_formatBytes(widget.controller.cacheLimitBytes!)} limit',
-            ),
-            subtitle: const Text(
-              'Clean orphaned files or clear artwork/lyrics cache to stay under limit.',
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-
-        // Loading state
-        if (_loading) ...[
-          const Center(
-            child: Padding(
-              padding: EdgeInsets.all(48),
-              child: FCircularProgress(),
-            ),
-          ),
-          const SizedBox(height: 24),
-        ],
-
-        // Storage breakdown
-        if (_stats != null) ...[
+      ),
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
           Text(
-            'Storage Breakdown',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: colors.foreground,
-            ),
+            'Analyze storage usage and selectively clear caches to free disk space.',
+            style: TextStyle(fontSize: 13, color: colors.mutedForeground),
           ),
           const SizedBox(height: 16),
-          GlassSurface(
-            borderRadius: BorderRadius.circular(20),
-            opacity: 0.72,
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              children: [
-                _StatRow(
-                  label: 'Library Media',
-                  value: _formatBytes(_stats!.libraryBytes),
-                  color: colors.primary,
-                ),
-                const SizedBox(height: 10),
-                _StatRow(
-                  label: 'Stream Cache',
-                  value: _formatBytes(_stats!.streamCacheBytes),
-                  color: colors.secondary,
-                ),
-                const SizedBox(height: 10),
-                _StatRow(
-                  label: 'Artwork Cache',
-                  value: _formatBytes(_stats!.artworkCacheBytes),
-                  color: colors.primary,
-                ),
-                const SizedBox(height: 10),
-                _StatRow(
-                  label: 'Orphaned Files',
-                  value:
-                      '${_formatBytes(_stats!.orphanBytes)} (${_stats!.orphanCount} files)',
-                  color: colors.destructive,
-                ),
-                Container(
-                  height: 1,
-                  decoration: BoxDecoration(
-                    border: Border(
-                      top: BorderSide(
-                        color: colors.border.withValues(alpha: 0.3),
-                      ),
-                    ),
-                  ),
-                ),
-                _StatRow(
-                  label: 'Total Cache',
-                  value: _formatBytes(_stats!.cacheBytes),
-                  color: colors.foreground,
-                  isBold: true,
-                ),
-                const SizedBox(height: 8),
-                _StatRow(
-                  label: 'Grand Total',
-                  value: _formatBytes(_stats!.totalBytes),
-                  color: colors.mutedForeground,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 24),
 
-          // Cache actions
-          GlassSurface(
-            borderRadius: BorderRadius.circular(20),
-            opacity: 0.72,
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Cache Actions',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: colors.foreground,
+          if (widget.controller.freeStorageBytes != null &&
+              widget.controller.freeStorageBytes! < 1024 * 1024 * 1024) ...[
+            FAlert(
+              key: const Key('low_storage_warning'),
+              variant: FAlertVariant.destructive,
+              icon: const Icon(FLucideIcons.hardDrive),
+              title: Text(
+                'Low device storage (${_formatBytes(widget.controller.freeStorageBytes!)} free)',
+              ),
+              subtitle: const Text(
+                'Less than 1 GB free. Consider clearing cached files.',
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+
+          if (_stats != null &&
+              widget.controller.cacheLimitBytes != null &&
+              _stats!.cacheBytes > widget.controller.cacheLimitBytes!) ...[
+            FAlert(
+              key: const Key('cache_limit_warning'),
+              icon: const Icon(FLucideIcons.triangleAlert),
+              title: Text(
+                'Cache (${_formatBytes(_stats!.cacheBytes)}) exceeds your ${_formatBytes(widget.controller.cacheLimitBytes!)} limit',
+              ),
+              subtitle: const Text(
+                'Clean orphaned files or clear artwork/lyrics cache to stay under limit.',
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+
+          // Loading state
+          if (_loading) ...[
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(48),
+                child: FCircularProgress(),
+              ),
+            ),
+            const SizedBox(height: 24),
+          ],
+
+          // Storage breakdown
+          if (_stats != null) ...[
+            Text(
+              'Storage Breakdown',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: colors.foreground,
+              ),
+            ),
+            const SizedBox(height: 16),
+            GlassSurface(
+              borderRadius: BorderRadius.circular(20),
+              opacity: 0.72,
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                children: [
+                  _StatRow(
+                    label: 'Library Media',
+                    value: _formatBytes(_stats!.libraryBytes),
+                    color: colors.primary,
                   ),
-                ),
-                const SizedBox(height: 16),
-                if (_statusMessage != null) ...[
+                  const SizedBox(height: 10),
+                  _StatRow(
+                    label: 'Stream Cache',
+                    value: _formatBytes(_stats!.streamCacheBytes),
+                    color: colors.secondary,
+                  ),
+                  const SizedBox(height: 10),
+                  _StatRow(
+                    label: 'Artwork Cache',
+                    value: _formatBytes(_stats!.artworkCacheBytes),
+                    color: colors.primary,
+                  ),
+                  const SizedBox(height: 10),
+                  _StatRow(
+                    label: 'Orphaned Files',
+                    value:
+                        '${_formatBytes(_stats!.orphanBytes)} (${_stats!.orphanCount} files)',
+                    color: colors.destructive,
+                  ),
                   Container(
-                    padding: const EdgeInsets.all(12),
+                    height: 1,
                     decoration: BoxDecoration(
-                      color: (_isSuccess ? colors.primary : colors.destructive)
-                          .withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color:
-                            (_isSuccess ? colors.primary : colors.destructive)
-                                .withValues(alpha: 0.3),
+                      border: Border(
+                        top: BorderSide(
+                          color: colors.border.withValues(alpha: 0.3),
+                        ),
                       ),
                     ),
-                    child: Text(
-                      _statusMessage!,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color:
-                            (_isSuccess ? colors.primary : colors.destructive)
-                                .withValues(alpha: 0.8),
-                      ),
+                  ),
+                  _StatRow(
+                    label: 'Total Cache',
+                    value: _formatBytes(_stats!.cacheBytes),
+                    color: colors.foreground,
+                    isBold: true,
+                  ),
+                  const SizedBox(height: 8),
+                  _StatRow(
+                    label: 'Grand Total',
+                    value: _formatBytes(_stats!.totalBytes),
+                    color: colors.mutedForeground,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 24),
+
+            // Cache actions
+            GlassSurface(
+              borderRadius: BorderRadius.circular(20),
+              opacity: 0.72,
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Cache Actions',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: colors.foreground,
                     ),
                   ),
                   const SizedBox(height: 16),
+                  if (_statusMessage != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color:
+                            (_isSuccess ? colors.primary : colors.destructive)
+                                .withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color:
+                              (_isSuccess ? colors.primary : colors.destructive)
+                                  .withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: Text(
+                        _statusMessage!,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color:
+                              (_isSuccess ? colors.primary : colors.destructive)
+                                  .withValues(alpha: 0.8),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  SizedBox(
+                    width: double.infinity,
+                    child: FButton(
+                      key: const Key('cache_clean_orphans_btn'),
+                      variant: FButtonVariant.outline,
+                      onPress: _loading ? null : _cleanOrphans,
+                      child: _loading
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: FCircularProgress(),
+                            )
+                          : const Text('Clean Orphaned Files'),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FButton(
+                      key: const Key('cache_clear_artwork_btn'),
+                      variant: FButtonVariant.outline,
+                      onPress: _loading ? null : _clearArtworkCache,
+                      child: _loading
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: FCircularProgress(),
+                            )
+                          : const Text('Clear Artwork Cache'),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FButton(
+                      key: const Key('cache_clear_lyrics_btn'),
+                      variant: FButtonVariant.outline,
+                      onPress: _loading ? null : _clearLyricsCache,
+                      child: _loading
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: FCircularProgress(),
+                            )
+                          : const Text('Clear Lyrics Cache'),
+                    ),
+                  ),
                 ],
-                SizedBox(
-                  width: double.infinity,
-                  child: FButton(
-                    key: const Key('cache_clean_orphans_btn'),
-                    variant: FButtonVariant.outline,
-                    onPress: _loading ? null : _cleanOrphans,
-                    child: _loading
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: FCircularProgress(),
-                          )
-                        : const Text('Clean Orphaned Files'),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: FButton(
-                    key: const Key('cache_clear_artwork_btn'),
-                    variant: FButtonVariant.outline,
-                    onPress: _loading ? null : _clearArtworkCache,
-                    child: _loading
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: FCircularProgress(),
-                          )
-                        : const Text('Clear Artwork Cache'),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: FButton(
-                    key: const Key('cache_clear_lyrics_btn'),
-                    variant: FButtonVariant.outline,
-                    onPress: _loading ? null : _clearLyricsCache,
-                    child: _loading
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: FCircularProgress(),
-                          )
-                        : const Text('Clear Lyrics Cache'),
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
-        ] else if (!_loading) ...[
-          // No stats available (no callbacks wired)
-          Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  FLucideIcons.database,
-                  size: 48,
-                  color: colors.mutedForeground,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Storage analysis unavailable',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
+          ] else if (!_loading) ...[
+            // No stats available (no callbacks wired)
+            Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    FLucideIcons.database,
+                    size: 48,
                     color: colors.mutedForeground,
                   ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Cache analysis callbacks are not configured.',
-                  style: TextStyle(fontSize: 12, color: colors.mutedForeground),
-                ),
-              ],
+                  const SizedBox(height: 12),
+                  Text(
+                    'Storage analysis unavailable',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Cache analysis callbacks are not configured.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }

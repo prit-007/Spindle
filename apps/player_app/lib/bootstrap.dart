@@ -27,14 +27,94 @@ const int _upsertBatchSize = 100;
 /// `MANAGE_EXTERNAL_STORAGE` permission needed) instead of `Directory.current`,
 /// which resolves to `/` and is not readable by untrusted apps.
 Future<String> _defaultScanRoot() async {
-  final envRoot = Platform.environment['MUSIC_LIBRARY_ROOT'];
-  if (envRoot != null && envRoot.isNotEmpty) {
-    return envRoot;
+  final defaults = resolveDefaultMusicDirectories();
+  if (defaults.isNotEmpty) {
+    return defaults.first;
   }
-  if (Platform.isAndroid) {
-    return (await getApplicationDocumentsDirectory()).path;
+  return (await getApplicationDocumentsDirectory()).path;
+}
+
+Future<List<String>> _loadLibraryFolders(File file) async {
+  if (await file.exists()) {
+    try {
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is List) {
+        final loaded = decoded
+            .whereType<String>()
+            .map((p) => p.trim())
+            .where((p) => p.isNotEmpty)
+            .toList();
+        if (loaded.isNotEmpty) return loaded;
+      }
+    } on Object {
+      // Fall back to OS defaults if config file is corrupt.
+    }
   }
-  return Directory.current.path;
+  final defaults = resolveDefaultMusicDirectories();
+  if (defaults.isNotEmpty) return defaults;
+  return <String>[(await getApplicationDocumentsDirectory()).path];
+}
+
+Future<void> _saveLibraryFolders(File file, List<String> folders) async {
+  await file.writeAsString(jsonEncode(folders));
+}
+
+Future<String?> _browseNativeMusicFolder() async {
+  try {
+    if (Platform.isLinux) {
+      for (final cmd in [
+        (
+          'zenity',
+          ['--file-selection', '--directory', '--title=Choose Music Folder'],
+        ),
+        (
+          'kdialog',
+          ['--getexistingdirectory', Platform.environment['HOME'] ?? '/'],
+        ),
+      ]) {
+        try {
+          final result = await Process.run(cmd.$1, cmd.$2);
+          if (result.exitCode == 0) {
+            final path = (result.stdout as String).trim();
+            if (path.isNotEmpty) return path;
+          }
+          return null;
+        } on ProcessException {
+          continue;
+        }
+      }
+      return null;
+    }
+    if (Platform.isMacOS) {
+      final result = await Process.run('osascript', [
+        '-e',
+        'POSIX path of (choose folder with prompt "Choose Music Folder")',
+      ]);
+      if (result.exitCode == 0) {
+        final path = (result.stdout as String).trim();
+        if (path.isNotEmpty) return path;
+      }
+      return null;
+    }
+    if (Platform.isWindows) {
+      final result = await Process.run('powershell', [
+        '-NoProfile',
+        '-Command',
+        'Add-Type -AssemblyName System.Windows.Forms; '
+            r'$f = New-Object System.Windows.Forms.FolderBrowserDialog; '
+            r'$f.Description = "Choose Music Folder"; '
+            r'if ($f.ShowDialog() -eq "OK") { Write-Output $f.SelectedPath }',
+      ]);
+      if (result.exitCode == 0) {
+        final path = (result.stdout as String).trim();
+        if (path.isNotEmpty) return path;
+      }
+      return null;
+    }
+  } on Object {
+    return null;
+  }
+  return null;
 }
 
 /// Re-parses a persisted installed-plugin record into a [PluginManifest].
@@ -173,17 +253,20 @@ Future<void> main() async {
   );
   final artworkClient = ItunesArtworkClient();
   final audiusPlugin = AudiusPlugin();
+  final ytMusicPlugin = YtMusicPlugin();
+  final internetArchivePlugin = InternetArchivePlugin();
   final repoClient = PluginRepositoryClient();
   final pluginInstaller = PluginArchiveInstaller();
   final pluginStore = DriftPluginStore(database);
   final radioBrowserPlugin = RadioBrowserPlugin();
   final pluginHost = PluginHost()
     ..register(LocalLibraryPlugin(libraryRepository: libraryRepository))
-    ..register(audiusPlugin)
-    ..register(InternetArchivePlugin())
+    ..register(ytMusicPlugin)
+    ..register(internetArchivePlugin)
     ..register(radioBrowserPlugin)
     ..register(SomaFmPlugin())
-    ..register(YtMusicPlugin());
+    ..register(audiusPlugin)
+    ..setEnabled('audius', false);
   logger.pluginHealthSummaryProvider = pluginHost.healthCounter.formatSummary;
   var smartReplaceEnabled = true;
 
@@ -238,16 +321,70 @@ Future<void> main() async {
 
   final bridge = PlatformMediaBridge(
     engine,
+    onWarning: logger.warning,
     trackResolver: (trackId) => coordinator.queue.snapshot.tracks
         .where((t) => t.id == trackId)
         .firstOrNull,
   );
 
   StorageUsageReport? lastStorageReport;
+  final foldersFile = File('${supportDir.path}/library_folders.json');
+  final libraryFolders = await _loadLibraryFolders(foldersFile);
+  final activeWatchers = <LibraryFolderWatcher>[];
   late final PlayerController controller;
+  void restartWatchers() {
+    for (final watcher in activeWatchers) {
+      watcher.stop();
+    }
+    activeWatchers.clear();
+    for (final folder in libraryFolders) {
+      final watcher = LibraryFolderWatcher(
+        onChange: () async {
+          await _scanDeviceAndSync(
+            scanRoots: List.of(libraryFolders),
+            libraryRepository: libraryRepository,
+            coordinator: coordinator,
+            controller: controller,
+            restoredOk: true,
+          );
+          artworkBackfill.schedule();
+          unawaited(embeddingIndexer.indexMissing());
+        },
+      )..start(folder);
+      activeWatchers.add(watcher);
+    }
+  }
+
   controller = PlayerController(
     coordinator: coordinator,
     playlistRepository: playlistRepository,
+    libraryFolders: libraryFolders,
+    onAddLibraryFolder: (rawPath) async {
+      var normalized = rawPath.trim();
+      final home =
+          Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
+      if (normalized.startsWith('~/') && home != null && home.isNotEmpty) {
+        normalized = '$home${normalized.substring(1)}';
+      } else if (normalized == '~' && home != null && home.isNotEmpty) {
+        normalized = home;
+      }
+      if (!libraryFolders.contains(normalized)) {
+        libraryFolders.add(normalized);
+        await _saveLibraryFolders(foldersFile, libraryFolders);
+        restartWatchers();
+      }
+      return List.of(libraryFolders);
+    },
+    onRemoveLibraryFolder: (path) async {
+      libraryFolders.remove(path);
+      await _saveLibraryFolders(foldersFile, libraryFolders);
+      restartWatchers();
+      return List.of(libraryFolders);
+    },
+    onBrowseLibraryFolder:
+        Platform.isLinux || Platform.isMacOS || Platform.isWindows
+        ? _browseNativeMusicFolder
+        : null,
     libraryTracks: PlayerController.demoLibrary,
     libraryRepository: libraryRepository,
     playHistoryRepository: playHistoryRepository,
@@ -540,7 +677,11 @@ Future<void> main() async {
       final supportDir = await getApplicationSupportDirectory();
       final artworkDir = Directory('${supportDir.path}/cache/artwork');
       final streamDir = Directory('${supportDir.path}/cache/stream');
-      final libraryDir = Directory(await _defaultScanRoot());
+      final libraryDir = Directory(
+        libraryFolders.isNotEmpty
+            ? libraryFolders.first
+            : await _defaultScanRoot(),
+      );
       final report = await StorageAnalyzer.analyze(
         libraryDir: libraryDir,
         streamCacheDir: streamDir,
@@ -578,10 +719,19 @@ Future<void> main() async {
         await lyricsDir.create(recursive: true);
       }
     },
-    onFetchSuggestedTracks: () => audiusPlugin.fetchChartOrFeed('trending'),
+    onFetchSuggestedTracks: () async {
+      try {
+        final ytTrending = await ytMusicPlugin.fetchChartOrFeed('trending');
+        if (ytTrending.isNotEmpty) return ytTrending;
+      } on Object catch (error) {
+        logger.warning('Suggested tracks YouTube Music fallback: $error');
+      }
+      return internetArchivePlugin.fetchChartOrFeed('trending');
+    },
     onResolveTrackStream: resolveTrackWithFailover,
     onRescanLibrary: () async {
       await _scanDeviceAndSync(
+        scanRoots: List.of(libraryFolders),
         libraryRepository: libraryRepository,
         coordinator: coordinator,
         controller: controller,
@@ -609,7 +759,13 @@ Future<void> main() async {
   runApp(
     MusicPlayerApp(
       controller: controller,
-      onDispose: bridge.dispose,
+      onDispose: () async {
+        for (final watcher in activeWatchers) {
+          watcher.stop();
+        }
+        activeWatchers.clear();
+        await bridge.dispose();
+      },
       onRootBack: () async {
         if (Platform.isAndroid) {
           try {
@@ -642,6 +798,8 @@ Future<void> main() async {
       database: database,
       thumbnailCache: thumbnailCache,
       artworkBackfill: artworkBackfill,
+      libraryFolders: libraryFolders,
+      restartWatchers: restartWatchers,
     ),
   );
 }
@@ -719,6 +877,8 @@ Future<void> _initializeBackground({
   required AppDatabase database,
   required ThumbnailCache thumbnailCache,
   required ArtworkBackfillScheduler artworkBackfill,
+  required List<String> libraryFolders,
+  required void Function() restartWatchers,
 }) async {
   try {
     final installedPluginRecords = await pluginStore.allInstalled();
@@ -900,6 +1060,7 @@ Future<void> _initializeBackground({
   }
 
   await _scanDeviceAndSync(
+    scanRoots: List.of(libraryFolders),
     libraryRepository: libraryRepository,
     coordinator: coordinator,
     controller: controller,
@@ -907,19 +1068,7 @@ Future<void> _initializeBackground({
   );
   // Decode missing thumbnails shortly after the first frame, never inline.
   artworkBackfill.schedule();
-  final watchRoot = await _defaultScanRoot();
-  LibraryFolderWatcher(
-    onChange: () async {
-      await _scanDeviceAndSync(
-        libraryRepository: libraryRepository,
-        coordinator: coordinator,
-        controller: controller,
-        restoredOk: restoredOk,
-      );
-      artworkBackfill.schedule();
-      unawaited(embeddingIndexer.indexMissing());
-    },
-  ).start(watchRoot);
+  restartWatchers();
   unawaited(embeddingIndexer.indexMissing());
 }
 
@@ -927,6 +1076,7 @@ Future<void> _initializeBackground({
 ///
 /// Returns null if the library cannot be found or loaded.
 Future<void> _scanDeviceAndSync({
+  required List<String> scanRoots,
   required DriftLibraryRepository libraryRepository,
   required PlaybackCoordinator coordinator,
   required PlayerController controller,
@@ -948,11 +1098,12 @@ Future<void> _scanDeviceAndSync({
         thumbDir: Directory('${(await _thumbnailCacheDir()).path}/thumbs'),
       );
 
-      final scanRoot = await _defaultScanRoot();
-      final root = Directory(scanRoot);
-      if (await root.exists()) {
-        final indexed = await service.scanDirectory(root);
-        debugPrint('Rust indexer scanned $indexed tracks');
+      for (final scanRoot in scanRoots) {
+        final root = Directory(scanRoot);
+        if (await root.exists()) {
+          final indexed = await service.scanDirectory(root);
+          debugPrint('Rust indexer scanned $indexed tracks from $scanRoot');
+        }
       }
 
       final allTracks = (await libraryRepository.allTracks())
@@ -1008,9 +1159,13 @@ Future<void> _scanDeviceAndSync({
   }
 
   try {
-    final scanRoot = await _defaultScanRoot();
     final scannedMaps = <Map<String, dynamic>>[];
-    await runInIsolate(scanRoot, onBatch: (batch) => scannedMaps.addAll(batch));
+    for (final scanRoot in scanRoots) {
+      await runInIsolate(
+        scanRoot,
+        onBatch: (batch) => scannedMaps.addAll(batch),
+      );
+    }
     scannedTracks.addAll(_mapsToTracks(scannedMaps));
   } catch (error) {
     debugPrint('Background directory scan failed: $error');

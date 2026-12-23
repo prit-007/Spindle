@@ -18,6 +18,7 @@ const _homeUrl = 'https://github.com/prit-007/Spindle';
 const _appId = '{{6c1a2b3d-4e5f-6789-abcd-ef0123456789}}';
 
 const _exeName = 'spindle.exe';
+const _iconPath = 'apps/player_app/windows/runner/resources/app_icon.ico';
 const _licensePath = 'LICENSE';
 const _outputDir = 'build/installers';
 const _releaseDir = 'apps/player_app/build/windows/x64/runner/Release';
@@ -34,7 +35,6 @@ void main(List<String> args) {
     exit(1);
   }
 
-  final releaseDir = exe.parent.absolute.path;
   final outputDir = Directory(_outputDir)..createSync(recursive: true);
   final issFile = File('${outputDir.path}/spindle_setup_$version.iss');
   issFile.writeAsStringSync(_buildIss(version, exe));
@@ -63,8 +63,10 @@ String _appVersion() {
   final pubspec = pubspecFile.existsSync()
       ? pubspecFile.readAsStringSync()
       : File('pubspec.yaml').readAsStringSync();
-  final match = RegExp(r'^version:\s*(\d+\.\d+\.\d+)', multiLine: true)
-      .firstMatch(pubspec);
+  final match = RegExp(
+    r'^version:\s*(\d+\.\d+\.\d+)',
+    multiLine: true,
+  ).firstMatch(pubspec);
   if (match == null) {
     stderr.writeln('Could not parse version from pubspec.yaml.');
     exit(1);
@@ -74,7 +76,10 @@ String _appVersion() {
 
 String _buildIss(String version, File exe) {
   final releaseDir = exe.parent.absolute.path;
-  final exePath = exe.absolute.path;
+  final icon = File(_iconPath);
+  final iconLine = icon.existsSync()
+      ? 'SetupIconFile=${icon.absolute.path}\n'
+      : '';
   final license = File(_licensePath).absolute.path;
   final outputDir = Directory(_outputDir).absolute.path;
 
@@ -84,6 +89,7 @@ AppId=$_appId
 AppName=Spindle
 AppVersion=$version
 AppVerName=Spindle $version
+VersionInfoVersion=$version
 AppPublisher=$_publisher
 AppPublisherURL=$_homeUrl
 AppSupportURL=$_homeUrl
@@ -98,8 +104,10 @@ OutputDir=$outputDir
 OutputBaseFilename=spindle_setup_$version
 Compression=lzma2
 SolidCompression=yes
+ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-LicenseFile=$license
+${iconLine}LicenseFile=$license
+UninstallDisplayName=Spindle
 UninstallDisplayIcon={app}\\$_exeName
 CloseApplications=yes
 
@@ -107,7 +115,6 @@ CloseApplications=yes
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "$exePath"; DestDir: "{app}"; Flags: ignoreversion
 Source: "$releaseDir\\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
@@ -127,8 +134,14 @@ String? _findIscc() {
     final candidate = File('$dir${Platform.pathSeparator}iscc.exe');
     if (candidate.existsSync()) return candidate.path;
   }
-  const fallback = r'C:\Program Files (x86)\Inno Setup 6\ISCC.exe';
-  return File(fallback).existsSync() ? fallback : null;
+  const candidates = <String>[
+    r'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
+    r'C:\Program Files\Inno Setup 6\ISCC.exe',
+  ];
+  for (final path in candidates) {
+    if (File(path).existsSync()) return path;
+  }
+  return null;
 }
 
 String? _flagValue(List<String> args, String flag) {
