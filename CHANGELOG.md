@@ -7,7 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-24
+
 ### Added
+- Desktop back/forward navigation history, header toolbar (\`Back\`, \`Forward\`, \`Ctrl+K\` search, \`Inspector\` toggle), \`Alt+Left/Right\`, mouse back/forward buttons, \`Ctrl+1..4\`, \`Ctrl+F\`, \`Ctrl+I\`, \`Escape\`, and right-click context menus on track rows
+- Back buttons (\`FScaffold\` + \`FHeader.nested\`) on all 9 pushed sub-screens (\`BackupRestoreView\`, \`CacheManagementView\`, \`PrivacyDashboardView\`, \`DuplicateReviewView\`, \`FixTagsReviewView\`, \`SmartPlaylistsView\`, \`ListeningRewindView\`, \`LogsView\`, \`PlaylistView\`)
+- Copy-to-clipboard support on the global error popup, every log entry, log detail dialog, and **Copy all** in Activity Logs
+- Desktop music folder management (\`LibraryFoldersDialog\` with native OS folder picker, \`library_folders.json\` persistence, and OS Music directory auto-detection via \`XDG_MUSIC_DIR\` / \`$HOME/Music\` / \`%USERPROFILE%\\Music\`)
+- Widescreen desktop Now Playing concert stage with pinned full-width transport bar, and responsive 1/2/3-column grids in \`PluginsView\` and \`RadioScreen\`
+- Automatic public Piped mirror failover in \`YtMusicPlugin\`
+
+### Changed
+- Prioritized \`YtMusicPlugin\` as the default online streaming and trending source; disabled \`AudiusPlugin\` by default
+- Mobile landscape (\`compactLandscape\`) dual-deck Now Playing console, 64dp navigation rail, and single-column grids on \`PluginsView\` and \`RadioScreen\`
+
+### Fixed
+- Windows \`SMTCWindows.initialize()\` startup crash (\`Bad state: flutter_rust_bridge has not been initialized\`)
+- Desktop \`Spacebar\` input being intercepted inside \`SearchView\` and other text fields
+- Missing \`TalkerData.error\` details in Activity Logs
+- \`PluginsView\` layout overflow inside desktop shell panes and at \`320dp\` width
+- Windows Inno Setup (\`tool/build_installer.dart\` + \`.github/workflows/ci.yml\`) executable packaging and \`v*\` tag release upload
+
+### Release Baseline (carried from Unreleased)
 - Root README.md, CONTRIBUTING.md, and docs/local_ai_budget.md documentation
 - CI & Release pipeline (`.github/workflows/ci.yml`)
 - Pull request and issue templates (`.github/`)

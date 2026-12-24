@@ -11,7 +11,7 @@ import 'package:app_ui/src/player_controller.dart';
 class AboutView extends StatelessWidget {
   const AboutView({
     required this.controller,
-    this.appVersion = '1.0.0',
+    this.appVersion = '1.1.1',
     super.key,
   });
 
