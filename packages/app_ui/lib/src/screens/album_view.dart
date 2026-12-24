@@ -145,6 +145,35 @@ class AlbumView extends StatelessWidget {
                                     },
                                     child: const Text('Shuffle'),
                                   ),
+                                  FButton.icon(
+                                    key: const Key('album_like_btn'),
+                                    variant: controller.isAlbumLiked(albumTitle)
+                                        ? FButtonVariant.primary
+                                        : FButtonVariant.outline,
+                                    size: FButtonSizeVariant.sm,
+                                    onPress: () => controller.toggleLikeAlbum(
+                                      albumTitle,
+                                      tracks,
+                                    ),
+                                    child: const Icon(
+                                      FLucideIcons.thumbsUp,
+                                      size: 15,
+                                    ),
+                                  ),
+                                  FButton.icon(
+                                    key: const Key('album_dislike_btn'),
+                                    variant:
+                                        controller.isAlbumDisliked(albumTitle)
+                                        ? FButtonVariant.destructive
+                                        : FButtonVariant.outline,
+                                    size: FButtonSizeVariant.sm,
+                                    onPress: () => controller
+                                        .toggleDislikeAlbum(albumTitle, tracks),
+                                    child: const Icon(
+                                      FLucideIcons.thumbsDown,
+                                      size: 15,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ],

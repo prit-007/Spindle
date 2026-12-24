@@ -112,6 +112,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
   String? _lastTrackId;
   int _lastQueueIndex = -1;
   bool _programmaticPageJump = false;
+  Track? _dislikedPromptTrack;
   late final PageController _artPageController;
   ({Track track, int index})? _pendingRemoved;
   Timer? _undoTimer;
@@ -267,6 +268,11 @@ class _NowPlayingViewState extends State<NowPlayingView>
     super.dispose();
   }
 
+  void _handleDislike(Track track) {
+    controller.dontRecommendTrack(track);
+    setState(() => _dislikedPromptTrack = track);
+  }
+
   void _removeQueueWithUndo(int index, Track item) {
     _undoTimer?.cancel();
     controller.removeFromQueue(index);
@@ -384,17 +390,17 @@ class _NowPlayingViewState extends State<NowPlayingView>
                     Expanded(
                       child: Padding(
                         padding: EdgeInsets.fromLTRB(
-                          width >= 1360 ? 24 : 32,
+                          width >= 1024 ? 24 : 32,
                           8,
-                          width >= 1360 ? 24 : 32,
+                          width >= 1024 ? 24 : 32,
                           16,
                         ),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            if (width >= 1360) ...[
+                            if (width >= 1024) ...[
                               Expanded(
-                                flex: 26,
+                                flex: 28,
                                 child: DecoratedBox(
                                   key: const Key(
                                     'desktop_now_playing_queue_panel',
@@ -428,7 +434,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
                                             const SizedBox(width: 8),
                                             const Expanded(
                                               child: Text(
-                                                'Up Next',
+                                                'Queue',
                                                 style: TextStyle(
                                                   fontSize: 13,
                                                   fontWeight: FontWeight.w700,
@@ -471,7 +477,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
                               const SizedBox(width: 20),
                             ],
                             Expanded(
-                              flex: width >= 1360 ? 40 : 48,
+                              flex: width >= 1024 ? 38 : 48,
                               child: LayoutBuilder(
                                 builder: (context, heroConstraints) {
                                   final stageArt = math
@@ -502,9 +508,9 @@ class _NowPlayingViewState extends State<NowPlayingView>
                                 },
                               ),
                             ),
-                            SizedBox(width: width >= 1360 ? 20 : 32),
+                            SizedBox(width: width >= 1024 ? 20 : 32),
                             Expanded(
-                              flex: width >= 1360 ? 34 : 52,
+                              flex: width >= 1024 ? 34 : 52,
                               child: DecoratedBox(
                                 key: const Key(
                                   'desktop_now_playing_side_panel',
@@ -523,7 +529,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
                                     16,
                                     12,
                                   ),
-                                  child: width >= 1360
+                                  child: width >= 1024
                                       ? _lyricsAndInfoTabs(context)
                                       : _lyricsAndQueueTabs(context),
                                 ),
@@ -951,6 +957,19 @@ class _NowPlayingViewState extends State<NowPlayingView>
                         size: 15,
                         color: controller.isFavorite(track.id)
                             ? tint
+                            : colors.mutedForeground,
+                      ),
+                    ),
+                    FButton.icon(
+                      key: const Key('compact_landscape_dislike'),
+                      variant: FButtonVariant.ghost,
+                      size: FButtonSizeVariant.xs,
+                      onPress: () => _handleDislike(track),
+                      child: Icon(
+                        FLucideIcons.thumbsDown,
+                        size: 15,
+                        color: controller.isDisliked(track.id)
+                            ? colors.destructive
                             : colors.mutedForeground,
                       ),
                     ),
@@ -1401,25 +1420,107 @@ class _NowPlayingViewState extends State<NowPlayingView>
                 ],
               ),
             ),
-            if (track.isLiveStream) ...[
-              const SizedBox(height: 8),
-              FBadge(
-                key: const Key('live_stream_badge'),
-                variant: FBadgeVariant.primary,
-                child: const Text('LIVE'),
-              ),
-            ] else if (_dapBadgeText(track) case final badgeText?) ...[
-              const SizedBox(height: 8),
-              GestureDetector(
-                key: const Key('xray_signal_badge'),
-                onTap: () => _openXRaySheet(context, track),
-                child: FBadge(
-                  variant: FBadgeVariant.secondary,
-                  child: Text(
-                    badgeText,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (track.isLiveStream)
+                  FBadge(
+                    key: const Key('live_stream_badge'),
+                    variant: FBadgeVariant.primary,
+                    child: const Text('LIVE'),
+                  )
+                else if (_dapBadgeText(track) case final badgeText?)
+                  GestureDetector(
+                    key: const Key('xray_signal_badge'),
+                    onTap: () => _openXRaySheet(context, track),
+                    child: FBadge(
+                      variant: FBadgeVariant.secondary,
+                      child: Text(
+                        badgeText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ),
+                FButton.icon(
+                  key: const Key('now_playing_like_btn'),
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.xs,
+                  onPress: () => controller.toggleFavorite(track),
+                  child: Icon(
+                    FLucideIcons.thumbsUp,
+                    size: 15,
+                    color: controller.isFavorite(track.id)
+                        ? colors.primary
+                        : colors.mutedForeground,
+                  ),
+                ),
+                FButton.icon(
+                  key: const Key('now_playing_dislike_btn'),
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.xs,
+                  onPress: () => _handleDislike(track),
+                  child: Icon(
+                    FLucideIcons.thumbsDown,
+                    size: 15,
+                    color: controller.isDisliked(track.id)
+                        ? colors.destructive
+                        : colors.mutedForeground,
+                  ),
+                ),
+              ],
+            ),
+            if (_dislikedPromptTrack?.id == track.id) ...[
+              const SizedBox(height: 8),
+              FAlert(
+                key: const Key('dislike_previous_prompt'),
+                icon: const Icon(FLucideIcons.thumbsDown),
+                title: const Text('Disliked this track'),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Go back to the previous song?'),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        FButton(
+                          key: const Key('dislike_go_previous_btn'),
+                          size: FButtonSizeVariant.xs,
+                          mainAxisSize: MainAxisSize.min,
+                          onPress: () {
+                            setState(() => _dislikedPromptTrack = null);
+                            controller.previous();
+                          },
+                          child: const Text('Previous Song'),
+                        ),
+                        FButton(
+                          key: const Key('dislike_skip_next_btn'),
+                          size: FButtonSizeVariant.xs,
+                          mainAxisSize: MainAxisSize.min,
+                          variant: FButtonVariant.outline,
+                          onPress: () {
+                            setState(() => _dislikedPromptTrack = null);
+                            controller.next();
+                          },
+                          child: const Text('Skip Next'),
+                        ),
+                        FButton(
+                          size: FButtonSizeVariant.xs,
+                          mainAxisSize: MainAxisSize.min,
+                          variant: FButtonVariant.ghost,
+                          onPress: () =>
+                              setState(() => _dislikedPromptTrack = null),
+                          child: const Text('Dismiss'),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -1992,40 +2093,44 @@ class _NowPlayingViewState extends State<NowPlayingView>
       children: [
         Padding(
           padding: const EdgeInsets.only(bottom: 6),
-          child: Row(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
-                child: Text(
-                  '${remainingTracks.length} left • ${remainingDuration.inMinutes}m • Finishes at $finishHour:$finishMin',
-                  key: const Key('queue_finish_time_header'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                    color: colors.mutedForeground,
-                  ),
+              Text(
+                '${remainingTracks.length} left • ${remainingDuration.inMinutes}m • Finishes at $finishHour:$finishMin',
+                key: const Key('queue_finish_time_header'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: colors.mutedForeground,
                 ),
               ),
-              const SizedBox(width: 8),
-              FButton(
-                key: const Key('smooth_sequence_queue_button'),
-                size: FButtonSizeVariant.xs,
-                mainAxisSize: MainAxisSize.min,
-                variant: FButtonVariant.ghost,
-                onPress: controller.smoothSequenceQueue,
-                child: Row(
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: FButton(
+                  key: const Key('smooth_sequence_queue_button'),
+                  size: FButtonSizeVariant.xs,
                   mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      FLucideIcons.wandSparkles,
-                      size: 13,
-                      color: colors.primary,
-                    ),
-                    const SizedBox(width: 5),
-                    const Text('Smooth Sequence'),
-                  ],
+                  variant: FButtonVariant.ghost,
+                  onPress: controller.smoothSequenceQueue,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        FLucideIcons.wandSparkles,
+                        size: 13,
+                        color: colors.primary,
+                      ),
+                      const SizedBox(width: 5),
+                      const Text('Smooth Sequence'),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -2038,38 +2143,41 @@ class _NowPlayingViewState extends State<NowPlayingView>
             runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              FButton(
-                key: const Key('suggest_better_songs_btn'),
-                size: FButtonSizeVariant.xs,
-                mainAxisSize: MainAxisSize.min,
-                variant: FButtonVariant.outline,
-                onPress: _loadingCopilot
-                    ? null
-                    : () async {
-                        setState(() => _loadingCopilot = true);
-                        final result = await controller
-                            .suggestBetterPlaylistTracks(queue.tracks);
-                        if (!mounted) return;
-                        setState(() {
-                          _copilotResult = result;
-                          _loadingCopilot = false;
-                        });
-                      },
-                child: Row(
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: FButton(
+                  key: const Key('suggest_better_songs_btn'),
+                  size: FButtonSizeVariant.xs,
                   mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      FLucideIcons.sparkles,
-                      size: 13,
-                      color: colors.primary,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      _loadingCopilot
-                          ? 'Analyzing Taste...'
-                          : 'Suggest Better Songs',
-                    ),
-                  ],
+                  variant: FButtonVariant.outline,
+                  onPress: _loadingCopilot
+                      ? null
+                      : () async {
+                          setState(() => _loadingCopilot = true);
+                          final result = await controller
+                              .suggestBetterPlaylistTracks(queue.tracks);
+                          if (!mounted) return;
+                          setState(() {
+                            _copilotResult = result;
+                            _loadingCopilot = false;
+                          });
+                        },
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        FLucideIcons.sparkles,
+                        size: 13,
+                        color: colors.primary,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        _loadingCopilot
+                            ? 'Analyzing Taste...'
+                            : 'Suggest Better Songs',
+                      ),
+                    ],
+                  ),
                 ),
               ),
               FButton(
@@ -2584,7 +2692,10 @@ class _NowPlayingViewState extends State<NowPlayingView>
     final rawAccent = controller.activeAccentColor(colors.primary);
     final accent = NowPlayingPalette.resolveTint(rawAccent);
     final onAccent = NowPlayingPalette.onAccentColor(accent);
-    final totalMs = track.duration.inMilliseconds;
+    final effectiveDuration = track.duration > Duration.zero
+        ? track.duration
+        : playback.duration;
+    final totalMs = effectiveDuration.inMilliseconds;
     final peaks =
         (track.waveformPeaks != null && track.waveformPeaks!.isNotEmpty)
         ? track.waveformPeaks!
@@ -2641,7 +2752,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
                 peaks: peaks,
                 progress: _smoothedProgress.fractionListenable.value,
                 progressListenable: _smoothedProgress.fractionListenable,
-                duration: track.duration,
+                duration: effectiveDuration,
                 isPlaying: playback.isPlaying,
                 isBuffering: playback.status == PlaybackStatus.loading,
                 isLiveStream: track.isLiveStream,
@@ -2740,15 +2851,15 @@ class _NowPlayingViewState extends State<NowPlayingView>
                         final shown =
                             _seekPreview.value ??
                             _smoothedProgress.clockListenable.value;
-                        final remaining = (track.duration - shown).isNegative
+                        final remaining = (effectiveDuration - shown).isNegative
                             ? Duration.zero
-                            : track.duration - shown;
+                            : effectiveDuration - shown;
                         return Text(
                           track.isLiveStream
                               ? 'LIVE STREAM'
                               : (_showRemaining
                                     ? '−${_formatDuration(remaining)}'
-                                    : _formatDuration(track.duration)),
+                                    : _formatDuration(effectiveDuration)),
                           style: TextStyle(
                             fontSize: 12,
                             fontFeatures: const [FontFeature.tabularFigures()],

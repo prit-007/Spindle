@@ -45,7 +45,9 @@ void main() {
     },
   );
 
-  testWidgets('desktop width shows Lyrics and Queue tabs', (tester) async {
+  testWidgets('desktop width shows 3-panel Queue, Stage, and Lyrics console', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -57,12 +59,17 @@ void main() {
     await tester.pumpWidget(_wrap(NowPlayingView(controller: controller)));
     await tester.pumpAndSettle();
 
+    expect(
+      find.byKey(const Key('desktop_now_playing_queue_panel')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('desktop_now_playing_side_panel')),
+      findsOneWidget,
+    );
     expect(find.byType(FTabs), findsOneWidget);
     expect(find.text('Lyrics'), findsOneWidget);
     expect(find.text('Queue'), findsOneWidget);
-
-    await tester.tap(find.text('Queue'));
-    await tester.pumpAndSettle();
     expect(find.text('Afterimage'), findsOneWidget);
   });
 

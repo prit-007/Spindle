@@ -41,7 +41,7 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
       'https://music.youtube.com/youtubei/v1/search?prettyPrint=false';
   static const String _innertubePlayerUrl =
       'https://www.youtube.com/youtubei/v1/player?prettyPrint=false';
-  static const String _songsSearchParams = 'EgWKAQIIAWoKEAMQBBAJEAoQBQ%3D%3D';
+  static const String _songsSearchParams = 'EgWKAQIIAWoKEAMQBBAJEAoQBQ==';
 
   static const List<String> _defaultMirrors = <String>[
     defaultInstanceUrl,
@@ -134,6 +134,83 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
         .map(_itemToTrack)
         .whereType<Track>()
         .toList(growable: false);
+  }
+
+  /// Searches YouTube Music for an artist portrait thumbnail URI.
+  ///
+  /// Uses InnerTube `WEB_REMIX` Artists search (`params: EgWKAQIgAWoKEAMQBBAJEAoQBQ==`).
+  /// Returns `null` if the host is not allowlisted, the request fails, or no
+  /// thumbnail is present.
+  Future<Uri?> fetchArtistImage(String artistName) async {
+    final trimmed = artistName.trim();
+    if (trimmed.isEmpty || !_http.isHostAllowed('music.youtube.com')) {
+      return null;
+    }
+    try {
+      final response = await _http.post(
+        Uri.parse(_innertubeSearchUrl),
+        headers: const {
+          'Content-Type': 'application/json',
+          'Origin': 'https://music.youtube.com',
+          'Referer': 'https://music.youtube.com/',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        },
+        body: jsonEncode({
+          'context': {
+            'client': {
+              'clientName': 'WEB_REMIX',
+              'clientVersion': '1.20241218.01.00',
+              'hl': 'en',
+              'gl': 'US',
+            },
+          },
+          'query': trimmed,
+          'params': 'EgWKAQIgAWoKEAMQBBAJEAoQBQ==',
+        }),
+      );
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(response.body);
+      final url = _findFirstArtistThumbnailUrl(decoded);
+      if (url == null || url.isEmpty) return null;
+      return Uri.tryParse(url);
+    } on Exception {
+      return null;
+    }
+  }
+
+  static String? _findFirstArtistThumbnailUrl(dynamic node) {
+    if (node is Map<String, dynamic>) {
+      for (final key in const [
+        'musicCardShelfRenderer',
+        'musicResponsiveListItemRenderer',
+      ]) {
+        final renderer = node[key];
+        if (renderer is Map<String, dynamic>) {
+          final thumbs =
+              (((renderer['thumbnail']
+                              as Map<
+                                String,
+                                dynamic
+                              >?)?['musicThumbnailRenderer']
+                          as Map<String, dynamic>?)?['thumbnail']
+                      as Map<String, dynamic>?)?['thumbnails']
+                  as List<dynamic>?;
+          final url = (thumbs?.lastOrNull as Map<String, dynamic>?)?['url']
+              ?.toString();
+          if (url != null && url.isNotEmpty) return url;
+        }
+      }
+      for (final value in node.values) {
+        final found = _findFirstArtistThumbnailUrl(value);
+        if (found != null) return found;
+      }
+    } else if (node is List<dynamic>) {
+      for (final item in node) {
+        final found = _findFirstArtistThumbnailUrl(item);
+        if (found != null) return found;
+      }
+    }
+    return null;
   }
 
   @override
@@ -236,6 +313,31 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     String query, {
     required int limit,
   }) async {
+    final songs = await _queryInnertube(
+      query,
+      params: _songsSearchParams,
+      limit: limit,
+    );
+    if (songs.length >= 5 || songs.length >= limit) {
+      return songs;
+    }
+    final unfiltered = await _queryInnertube(query, limit: limit);
+    if (unfiltered.isEmpty) {
+      return songs;
+    }
+    final seen = <String>{for (final t in songs) t.id};
+    return [
+      ...songs,
+      for (final t in unfiltered)
+        if (seen.add(t.id)) t,
+    ].take(limit).toList(growable: false);
+  }
+
+  Future<List<Track>> _queryInnertube(
+    String query, {
+    String? params,
+    required int limit,
+  }) async {
     final response = await _http.post(
       Uri.parse(_innertubeSearchUrl),
       headers: const {
@@ -254,7 +356,7 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
           },
         },
         'query': query,
-        'params': _songsSearchParams,
+        'params': ?params,
       }),
     );
     if (response.statusCode != 200) {
@@ -267,11 +369,16 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     if (decoded is! Map<String, dynamic>) return const [];
     final items = <Map<String, dynamic>>[];
     _collectResponsiveListItems(decoded, items);
-    return items
-        .take(limit)
-        .map(_innertubeItemToTrack)
-        .whereType<Track>()
-        .toList(growable: false);
+    final seen = <String>{};
+    final tracks = <Track>[];
+    for (final item in items) {
+      final track = _innertubeItemToTrack(item);
+      if (track != null && seen.add(track.id)) {
+        tracks.add(track);
+        if (tracks.length >= limit) break;
+      }
+    }
+    return tracks;
   }
 
   static void _collectResponsiveListItems(
@@ -279,6 +386,39 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     List<Map<String, dynamic>> out,
   ) {
     if (node is Map<String, dynamic>) {
+      final card = node['musicCardShelfRenderer'];
+      if (card is Map<String, dynamic>) {
+        final onTap = card['onTap'] as Map<String, dynamic>?;
+        final watchId =
+            (onTap?['watchEndpoint'] as Map<String, dynamic>?)?['videoId']
+                ?.toString();
+        if (watchId != null && watchId.isNotEmpty) {
+          final titleRuns =
+              (card['title'] as Map<String, dynamic>?)?['runs']
+                  as List<dynamic>?;
+          final subRuns =
+              (card['subtitle'] as Map<String, dynamic>?)?['runs']
+                  as List<dynamic>?;
+          out.add({
+            'playlistItemData': {'videoId': watchId},
+            if (card['thumbnail'] != null) 'thumbnail': card['thumbnail'],
+            'flexColumns': [
+              if (titleRuns != null)
+                {
+                  'musicResponsiveListItemFlexColumnRenderer': {
+                    'text': {'runs': titleRuns},
+                  },
+                },
+              if (subRuns != null)
+                {
+                  'musicResponsiveListItemFlexColumnRenderer': {
+                    'text': {'runs': subRuns},
+                  },
+                },
+            ],
+          });
+        }
+      }
       final renderer = node['musicResponsiveListItemRenderer'];
       if (renderer is Map<String, dynamic>) {
         out.add(renderer);
@@ -299,7 +439,20 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     final navVideoId =
         ((item['navigationEndpoint'] as Map<String, dynamic>?)?['watchEndpoint']
             as Map<String, dynamic>?)?['videoId'];
-    final videoId = (playlistData?['videoId'] ?? navVideoId ?? '').toString();
+    final overlayVideoId =
+        ((((((item['overlay']
+                                as Map<
+                                  String,
+                                  dynamic
+                                >?)?['musicItemThumbnailOverlayRenderer']
+                            as Map<String, dynamic>?)?['content']
+                        as Map<String, dynamic>?)?['musicPlayButtonRenderer']
+                    as Map<String, dynamic>?)?['playNavigationEndpoint']
+                as Map<String, dynamic>?)?['watchEndpoint']
+            as Map<String, dynamic>?)?['videoId'];
+    final videoId =
+        (playlistData?['videoId'] ?? navVideoId ?? overlayVideoId ?? '')
+            .toString();
     if (videoId.isEmpty) return null;
 
     final flexColumns = (item['flexColumns'] as List<dynamic>?) ?? const [];

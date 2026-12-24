@@ -1,4 +1,5 @@
 import '../contracts/play_history_repository.dart';
+import '../services/multi_artist_parser.dart';
 import 'track.dart';
 
 /// Aggregate listening statistics computed from [PlayHistoryEntry] records.
@@ -17,6 +18,10 @@ final class ListeningStats {
     required this.firstPlayAt,
     required this.lastPlayAt,
     required this.averageMinutesPerPlay,
+    this.topAlbums = const [],
+    this.weeklyDuration = Duration.zero,
+    this.weeklyTopTracks = const [],
+    this.timeOfDayDurations = const {},
   });
 
   /// Total number of playback events recorded.
@@ -49,6 +54,19 @@ final class ListeningStats {
   /// Average listening time per play in minutes.
   final double averageMinutesPerPlay;
 
+  /// Top albums by play count, most-played first.
+  final List<AlbumPlay> topAlbums;
+
+  /// Total listening duration over the last 7 days.
+  final Duration weeklyDuration;
+
+  /// Top tracks over the last 7 days, most-played first.
+  final List<TrackPlay> weeklyTopTracks;
+
+  /// Total listening duration bucketed by time of day
+  /// (`Morning`, `Afternoon`, `Evening`, `Late Night`).
+  final Map<String, Duration> timeOfDayDurations;
+
   /// Whether any listening history exists.
   bool get hasHistory => totalPlays > 0;
 
@@ -72,8 +90,27 @@ final class ListeningStats {
     );
 
     final trackCounts = <String, int>{};
+    final trackDurations = <String, Duration>{};
+    final weeklyTrackCounts = <String, int>{};
+    final weeklyTrackDurations = <String, Duration>{};
     final artistCounts = <String, int>{};
+    final artistDurations = <String, Duration>{};
+    final artistDisplayNames = <String, String>{};
+    final albumCounts = <String, int>{};
+    final albumDurations = <String, Duration>{};
+    final albumDisplayNames = <String, String>{};
+    final albumArtists = <String, String>{};
+    final albumArtworks = <String, Uri?>{};
     final playsPerDay = <String, int>{};
+    final timeOfDayDurations = <String, Duration>{
+      'Morning': Duration.zero,
+      'Afternoon': Duration.zero,
+      'Evening': Duration.zero,
+      'Late Night': Duration.zero,
+    };
+
+    var weeklyDuration = Duration.zero;
+    final weekCutoff = DateTime.now().subtract(const Duration(days: 7));
 
     DateTime? firstPlayAt;
     DateTime? lastPlayAt;
@@ -86,13 +123,61 @@ final class ListeningStats {
           '${playedAt.day.toString().padLeft(2, '0')}';
       playsPerDay[dateKey] = (playsPerDay[dateKey] ?? 0) + 1;
 
+      final todBucket = _timeOfDayBucket(playedAt.hour);
+      timeOfDayDurations[todBucket] =
+          (timeOfDayDurations[todBucket] ?? Duration.zero) +
+          entry.durationPlayed;
+
+      final isThisWeek = !playedAt.isBefore(weekCutoff);
+      if (isThisWeek) {
+        weeklyDuration += entry.durationPlayed;
+      }
+
       final track = tracksById[entry.trackId];
       if (track != null) {
         trackCounts[entry.trackId] = (trackCounts[entry.trackId] ?? 0) + 1;
-        final artist = track.artist.isNotEmpty
-            ? track.artist
+        trackDurations[entry.trackId] =
+            (trackDurations[entry.trackId] ?? Duration.zero) +
+            entry.durationPlayed;
+        if (isThisWeek) {
+          weeklyTrackCounts[entry.trackId] =
+              (weeklyTrackCounts[entry.trackId] ?? 0) + 1;
+          weeklyTrackDurations[entry.trackId] =
+              (weeklyTrackDurations[entry.trackId] ?? Duration.zero) +
+              entry.durationPlayed;
+        }
+
+        final rawArtist = track.artist.trim().isNotEmpty
+            ? track.artist.trim()
             : 'Unknown Artist';
-        artistCounts[artist] = (artistCounts[artist] ?? 0) + 1;
+        final key = MultiArtistParser.canonicalKey(rawArtist);
+        if (key.isNotEmpty) {
+          artistCounts[key] = (artistCounts[key] ?? 0) + 1;
+          artistDurations[key] =
+              (artistDurations[key] ?? Duration.zero) + entry.durationPlayed;
+          final normalized = MultiArtistParser.normalizeDisplay(rawArtist);
+          final existing = artistDisplayNames[key];
+          if (existing == null || _preferDisplayName(normalized, existing)) {
+            artistDisplayNames[key] = normalized;
+          }
+        }
+
+        final albumName = (track.album ?? '').trim();
+        if (albumName.isNotEmpty) {
+          final albumKey = albumName.toLowerCase();
+          albumCounts[albumKey] = (albumCounts[albumKey] ?? 0) + 1;
+          albumDurations[albumKey] =
+              (albumDurations[albumKey] ?? Duration.zero) +
+              entry.durationPlayed;
+          albumDisplayNames.putIfAbsent(albumKey, () => albumName);
+          albumArtists.putIfAbsent(
+            albumKey,
+            () => track.artist.isNotEmpty ? track.artist : 'Unknown Artist',
+          );
+          if (albumArtworks[albumKey] == null && track.artworkUri != null) {
+            albumArtworks[albumKey] = track.artworkUri;
+          }
+        }
       }
 
       if (firstPlayAt == null) {
@@ -111,21 +196,75 @@ final class ListeningStats {
     final uniqueArtists = artistCounts.keys.length;
 
     final trackEntries = trackCounts.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
+      ..sort((a, b) {
+        final cmp = b.value.compareTo(a.value);
+        if (cmp != 0) return cmp;
+        return (trackDurations[b.key] ?? Duration.zero).compareTo(
+          trackDurations[a.key] ?? Duration.zero,
+        );
+      });
     final topTracks = <TrackPlay>[
       for (final entry in trackEntries.take(10))
         TrackPlay(
           trackId: entry.key,
           track: tracksById[entry.key],
           playCount: entry.value,
+          totalDuration: trackDurations[entry.key] ?? Duration.zero,
+        ),
+    ];
+
+    final weeklyEntries = weeklyTrackCounts.entries.toList()
+      ..sort((a, b) {
+        final cmp = b.value.compareTo(a.value);
+        if (cmp != 0) return cmp;
+        return (weeklyTrackDurations[b.key] ?? Duration.zero).compareTo(
+          weeklyTrackDurations[a.key] ?? Duration.zero,
+        );
+      });
+    final weeklyTopTracks = <TrackPlay>[
+      for (final entry in weeklyEntries.take(10))
+        TrackPlay(
+          trackId: entry.key,
+          track: tracksById[entry.key],
+          playCount: entry.value,
+          totalDuration: weeklyTrackDurations[entry.key] ?? Duration.zero,
         ),
     ];
 
     final artistEntries = artistCounts.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
+      ..sort((a, b) {
+        final cmp = b.value.compareTo(a.value);
+        if (cmp != 0) return cmp;
+        return (artistDurations[b.key] ?? Duration.zero).compareTo(
+          artistDurations[a.key] ?? Duration.zero,
+        );
+      });
     final topArtists = <ArtistPlay>[
       for (final entry in artistEntries.take(10))
-        ArtistPlay(artist: entry.key, playCount: entry.value),
+        ArtistPlay(
+          artist: artistDisplayNames[entry.key] ?? entry.key,
+          playCount: entry.value,
+          totalDuration: artistDurations[entry.key] ?? Duration.zero,
+        ),
+    ];
+
+    final albumEntries = albumCounts.entries.toList()
+      ..sort((a, b) {
+        final cmp = b.value.compareTo(a.value);
+        if (cmp != 0) return cmp;
+        return (albumDurations[b.key] ?? Duration.zero).compareTo(
+          albumDurations[a.key] ?? Duration.zero,
+        );
+      });
+    final topAlbums = <AlbumPlay>[
+      for (final entry in albumEntries.take(10))
+        AlbumPlay(
+          album: albumDisplayNames[entry.key] ?? entry.key,
+          artist: albumArtists[entry.key] ?? 'Unknown Artist',
+          playCount: entry.value,
+          totalDuration: albumDurations[entry.key] ?? Duration.zero,
+          artworkUri: albumArtworks[entry.key],
+        ),
     ];
 
     final averageMinutesPerPlay = totalPlays > 0
@@ -143,7 +282,27 @@ final class ListeningStats {
       firstPlayAt: firstPlayAt,
       lastPlayAt: lastPlayAt,
       averageMinutesPerPlay: averageMinutesPerPlay,
+      topAlbums: topAlbums,
+      weeklyDuration: weeklyDuration,
+      weeklyTopTracks: weeklyTopTracks,
+      timeOfDayDurations: timeOfDayDurations,
     );
+  }
+
+  static String _timeOfDayBucket(int hour) {
+    if (hour >= 5 && hour < 12) return 'Morning';
+    if (hour >= 12 && hour < 17) return 'Afternoon';
+    if (hour >= 17 && hour < 21) return 'Evening';
+    return 'Late Night';
+  }
+
+  static bool _preferDisplayName(String candidate, String existing) {
+    // Prefer properly cased/punctuated names over ALL CAPS variants.
+    final candidateUpper = candidate == candidate.toUpperCase();
+    final existingUpper = existing == existing.toUpperCase();
+    if (!candidateUpper && existingUpper) return true;
+    if (candidateUpper && !existingUpper) return false;
+    return candidate.length > existing.length;
   }
 
   @override
@@ -151,13 +310,14 @@ final class ListeningStats {
       'ListeningStats($totalPlays plays, ${totalDuration.inMinutes} min, $uniqueTracks tracks)';
 }
 
-/// A track with its play count for ranking.
+/// A track with its play count and listening duration for ranking.
 final class TrackPlay {
   /// Creates a [TrackPlay].
   const TrackPlay({
     required this.trackId,
     required this.track,
     required this.playCount,
+    this.totalDuration = Duration.zero,
   });
 
   /// Stable track id.
@@ -168,16 +328,53 @@ final class TrackPlay {
 
   /// Number of times this track was played.
   final int playCount;
+
+  /// Total listening duration for this track.
+  final Duration totalDuration;
 }
 
-/// An artist with its play count for ranking.
+/// An artist with its play count and listening duration for ranking.
 final class ArtistPlay {
   /// Creates an [ArtistPlay].
-  const ArtistPlay({required this.artist, required this.playCount});
+  const ArtistPlay({
+    required this.artist,
+    required this.playCount,
+    this.totalDuration = Duration.zero,
+  });
 
   /// Artist name.
   final String artist;
 
   /// Number of plays attributed to this artist.
   final int playCount;
+
+  /// Total listening duration for this artist.
+  final Duration totalDuration;
+}
+
+/// An album with its play count and listening duration for ranking.
+final class AlbumPlay {
+  /// Creates an [AlbumPlay].
+  const AlbumPlay({
+    required this.album,
+    required this.artist,
+    required this.playCount,
+    this.totalDuration = Duration.zero,
+    this.artworkUri,
+  });
+
+  /// Album title.
+  final String album;
+
+  /// Primary artist name.
+  final String artist;
+
+  /// Number of plays attributed to this album.
+  final int playCount;
+
+  /// Total listening duration for this album.
+  final Duration totalDuration;
+
+  /// Representative artwork URI, if available.
+  final Uri? artworkUri;
 }
