@@ -146,7 +146,9 @@ class _HomeViewState extends State<HomeView> {
                 const SizedBox(height: 20),
                 if (isSmallLibrary) ...[
                   _smallLibraryCard(context),
-                ] else ...[
+                  const SizedBox(height: 20),
+                ],
+                if (tracks.isNotEmpty) ...[
                   _heroStage(
                     context,
                     featuredTrack:
@@ -426,31 +428,37 @@ class _HomeViewState extends State<HomeView> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    FButton(
-                      key: const Key('home_hero_play_btn'),
-                      size: FButtonSizeVariant.sm,
-                      mainAxisSize: MainAxisSize.min,
-                      variant: FButtonVariant.primary,
-                      prefix: Icon(
-                        isPlaying ? FLucideIcons.pause : FLucideIcons.play,
-                        size: 14,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: FButton(
+                        key: const Key('home_hero_play_btn'),
+                        size: FButtonSizeVariant.sm,
+                        mainAxisSize: MainAxisSize.min,
+                        variant: FButtonVariant.primary,
+                        prefix: Icon(
+                          isPlaying ? FLucideIcons.pause : FLucideIcons.play,
+                          size: 14,
+                        ),
+                        onPress: () {
+                          if (isCurrent) {
+                            widget.controller.togglePlay();
+                          } else {
+                            widget.controller.playTrack(featuredTrack);
+                          }
+                        },
+                        child: Text(isPlaying ? 'Pause' : 'Play'),
                       ),
-                      onPress: () {
-                        if (isCurrent) {
-                          widget.controller.togglePlay();
-                        } else {
-                          widget.controller.playTrack(featuredTrack);
-                        }
-                      },
-                      child: Text(isPlaying ? 'Pause' : 'Play'),
                     ),
-                    FButton(
-                      size: FButtonSizeVariant.sm,
-                      mainAxisSize: MainAxisSize.min,
-                      variant: FButtonVariant.outline,
-                      prefix: const Icon(FLucideIcons.shuffle, size: 14),
-                      onPress: () => widget.controller.playAll(shuffle: true),
-                      child: const Text('Shuffle all'),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: FButton(
+                        size: FButtonSizeVariant.sm,
+                        mainAxisSize: MainAxisSize.min,
+                        variant: FButtonVariant.outline,
+                        prefix: const Icon(FLucideIcons.shuffle, size: 14),
+                        onPress: () => widget.controller.playAll(shuffle: true),
+                        child: const Text('Shuffle all'),
+                      ),
                     ),
                   ],
                 ),

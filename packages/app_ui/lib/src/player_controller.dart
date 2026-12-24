@@ -65,6 +65,7 @@ final class PlayerController extends ChangeNotifier {
     this.onToggleSmartReplace,
     this.onConfigureOpenSubsonic,
     this.onSearchPlugins,
+    this.onFetchArtistImage,
     this.onScanRadioStations,
     this.onScanCustomRadioUrl,
     this.onAddRadioStation,
@@ -310,6 +311,7 @@ final class PlayerController extends ChangeNotifier {
   })?
   onConfigureOpenSubsonic;
   final Future<List<Track>> Function(String query)? onSearchPlugins;
+  final Future<Uri?> Function(String artistName)? onFetchArtistImage;
   final Future<List<Track>> Function({
     String? genre,
     String? country,
@@ -380,11 +382,243 @@ final class PlayerController extends ChangeNotifier {
   HomeShowFilter _homeShowFilter = HomeShowFilter.all;
   final Set<String> _dislikedTrackIds = <String>{};
   final Set<String> _favoriteTrackIds = <String>{};
+  final Set<String> _likedAlbumKeys = <String>{};
+  final Set<String> _dislikedAlbumKeys = <String>{};
+  final Set<String> _likedArtistKeys = <String>{};
+  final Set<String> _dislikedArtistKeys = <String>{};
+  final Map<String, Uri?> _artistImageCache = <String, Uri?>{};
+  bool _calibrationDismissed = false;
+  String? _lastAnsweredCalibrationId;
 
   Set<String> get favoriteTrackIds =>
       Set<String>.unmodifiable(_favoriteTrackIds);
 
   bool isFavorite(String trackId) => _favoriteTrackIds.contains(trackId);
+
+  bool isDisliked(String trackId) => _dislikedTrackIds.contains(trackId);
+
+  List<Track> get likedTracks => _libraryTracks
+      .where((t) => _favoriteTrackIds.contains(t.id))
+      .toList(growable: false);
+
+  List<Track> get dislikedTracks => _libraryTracks
+      .where((t) => _dislikedTrackIds.contains(t.id))
+      .toList(growable: false);
+
+  static String _albumKey(String album) => album.trim().toLowerCase();
+
+  bool isArtistLiked(String artist) {
+    final key = MultiArtistParser.canonicalKey(artist);
+    return key.isNotEmpty && _likedArtistKeys.contains(key);
+  }
+
+  bool isArtistDisliked(String artist) {
+    final key = MultiArtistParser.canonicalKey(artist);
+    return key.isNotEmpty && _dislikedArtistKeys.contains(key);
+  }
+
+  void toggleLikeArtist(String artist, {List<Track> artistTracks = const []}) {
+    final key = MultiArtistParser.canonicalKey(artist);
+    if (key.isEmpty) return;
+    if (_likedArtistKeys.remove(key)) {
+      logger.info('Library: removed liked artist "$artist"');
+    } else {
+      _likedArtistKeys.add(key);
+      _dislikedArtistKeys.remove(key);
+      for (final t in artistTracks.take(5)) {
+        final now = DateTime.now();
+        _aiTrainer.recordInteraction(
+          InteractionEvent(
+            trackId: t.id,
+            type: InteractionType.like,
+            hourOfDay: now.hour,
+            dayOfWeek: now.weekday,
+          ),
+          _fallbackTrackEmbedding(t),
+        );
+      }
+      if (onSaveAiState != null) {
+        unawaited(onSaveAiState!(_aiTrainer.toJson()));
+      }
+      logger.info('Library: liked artist "$artist"');
+    }
+    unawaited(refreshAiRecommendations());
+    _notify();
+  }
+
+  void toggleDislikeArtist(
+    String artist, {
+    List<Track> artistTracks = const [],
+  }) {
+    final key = MultiArtistParser.canonicalKey(artist);
+    if (key.isEmpty) return;
+    if (_dislikedArtistKeys.remove(key)) {
+      logger.info('Library: removed disliked artist "$artist"');
+    } else {
+      _dislikedArtistKeys.add(key);
+      _likedArtistKeys.remove(key);
+      for (final t in artistTracks.take(5)) {
+        final now = DateTime.now();
+        _aiTrainer.recordInteraction(
+          InteractionEvent(
+            trackId: t.id,
+            type: InteractionType.dislike,
+            hourOfDay: now.hour,
+            dayOfWeek: now.weekday,
+          ),
+          _fallbackTrackEmbedding(t),
+        );
+      }
+      if (onSaveAiState != null) {
+        unawaited(onSaveAiState!(_aiTrainer.toJson()));
+      }
+      logger.info('Library: disliked artist "$artist"');
+    }
+    unawaited(refreshAiRecommendations());
+    _notify();
+  }
+
+  /// Fetches and caches an artist portrait URI via [onFetchArtistImage],
+  /// falling back to local library artwork for matching canonical artist keys.
+  Future<Uri?> fetchArtistImage(String artistName) async {
+    final key = MultiArtistParser.canonicalKey(artistName);
+    if (key.isEmpty) return null;
+    if (_artistImageCache.containsKey(key)) {
+      return _artistImageCache[key];
+    }
+    Uri? resolved;
+    if (onFetchArtistImage != null) {
+      try {
+        resolved = await onFetchArtistImage!(artistName);
+      } on Exception catch (error) {
+        logger.warning('Artist image lookup failed for "$artistName": $error');
+      }
+    }
+    resolved ??= _libraryTracks
+        .where(
+          (t) =>
+              t.artworkUri != null &&
+              MultiArtistParser.parse(t.artist)
+                  .any((a) => MultiArtistParser.canonicalKey(a) == key),
+        )
+        .map((t) => t.artworkUri)
+        .firstOrNull;
+    _artistImageCache[key] = resolved;
+    return resolved;
+  }
+
+  /// Number of interaction events the on-device AI trainer has learned from.
+  int get aiTrainedEventCount => _aiTrainer.trainedEventCount;
+
+  /// Non-destructive contextual taste calibration prompt for the current
+  /// time-of-day, or `null` if already answered/dismissed this session.
+  TasteCalibrationPrompt? get activeCalibrationPrompt {
+    if (_calibrationDismissed) return null;
+    final hour = DateTime.now().hour;
+    final prompt = TasteCalibrationPrompt.forHour(hour);
+    if (_lastAnsweredCalibrationId == prompt.id) return null;
+    return prompt;
+  }
+
+  /// Records a non-destructive 1-tap calibration answer into [_aiTrainer].
+  void answerCalibrationPrompt(TasteCalibrationOption option) {
+    final prompt = activeCalibrationPrompt;
+    if (prompt == null) return;
+    _lastAnsweredCalibrationId = prompt.id;
+    final now = DateTime.now();
+    final seedPool = _libraryTracks.isNotEmpty
+        ? _libraryTracks.take(5).toList(growable: false)
+        : currentTrack != null
+        ? <Track>[currentTrack!]
+        : const <Track>[];
+    for (final track in seedPool) {
+      _aiTrainer.recordInteraction(
+        InteractionEvent(
+          trackId: track.id,
+          type: InteractionType.like,
+          hourOfDay: now.hour,
+          dayOfWeek: now.weekday,
+          moodContext: option.mood,
+        ),
+        _fallbackTrackEmbedding(track),
+      );
+    }
+    if (seedPool.isEmpty) {
+      _aiTrainer.recordInteraction(
+        InteractionEvent(
+          trackId: 'calibration_${prompt.id}',
+          type: InteractionType.like,
+          hourOfDay: now.hour,
+          dayOfWeek: now.weekday,
+          moodContext: option.mood,
+        ),
+        List<double>.filled(16, option.signalStrength),
+      );
+    }
+    if (onSaveAiState != null) {
+      unawaited(onSaveAiState!(_aiTrainer.toJson()));
+    }
+    logger.info(
+      'AI Calibration: recorded "${option.label}" (${option.mood.name}) for ${prompt.id}',
+    );
+    unawaited(refreshAiRecommendations());
+    _notify();
+  }
+
+  /// Dismisses the current calibration prompt for this session.
+  void dismissCalibrationPrompt() {
+    _calibrationDismissed = true;
+    _notify();
+  }
+
+  bool isAlbumLiked(String album) => _likedAlbumKeys.contains(_albumKey(album));
+
+  bool isAlbumDisliked(String album) =>
+      _dislikedAlbumKeys.contains(_albumKey(album));
+
+  void toggleLikeAlbum(String album, List<Track> tracks) {
+    final key = _albumKey(album);
+    if (key.isEmpty) return;
+    if (_likedAlbumKeys.remove(key)) {
+      logger.info('Library: removed liked album "$album"');
+    } else {
+      _likedAlbumKeys.add(key);
+      _dislikedAlbumKeys.remove(key);
+      logger.info('Library: liked album "$album"');
+      for (final t in tracks.take(3)) {
+        unawaited(_recordAiInteraction(t, InteractionType.like));
+      }
+      if (tracks.isNotEmpty) {
+        unawaited(refreshAiRecommendations(seed: tracks.first));
+      }
+    }
+    _notify();
+  }
+
+  void toggleDislikeAlbum(String album, List<Track> tracks) {
+    final key = _albumKey(album);
+    if (key.isEmpty) return;
+    if (_dislikedAlbumKeys.remove(key)) {
+      logger.info('Library: removed disliked album "$album"');
+    } else {
+      _dislikedAlbumKeys.add(key);
+      _likedAlbumKeys.remove(key);
+      logger.info('Library: disliked album "$album"');
+      for (final t in tracks.take(3)) {
+        unawaited(_recordAiInteraction(t, InteractionType.dislike));
+      }
+      if (tracks.isNotEmpty) {
+        unawaited(refreshAiRecommendations(seed: tracks.first));
+      }
+    }
+    _notify();
+  }
+
+  @visibleForTesting
+  void debugSetPlayback(PlaybackSnapshot snapshot) {
+    _playback = snapshot;
+    _notify();
+  }
 
   void toggleFavorite(Track track) {
     if (_favoriteTrackIds.contains(track.id)) {
@@ -392,7 +626,10 @@ final class PlayerController extends ChangeNotifier {
       logger.info('Library: removed favorite "${track.title}"');
     } else {
       _favoriteTrackIds.add(track.id);
+      _dislikedTrackIds.remove(track.id);
       logger.info('Library: favorited "${track.title}"');
+      unawaited(_recordAiInteraction(track, InteractionType.like));
+      unawaited(refreshAiRecommendations(seed: track));
     }
     notifyListeners();
   }
@@ -1218,11 +1455,21 @@ final class PlayerController extends ChangeNotifier {
     );
   }
 
-  /// Starts playback on [seed] followed by AI-ranked similar tracks.
+  /// Starts playback on [seed] followed by AI-ranked similar tracks,
+  /// blending online plugin discoveries when available.
   Future<void> startSimilarRadio(Track seed) async {
     logger.info('Radio: starting similar radio from "${seed.title}"');
-    final similar = await similarTracksFor(seed, limit: 19);
-    final queue = <Track>[seed, for (final entry in similar) entry.track];
+    final similar = await similarTracksFor(seed, limit: 15);
+    final localPicks = <Track>[
+      for (final entry in similar)
+        if (!_isTrackExcluded(entry.track)) entry.track,
+    ];
+    final blended = await _blendOnlineRadioTracks(
+      seed: seed,
+      existing: localPicks,
+      maxOnline: 6,
+    );
+    final queue = <Track>[seed, ...blended];
     await playTracks(queue);
   }
 
@@ -1337,15 +1584,56 @@ final class PlayerController extends ChangeNotifier {
       dayOfWeek: now.weekday,
       mood: _homeMoodFilter,
     );
+    final likedArtists = <String>{
+      for (final t in _libraryTracks)
+        if (_favoriteTrackIds.contains(t.id)) t.artist.toLowerCase(),
+    };
+    final likedGenres = <String>{
+      for (final t in _libraryTracks)
+        if (_favoriteTrackIds.contains(t.id) &&
+            (t.genre?.trim().isNotEmpty ?? false))
+          t.genre!.trim().toLowerCase(),
+    };
+    final dislikedArtists = <String>{
+      for (final t in _libraryTracks)
+        if (_dislikedTrackIds.contains(t.id)) t.artist.toLowerCase(),
+    };
     final aiWeight = (_aiTrainer.trainedEventCount / 10.0).clamp(0.0, 1.0);
     final affinity = <String, double>{
       for (var i = 0; i < picks.length; i++)
-        picks[i].id: switch (effectiveEmbeddings[picks[i].id]) {
-          final vec? =>
-            ((picks.length - i) / picks.length) * (1.0 - aiWeight * 0.5) +
-                _aiTrainer.predictAffinity(vec, ctx) * (0.1 + aiWeight * 0.9),
-          null => ((picks.length - i) / picks.length) * (1.0 - aiWeight * 0.5),
-        },
+        picks[i].id: () {
+          final candidate = picks[i];
+          final vec = effectiveEmbeddings[candidate.id];
+          var score =
+              ((picks.length - i) / picks.length) * (1.0 - aiWeight * 0.5);
+          if (vec != null) {
+            score +=
+                _aiTrainer.predictAffinity(vec, ctx) * (0.1 + aiWeight * 0.9);
+          }
+          if (likedArtists.contains(candidate.artist.toLowerCase())) {
+            score += 0.30;
+          }
+          final g = candidate.genre?.trim().toLowerCase();
+          if (g != null && g.isNotEmpty && likedGenres.contains(g)) {
+            score += 0.15;
+          }
+          if (dislikedArtists.contains(candidate.artist.toLowerCase())) {
+            score -= 0.35;
+          }
+          final albumKey = candidate.album?.trim().toLowerCase();
+          if (albumKey != null && albumKey.isNotEmpty) {
+            if (_likedAlbumKeys.contains(albumKey)) {
+              score += 0.20;
+            }
+            if (_dislikedAlbumKeys.contains(albumKey)) {
+              score -= 0.30;
+            }
+          }
+          if (candidate.artist.toLowerCase() == seed.artist.toLowerCase()) {
+            score += 0.12;
+          }
+          return score;
+        }(),
     };
     picks = _playlistCurator.rerankMmr(
       candidates: picks,
@@ -2694,15 +2982,70 @@ final class PlayerController extends ChangeNotifier {
     final recommended = await _recommendAiTracks(
       seed: targetSeed,
       excludeTrackIds: {targetSeed.id},
-      limit: 20,
+      limit: 16,
+    );
+    final blended = await _blendOnlineRadioTracks(
+      seed: targetSeed,
+      existing: recommended,
+      maxOnline: 6,
     );
     if (currentTrack != null && targetSeed.id == currentTrack!.id) {
-      _queue.replaceUpcoming(recommended);
-      logger.info('Radio: queued ${recommended.length} recommendations');
+      _queue.replaceUpcoming(blended);
+      logger.info('Radio: queued ${blended.length} recommendations');
       notifyListeners();
       return;
     }
-    await playTracks([targetSeed, ...recommended], startIndex: 0);
+    await playTracks([targetSeed, ...blended], startIndex: 0);
+  }
+
+  bool _isTrackExcluded(Track track) {
+    if (_dislikedTrackIds.contains(track.id)) return true;
+    final albumKey = track.album?.trim().toLowerCase();
+    if (albumKey != null &&
+        albumKey.isNotEmpty &&
+        _dislikedAlbumKeys.contains(albumKey)) {
+      return true;
+    }
+    final artistKey = MultiArtistParser.canonicalKey(track.artist);
+    if (artistKey.isNotEmpty && _dislikedArtistKeys.contains(artistKey)) {
+      return true;
+    }
+    return false;
+  }
+
+  Future<List<Track>> _blendOnlineRadioTracks({
+    required Track seed,
+    required List<Track> existing,
+    int maxOnline = 6,
+  }) async {
+    final result = List<Track>.from(existing);
+    if (onSearchPlugins == null) return result;
+    final seenIds = <String>{seed.id, for (final t in result) t.id};
+    final seenTitles = <String>{
+      '${seed.title.toLowerCase()}::${MultiArtistParser.canonicalKey(seed.artist)}',
+      for (final t in result)
+        '${t.title.toLowerCase()}::${MultiArtistParser.canonicalKey(t.artist)}',
+    };
+    try {
+      final query = seed.artist.trim().isNotEmpty
+          ? '${seed.artist} ${seed.title}'
+          : seed.title;
+      final online = await onSearchPlugins!(query);
+      var added = 0;
+      for (final candidate in online) {
+        if (added >= maxOnline) break;
+        if (_isTrackExcluded(candidate)) continue;
+        if (!seenIds.add(candidate.id)) continue;
+        final sig =
+            '${candidate.title.toLowerCase()}::${MultiArtistParser.canonicalKey(candidate.artist)}';
+        if (!seenTitles.add(sig)) continue;
+        result.add(candidate);
+        added++;
+      }
+    } on Exception catch (error) {
+      logger.warning('Radio: online blend skipped ($error)');
+    }
+    return result;
   }
 
   Future<List<Track>> searchLibraryAsync(String query) async {
@@ -3194,4 +3537,129 @@ final class PlayerController extends ChangeNotifier {
     }
     super.dispose();
   }
+}
+
+/// A non-destructive 1-tap question used to calibrate on-device AI taste.
+final class TasteCalibrationPrompt {
+  const TasteCalibrationPrompt({
+    required this.id,
+    required this.question,
+    required this.subtitle,
+    required this.options,
+  });
+
+  final String id;
+  final String question;
+  final String subtitle;
+  final List<TasteCalibrationOption> options;
+
+  factory TasteCalibrationPrompt.forHour(int hour) {
+    if (hour >= 5 && hour < 12) {
+      return const TasteCalibrationPrompt(
+        id: 'tod_morning',
+        question: 'What sets your morning tone?',
+        subtitle: 'Helps Spindle tune your 5 AM – 12 PM AI radio & mixes',
+        options: [
+          TasteCalibrationOption(
+            label: 'Focus & Acoustic',
+            mood: MoodFilter.focus,
+            signalStrength: 0.35,
+          ),
+          TasteCalibrationOption(
+            label: 'Upbeat & Energy',
+            mood: MoodFilter.energy,
+            signalStrength: 0.85,
+          ),
+          TasteCalibrationOption(
+            label: 'Calm Lo-Fi',
+            mood: MoodFilter.chill,
+            signalStrength: 0.25,
+          ),
+        ],
+      );
+    }
+    if (hour >= 12 && hour < 17) {
+      return const TasteCalibrationPrompt(
+        id: 'tod_afternoon',
+        question: 'Dial in your afternoon flow?',
+        subtitle: 'Refines midday momentum without interrupting playback',
+        options: [
+          TasteCalibrationOption(
+            label: 'Deep Focus',
+            mood: MoodFilter.focus,
+            signalStrength: 0.40,
+          ),
+          TasteCalibrationOption(
+            label: 'Groove & Pop',
+            mood: MoodFilter.energy,
+            signalStrength: 0.78,
+          ),
+          TasteCalibrationOption(
+            label: 'Chill Indie',
+            mood: MoodFilter.chill,
+            signalStrength: 0.30,
+          ),
+        ],
+      );
+    }
+    if (hour >= 17 && hour < 21) {
+      return const TasteCalibrationPrompt(
+        id: 'tod_evening',
+        question: 'How should evenings sound?',
+        subtitle: 'Shapes your 5 PM – 9 PM wind-down or workout queue',
+        options: [
+          TasteCalibrationOption(
+            label: 'Unwind & Soul',
+            mood: MoodFilter.chill,
+            signalStrength: 0.32,
+          ),
+          TasteCalibrationOption(
+            label: 'High Energy',
+            mood: MoodFilter.energy,
+            signalStrength: 0.88,
+          ),
+          TasteCalibrationOption(
+            label: 'Acoustic & Warm',
+            mood: MoodFilter.focus,
+            signalStrength: 0.45,
+          ),
+        ],
+      );
+    }
+    return const TasteCalibrationPrompt(
+      id: 'tod_night',
+      question: 'Late-night listening vibe?',
+      subtitle: 'Trains your after-hours AI taste model (9 PM – 5 AM)',
+      options: [
+        TasteCalibrationOption(
+          label: 'Ambient & Slow',
+          mood: MoodFilter.lateNight,
+          signalStrength: 0.22,
+        ),
+        TasteCalibrationOption(
+          label: 'Acoustic & Intimate',
+          mood: MoodFilter.chill,
+          signalStrength: 0.38,
+        ),
+        TasteCalibrationOption(
+          label: 'Midnight Beats',
+          mood: MoodFilter.focus,
+          signalStrength: 0.65,
+        ),
+      ],
+    );
+  }
+}
+
+/// One selectable answer for [TasteCalibrationPrompt].
+final class TasteCalibrationOption {
+  const TasteCalibrationOption({
+    required this.label,
+    required this.mood,
+    required this.signalStrength,
+  });
+
+  final String label;
+  final MoodFilter mood;
+  final double signalStrength;
 }

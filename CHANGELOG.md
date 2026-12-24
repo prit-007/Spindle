@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-24
+
+### Added
+- **Spotify Wrapped / YouTube Recap Story (`ListeningRecapView`)**: Full-screen 5-slide interactive recap story (`Your Listening Era`, `Your Sound Rhythm`, `#1 Artist Spotlight`, `Top Tracks & Album`, and `Your Taste Fingerprint`) with progress bars, YouTube Music artist portrait, one-tap artist radio, and shareable recap card
+- **Daily, Weekly & Monthly Listening Charts (`ListeningChartsView`)**: Dedicated visualization screen reached from `ListeningRewindView` with `Daily`, `Weekly`, and `Monthly` activity trend charts (`CustomPainter`) and Time-of-Day distribution bars
+- **AI Taste Intelligence & Non-Destructive Calibration**: `ListeningStats` now merges fuzzy artist variants (e.g. `AR RAHMAN` / `A.R. Rahman`) via `MultiArtistParser.canonicalKey`, tracks per-track/artist/album listening duration, weekly totals, and time-of-day buckets; `PlayerController` surfaces a 1-tap `TasteCalibrationPrompt` that trains `LocalAiTrainer` without interrupting playback
+- **YouTube Music Artist Portraits & Like/Dislike Controls**: `YtMusicPlugin.fetchArtistImage` resolves artist portraits via `WEB_REMIX` Artists search; `ArtistView` features an organic circular portrait stage and Like/Dislike artist controls that feed AI radio and auto-queue
+- **Like/Dislike Tracks & Virtual Albums + Cross-Source Radio**: Like/Dislike buttons in `NowPlayingView` (with optional previous-track prompt on dislike), `Liked Songs` and `Disliked Tracks` virtual albums in `LibraryView`, album-level Like/Dislike in `AlbumView`, and cross-source online blending in `startRadio` / `startSimilarRadio`
+
+### Fixed
+- Desktop 3-panel `NowPlayingView` (`width >= 1024`), desktop seekbar scrubbing (`MouseRegion` + `playback.duration` fallback), and `HomeView` empty-state handling for smaller libraries (`< 20` tracks)
+- Improved YouTube Music InnerTube search relevance (`musicCardShelfRenderer` top-result extraction and unfiltered fallback)
+
 ## [1.2.0] - 2026-12-24
 
 ### Added

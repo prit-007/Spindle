@@ -348,5 +348,72 @@ void main() {
       expect(resolved.codec, 'opus');
       expect(resolved.bitrateKbps, 142);
     });
+
+    test('fetchArtistImage queries WEB_REMIX Artists search and returns best thumbnail URI', () async {
+      final mockClient = MockClient((request) async {
+        expect(request.url.host, 'music.youtube.com');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['query'], 'A.R. Rahman');
+        expect(body['params'], 'EgWKAQIgAWoKEAMQBBAJEAoQBQ==');
+        return http.Response(
+          jsonEncode({
+            'contents': {
+              'tabbedSearchResultsRenderer': {
+                'tabs': [
+                  {
+                    'tabRenderer': {
+                      'content': {
+                        'sectionListRenderer': {
+                          'contents': [
+                            {
+                              'musicCardShelfRenderer': {
+                                'title': {
+                                  'runs': [
+                                    {'text': 'A.R. Rahman'},
+                                  ],
+                                },
+                                'thumbnail': {
+                                  'musicThumbnailRenderer': {
+                                    'thumbnail': {
+                                      'thumbnails': [
+                                        {
+                                          'url': 'https://lh3.googleusercontent.com/ar-small=w120-h120',
+                                        },
+                                        {
+                                          'url': 'https://lh3.googleusercontent.com/ar-large=w544-h544',
+                                        },
+                                      ],
+                                    },
+                                  },
+                                },
+                              },
+                            },
+                          ],
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          }),
+          200,
+          headers: const {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+
+      final plugin = YtMusicPlugin(
+        httpClient: AllowlistedHttpClient(
+          allowedDomains: const {'music.youtube.com'},
+          inner: mockClient,
+        ),
+      );
+
+      final uri = await plugin.fetchArtistImage('A.R. Rahman');
+      expect(
+        uri?.toString(),
+        'https://lh3.googleusercontent.com/ar-large=w544-h544',
+      );
+    });
   });
 }

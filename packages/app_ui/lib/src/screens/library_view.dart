@@ -1465,8 +1465,14 @@ class _LibraryViewState extends State<LibraryView> {
           : 'Singles & Unknown Album';
       grouped.putIfAbsent(key, () => <Track>[]).add(track);
     }
-    final entries = grouped.entries.toList()
-      ..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase()));
+    final entries = <MapEntry<String, List<Track>>>[
+      if (widget.controller.likedTracks.isNotEmpty)
+        MapEntry('Liked Songs', widget.controller.likedTracks),
+      if (widget.controller.dislikedTracks.isNotEmpty)
+        MapEntry('Disliked Tracks', widget.controller.dislikedTracks),
+      ...grouped.entries.toList()
+        ..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase())),
+    ];
 
     return [
       SliverLayoutBuilder(

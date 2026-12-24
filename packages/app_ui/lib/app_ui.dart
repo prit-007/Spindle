@@ -21,6 +21,8 @@ export 'src/screens/cache_management_view.dart';
 export 'src/screens/backup_restore_view.dart';
 export 'src/screens/duplicate_review_view.dart';
 export 'src/screens/fix_tags_review_view.dart';
+export 'src/screens/listening_charts_view.dart';
+export 'src/screens/listening_recap_view.dart';
 export 'src/screens/listening_rewind_view.dart';
 export 'src/screens/smart_playlists_view.dart';
 export 'src/theme/studio_dark_theme.dart';

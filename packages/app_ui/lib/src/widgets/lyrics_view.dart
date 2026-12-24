@@ -553,139 +553,150 @@ class _LyricsViewState extends State<LyricsView> {
             // callbacks, as before.
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  if (widget.onNudgeOffset != null) ...[
-                    FButton(
-                      key: const Key('lyrics_sync_toggle'),
-                      size: FButtonSizeVariant.xs,
-                      mainAxisSize: MainAxisSize.min,
-                      variant: showOffset
-                          ? FButtonVariant.primary
-                          : FButtonVariant.ghost,
-                      onPress: () => setState(
-                        () => _showSyncControls = !_showSyncControls,
-                      ),
-                      child: Text(
-                        offsetMs == 0
-                            ? 'Sync'
-                            : 'Sync $offsetSign${(offsetMs / 1000).toStringAsFixed(1)}s',
-                      ),
-                    ),
-                    // Display mode segmented control (Original / Romanized / Translated)
-                    // Only shown when romanized or translated data exists for this track.
-                    Builder(
-                      builder: (context) {
-                        final lines = widget.lyrics?.lines ?? const [];
-                        final hasRomanized = lines.any(
-                          (l) =>
-                              l.romanized != null &&
-                              l.romanized!.trim().isNotEmpty,
-                        );
-                        final hasTranslated = lines.any(
-                          (l) =>
-                              l.translated != null &&
-                              l.translated!.trim().isNotEmpty,
-                        );
-                        if (!hasRomanized && !hasTranslated) {
-                          return const SizedBox.shrink();
-                        }
-                        final effectiveMode = switch (widget.displayMode) {
-                          LyricsDisplayMode.romanized when !hasRomanized =>
-                            LyricsDisplayMode.original,
-                          LyricsDisplayMode.translated when !hasTranslated =>
-                            LyricsDisplayMode.original,
-                          _ => widget.displayMode,
-                        };
-                        Widget segButton({
-                          required Key key,
-                          required String label,
-                          required LyricsDisplayMode mode,
-                        }) {
-                          final selected = effectiveMode == mode;
-                          return FButton(
-                            key: key,
-                            size: FButtonSizeVariant.xs,
-                            mainAxisSize: MainAxisSize.min,
-                            variant: selected
-                                ? FButtonVariant.primary
-                                : FButtonVariant.outline,
-                            onPress: widget.onDisplayModeChanged == null
-                                ? null
-                                : () => widget.onDisplayModeChanged!(mode),
-                            child: Text(label),
-                          );
-                        }
-
-                        return Padding(
-                          padding: const EdgeInsets.only(left: 4, right: 4),
-                          child: Wrap(
-                            key: const Key('lyrics_display_mode_segmented'),
-                            spacing: 4,
-                            children: [
-                              segButton(
-                                key: const Key('lyrics_mode_original'),
-                                label: 'Original',
-                                mode: LyricsDisplayMode.original,
-                              ),
-                              if (hasRomanized)
-                                segButton(
-                                  key: const Key('lyrics_mode_romanized'),
-                                  label: 'Romanized',
-                                  mode: LyricsDisplayMode.romanized,
-                                ),
-                              if (hasTranslated)
-                                segButton(
-                                  key: const Key('lyrics_mode_translated'),
-                                  label: 'Translated',
-                                  mode: LyricsDisplayMode.translated,
-                                ),
-                            ],
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      if (widget.onNudgeOffset != null) ...[
+                        FButton(
+                          key: const Key('lyrics_sync_toggle'),
+                          size: FButtonSizeVariant.xs,
+                          mainAxisSize: MainAxisSize.min,
+                          variant: showOffset
+                              ? FButtonVariant.primary
+                              : FButtonVariant.ghost,
+                          onPress: () => setState(
+                            () => _showSyncControls = !_showSyncControls,
                           ),
-                        );
-                      },
-                    ),
-                    // Text size controls
-                    FButton.icon(
-                      key: const Key('lyrics_text_size_decrease'),
-                      size: FButtonSizeVariant.xs,
-                      variant: FButtonVariant.ghost,
-                      onPress: widget.onTextSizeChanged == null
-                          ? null
-                          : () => widget.onTextSizeChanged!(
-                              (widget.textSize - 0.1).clamp(0.5, 2.0),
-                            ),
-                      child: const Icon(FLucideIcons.chevronLeft, size: 14),
-                    ),
-                    Text(
-                      '${(widget.textSize * 100).round()}%',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
+                          child: Text(
+                            offsetMs == 0
+                                ? 'Sync'
+                                : 'Sync $offsetSign${(offsetMs / 1000).toStringAsFixed(1)}s',
+                          ),
+                        ),
+                        // Display mode segmented control (Original / Romanized / Translated)
+                        // Only shown when romanized or translated data exists for this track.
+                        Builder(
+                          builder: (context) {
+                            final lines = widget.lyrics?.lines ?? const [];
+                            final hasRomanized = lines.any(
+                              (l) =>
+                                  l.romanized != null &&
+                                  l.romanized!.trim().isNotEmpty,
+                            );
+                            final hasTranslated = lines.any(
+                              (l) =>
+                                  l.translated != null &&
+                                  l.translated!.trim().isNotEmpty,
+                            );
+                            if (!hasRomanized && !hasTranslated) {
+                              return const SizedBox.shrink();
+                            }
+                            final effectiveMode = switch (widget.displayMode) {
+                              LyricsDisplayMode.romanized when !hasRomanized =>
+                                LyricsDisplayMode.original,
+                              LyricsDisplayMode.translated
+                                  when !hasTranslated =>
+                                LyricsDisplayMode.original,
+                              _ => widget.displayMode,
+                            };
+                            Widget segButton({
+                              required Key key,
+                              required String label,
+                              required LyricsDisplayMode mode,
+                            }) {
+                              final selected = effectiveMode == mode;
+                              return FButton(
+                                key: key,
+                                size: FButtonSizeVariant.xs,
+                                mainAxisSize: MainAxisSize.min,
+                                variant: selected
+                                    ? FButtonVariant.primary
+                                    : FButtonVariant.outline,
+                                onPress: widget.onDisplayModeChanged == null
+                                    ? null
+                                    : () => widget.onDisplayModeChanged!(mode),
+                                child: Text(label),
+                              );
+                            }
+
+                            return Padding(
+                              padding: const EdgeInsets.only(left: 4, right: 4),
+                              child: Wrap(
+                                key: const Key('lyrics_display_mode_segmented'),
+                                spacing: 4,
+                                children: [
+                                  segButton(
+                                    key: const Key('lyrics_mode_original'),
+                                    label: 'Original',
+                                    mode: LyricsDisplayMode.original,
+                                  ),
+                                  if (hasRomanized)
+                                    segButton(
+                                      key: const Key('lyrics_mode_romanized'),
+                                      label: 'Romanized',
+                                      mode: LyricsDisplayMode.romanized,
+                                    ),
+                                  if (hasTranslated)
+                                    segButton(
+                                      key: const Key('lyrics_mode_translated'),
+                                      label: 'Translated',
+                                      mode: LyricsDisplayMode.translated,
+                                    ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                        // Text size controls
+                        FButton.icon(
+                          key: const Key('lyrics_text_size_decrease'),
+                          size: FButtonSizeVariant.xs,
+                          variant: FButtonVariant.ghost,
+                          onPress: widget.onTextSizeChanged == null
+                              ? null
+                              : () => widget.onTextSizeChanged!(
+                                  (widget.textSize - 0.1).clamp(0.5, 2.0),
+                                ),
+                          child: const Icon(FLucideIcons.chevronLeft, size: 14),
+                        ),
+                        Text(
+                          '${(widget.textSize * 100).round()}%',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        FButton.icon(
+                          key: const Key('lyrics_text_size_increase'),
+                          size: FButtonSizeVariant.xs,
+                          variant: FButtonVariant.ghost,
+                          onPress: widget.onTextSizeChanged == null
+                              ? null
+                              : () => widget.onTextSizeChanged!(
+                                  (widget.textSize + 0.1).clamp(0.5, 2.0),
+                                ),
+                          child: const Icon(
+                            FLucideIcons.chevronRight,
+                            size: 14,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      FButton.icon(
+                        key: const Key('lyrics_share_button'),
+                        size: FButtonSizeVariant.xs,
+                        variant: FButtonVariant.ghost,
+                        onPress: _openShareDialog,
+                        child: const Icon(FLucideIcons.share2, size: 14),
                       ),
-                    ),
-                    FButton.icon(
-                      key: const Key('lyrics_text_size_increase'),
-                      size: FButtonSizeVariant.xs,
-                      variant: FButtonVariant.ghost,
-                      onPress: widget.onTextSizeChanged == null
-                          ? null
-                          : () => widget.onTextSizeChanged!(
-                              (widget.textSize + 0.1).clamp(0.5, 2.0),
-                            ),
-                      child: const Icon(FLucideIcons.chevronRight, size: 14),
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  FButton.icon(
-                    key: const Key('lyrics_share_button'),
-                    size: FButtonSizeVariant.xs,
-                    variant: FButtonVariant.ghost,
-                    onPress: _openShareDialog,
-                    child: const Icon(FLucideIcons.share2, size: 14),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
             if (inMusicBreak)
