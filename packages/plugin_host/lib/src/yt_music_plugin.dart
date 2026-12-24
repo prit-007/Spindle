@@ -12,18 +12,51 @@ import 'plugin_security.dart';
 class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
   YtMusicPlugin({
     String instanceBaseUrl = defaultInstanceUrl,
+    List<String>? fallbackInstanceUrls,
     AllowlistedHttpClient? httpClient,
   }) : _baseUri = Uri.parse(instanceBaseUrl),
+       _mirrorUris = _buildMirrorUris(
+         instanceBaseUrl,
+         fallbackInstanceUrls ??
+             (httpClient != null ? [instanceBaseUrl] : null),
+       ),
        _http =
            httpClient ??
            AllowlistedHttpClient(
-             allowedDomains: {Uri.parse(instanceBaseUrl).host},
+             allowedDomains: _buildMirrorUris(
+               instanceBaseUrl,
+               fallbackInstanceUrls,
+             ).map((u) => u.host).toSet(),
            );
 
   /// Default public Piped API endpoint.
   static const String defaultInstanceUrl = 'https://pipedapi.kavin.rocks';
 
+  static const List<String> _defaultMirrors = <String>[
+    defaultInstanceUrl,
+    'https://pipedapi.adminforge.de',
+    'https://api.piped.private.coffee',
+  ];
+
+  static List<Uri> _buildMirrorUris(
+    String primaryUrl,
+    List<String>? overrides,
+  ) {
+    final candidates =
+        overrides ??
+        (primaryUrl == defaultInstanceUrl ? _defaultMirrors : [primaryUrl]);
+    final uris = <Uri>[];
+    final seen = <String>{};
+    for (final raw in [primaryUrl, ...candidates]) {
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty || !seen.add(trimmed)) continue;
+      uris.add(Uri.parse(trimmed));
+    }
+    return uris;
+  }
+
   final Uri _baseUri;
+  final List<Uri> _mirrorUris;
   final AllowlistedHttpClient _http;
 
   @override
@@ -54,17 +87,11 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     final trimmed = query.trim();
     if (trimmed.isEmpty) return const [];
 
-    final uri = _baseUri.replace(
-      path: '${_normalizedBasePath()}/search',
+    final response = await _getWithMirrorFallback(
+      'search',
       queryParameters: {'q': trimmed, 'filter': 'music_songs'},
+      errorLabel: 'YouTube Music search failed',
     );
-    final response = await _http.get(uri);
-    if (response.statusCode != 200) {
-      throw PluginNetworkException(
-        'YouTube Music search failed (${response.statusCode})',
-        statusCode: response.statusCode,
-      );
-    }
 
     final decoded = jsonDecode(response.body);
     final items = switch (decoded) {
@@ -87,16 +114,10 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     AudioQuality preferred = AudioQuality.high,
   }) async {
     final videoId = _extractVideoId(providerTrackId);
-    final uri = _baseUri.replace(
-      path: '${_normalizedBasePath()}/streams/$videoId',
+    final response = await _getWithMirrorFallback(
+      'streams/$videoId',
+      errorLabel: 'YouTube Music stream lookup failed',
     );
-    final response = await _http.get(uri);
-    if (response.statusCode != 200) {
-      throw PluginNetworkException(
-        'YouTube Music stream lookup failed (${response.statusCode})',
-        statusCode: response.statusCode,
-      );
-    }
 
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) {
@@ -153,28 +174,58 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
 
   @override
   Future<List<Track>> fetchChartOrFeed(String feedId) async {
-    final uri = _baseUri.replace(
-      path: '${_normalizedBasePath()}/trending',
-      queryParameters: const {'region': 'US'},
-    );
-    final response = await _http.get(uri);
-    if (response.statusCode != 200) {
+    try {
+      final response = await _getWithMirrorFallback(
+        'trending',
+        queryParameters: const {'region': 'US'},
+        errorLabel: 'YouTube Music trending lookup failed',
+      );
+      final decoded = jsonDecode(response.body);
+      if (decoded is! List<dynamic>) return const [];
+      return decoded
+          .whereType<Map<String, dynamic>>()
+          .take(25)
+          .map(_itemToTrack)
+          .whereType<Track>()
+          .toList(growable: false);
+    } on Object {
       return const [];
     }
-    final decoded = jsonDecode(response.body);
-    if (decoded is! List<dynamic>) return const [];
-    return decoded
-        .whereType<Map<String, dynamic>>()
-        .take(25)
-        .map(_itemToTrack)
-        .whereType<Track>()
-        .toList(growable: false);
   }
 
-  String _normalizedBasePath() {
-    final p = _baseUri.path;
-    if (p.isEmpty || p == '/') return '';
-    return p.endsWith('/') ? p.substring(0, p.length - 1) : p;
+  Future<dynamic> _getWithMirrorFallback(
+    String relativePath, {
+    Map<String, String>? queryParameters,
+    required String errorLabel,
+  }) async {
+    Object? lastError;
+    for (final base in _mirrorUris) {
+      final basePath = base.path == '/'
+          ? ''
+          : base.path.endsWith('/')
+          ? base.path.substring(0, base.path.length - 1)
+          : base.path;
+      final uri = base.replace(
+        path: '$basePath/$relativePath',
+        queryParameters: queryParameters,
+      );
+      try {
+        final response = await _http.get(uri);
+        if (response.statusCode == 200) {
+          return response;
+        }
+        lastError = PluginNetworkException(
+          '$errorLabel (${response.statusCode})',
+          statusCode: response.statusCode,
+        );
+      } on Object catch (error) {
+        lastError = error;
+      }
+    }
+    if (lastError != null) {
+      throw lastError;
+    }
+    throw PluginNetworkException(errorLabel);
   }
 
   Track? _itemToTrack(Map<String, dynamic> item) {

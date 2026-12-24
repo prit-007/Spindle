@@ -16,6 +16,7 @@ import 'package:app_ui/src/theme/studio_dark_theme.dart';
 import 'package:app_ui/src/widgets/eq_panel.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/layout_editor_sheet.dart';
+import 'package:app_ui/src/widgets/library_folders_dialog.dart';
 
 class SettingsView extends StatefulWidget {
   const SettingsView({required this.controller, this.onOpenPlugins, super.key});
@@ -82,9 +83,9 @@ class _SettingsViewState extends State<SettingsView> {
 
         return Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 780),
+            constraints: const BoxConstraints(maxWidth: 1280),
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 96),
               children: [
                 GlassSurface(
                   key: const Key('settings_hero_banner'),
@@ -1130,6 +1131,28 @@ class _SettingsViewState extends State<SettingsView> {
                   FTileGroup(
                     label: const Text('Home and Library layout'),
                     children: [
+                      if (widget.controller.canManageLibraryFolders)
+                        FTile(
+                          key: const Key('settings_library_folders_tile'),
+                          prefix: const Icon(
+                            FLucideIcons.folderSearch,
+                            size: 17,
+                          ),
+                          title: const Text('Music folders'),
+                          subtitle: Text(
+                            widget.controller.libraryFolders.isEmpty
+                                ? 'Choose local folders to scan and watch'
+                                : '${widget.controller.libraryFolders.length} folder${widget.controller.libraryFolders.length == 1 ? '' : 's'} configured',
+                          ),
+                          suffix: const Icon(
+                            FLucideIcons.chevronRight,
+                            size: 16,
+                          ),
+                          onPress: () => LibraryFoldersDialog.show(
+                            context,
+                            controller: widget.controller,
+                          ),
+                        ),
                       FTile(
                         key: const Key('settings_home_layout_tile'),
                         prefix: const Icon(FLucideIcons.layoutGrid, size: 17),

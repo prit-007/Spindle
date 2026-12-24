@@ -71,7 +71,7 @@ class ArtistView extends StatelessWidget {
           ),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1020),
+              constraints: const BoxConstraints(maxWidth: 1440),
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
                 children: [

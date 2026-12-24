@@ -228,10 +228,23 @@ jobs:
         run: choco install innosetup --no-progress -y
 
       - name: Build Windows installer (Inno Setup)
-        shell: powershell
+        shell: pwsh
         run: |
-          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
-          dart run tool/build_installer.dart --iscc $iscc
+          $candidates = @(
+            (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"),
+            (Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe")
+          )
+          $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if ($iscc) {
+            dart tool/build_installer.dart --iscc "$iscc"
+          } else {
+            dart tool/build_installer.dart
+          }
+          $installer = "build/installers/spindle_setup_${{ env.APP_VERSION }}.exe"
+          if (-not (Test-Path $installer)) {
+            throw "Expected Windows installer not found: $installer"
+          }
+          Copy-Item $installer "spindle_setup_${{ env.APP_VERSION }}.exe" -Force
 
       - name: Package Windows build
         shell: pwsh
@@ -244,7 +257,8 @@ jobs:
           name: windows-build
           path: |
             spindle-windows.zip
-            build/installers/spindle_setup_*.exe
+            spindle_setup_${{ env.APP_VERSION }}.exe
+          if-no-files-found: error
           retention-days: 7
 
   # ------------------------------------------------------------------
@@ -411,7 +425,10 @@ jobs:
             release/SHA256SUMS.txt
             release/apks/**/*.apk
             release/linux/**/*.tar.gz
+            release/windows/*.zip
+            release/windows/*.exe
             release/windows/**/*.zip
+            release/windows/**/*.exe
             release/macos/**/*.zip
             release/ios/**/*.zip
           name: Release ${{ github.ref_name }}

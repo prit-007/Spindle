@@ -44,82 +44,86 @@ class _DuplicateReviewViewState extends State<DuplicateReviewView> {
         .where((g) => !_resolvedShas.contains(g.sha256))
         .toList();
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        const Text(
-          'Duplicate Review',
-          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 12),
-        if (activeGroups.isEmpty)
-          const FAlert(
-            key: Key('duplicate_review_empty'),
-            title: Text('No duplicate groups to review'),
-          )
-        else
-          for (final group in activeGroups)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: FCard(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final track in group.tracks)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      track.uri?.path ?? track.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    Text(
-                                      '${track.format ?? 'AUDIO'} • ${track.bitrate ?? 0} kbps • ${group.sizesBytes[track.id] ?? 0} B',
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                  ],
+    return FScaffold(
+      header: FHeader.nested(
+        title: const Text('Duplicate Review'),
+        prefixes: [
+          FHeaderAction.back(onPress: () => Navigator.of(context).maybePop()),
+        ],
+      ),
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (activeGroups.isEmpty)
+            const FAlert(
+              key: Key('duplicate_review_empty'),
+              title: Text('No duplicate groups to review'),
+            )
+          else
+            for (final group in activeGroups)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: FCard(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final track in group.tracks)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        track.uri?.path ?? track.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      Text(
+                                        '${track.format ?? 'AUDIO'} • ${track.bitrate ?? 0} kbps • ${group.sizesBytes[track.id] ?? 0} B',
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              if (widget.onOpenFolder != null &&
-                                  track.uri != null)
+                                if (widget.onOpenFolder != null &&
+                                    track.uri != null)
+                                  FButton(
+                                    size: FButtonSizeVariant.xs,
+                                    variant: FButtonVariant.ghost,
+                                    mainAxisSize: MainAxisSize.min,
+                                    onPress: () =>
+                                        widget.onOpenFolder!(track.uri!),
+                                    child: const Text('Open in folder'),
+                                  ),
+                                const SizedBox(width: 6),
                                 FButton(
+                                  key: Key('dup_keep_${track.id}'),
                                   size: FButtonSizeVariant.xs,
-                                  variant: FButtonVariant.ghost,
                                   mainAxisSize: MainAxisSize.min,
-                                  onPress: () =>
-                                      widget.onOpenFolder!(track.uri!),
-                                  child: const Text('Open in folder'),
+                                  onPress: () {
+                                    setState(
+                                      () => _resolvedShas.add(group.sha256),
+                                    );
+                                    widget.onKeepOnlyTrack(group, track);
+                                  },
+                                  child: const Text('Keep this one'),
                                 ),
-                              const SizedBox(width: 6),
-                              FButton(
-                                key: Key('dup_keep_${track.id}'),
-                                size: FButtonSizeVariant.xs,
-                                mainAxisSize: MainAxisSize.min,
-                                onPress: () {
-                                  setState(
-                                    () => _resolvedShas.add(group.sha256),
-                                  );
-                                  widget.onKeepOnlyTrack(group, track);
-                                },
-                                child: const Text('Keep this one'),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-      ],
+        ],
+      ),
     );
   }
 }

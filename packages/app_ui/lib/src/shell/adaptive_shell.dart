@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:core_domain/core_domain.dart';
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kBackMouseButton, kForwardMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
@@ -18,11 +20,18 @@ import 'package:app_ui/src/screens/search_view.dart';
 import 'package:app_ui/src/screens/settings_view.dart';
 import 'package:app_ui/src/widgets/command_palette_dialog.dart';
 import 'package:app_ui/src/widgets/desktop_inspector.dart';
+import 'package:app_ui/src/widgets/library_folders_dialog.dart';
 import 'package:app_ui/src/widgets/mini_player.dart';
 import 'package:app_ui/src/widgets/up_next_queue_sheet.dart';
 import 'package:app_ui/src/window_size_class.dart';
 
 enum _SecondaryRoute { none, radio, plugins }
+
+typedef _NavEntry = ({
+  int tabIndex,
+  _SecondaryRoute secondary,
+  ({String title, List<Track> tracks})? album,
+});
 
 class AdaptiveShell extends StatefulWidget {
   const AdaptiveShell({required this.controller, this.onRootBack, super.key});
@@ -47,8 +56,97 @@ class _AdaptiveShellState extends State<AdaptiveShell>
   bool _nowPlayingOpen = false;
   ({String title, List<Track> tracks})? _openAlbum;
   _SecondaryRoute _secondaryRoute = _SecondaryRoute.none;
+  final List<_NavEntry> _navHistory = <_NavEntry>[
+    (tabIndex: 0, secondary: _SecondaryRoute.none, album: null),
+  ];
+  int _historyCursor = 0;
   bool _sourcesExpanded = true;
   bool _stationsExpanded = true;
+
+  bool get _canGoBack =>
+      _historyCursor > 0 ||
+      _openAlbum != null ||
+      _secondaryRoute != _SecondaryRoute.none;
+
+  bool get _canGoForward => _historyCursor < _navHistory.length - 1;
+
+  bool _isTextInputFocused() {
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx == null) return false;
+    return ctx.widget is EditableText ||
+        ctx.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  void _pushHistory(_NavEntry entry) {
+    final current = _navHistory[_historyCursor];
+    if (current.tabIndex == entry.tabIndex &&
+        current.secondary == entry.secondary &&
+        current.album?.title == entry.album?.title) {
+      return;
+    }
+    if (_historyCursor < _navHistory.length - 1) {
+      _navHistory.removeRange(_historyCursor + 1, _navHistory.length);
+    }
+    _navHistory.add(entry);
+    if (_navHistory.length > 50) {
+      _navHistory.removeAt(0);
+    }
+    _historyCursor = _navHistory.length - 1;
+  }
+
+  void _applyHistoryEntry(_NavEntry entry) {
+    widget.controller.setNowPlayingVisible(false);
+    _setNowPlaying(false);
+    setState(() {
+      _index = entry.tabIndex;
+      _secondaryRoute = entry.secondary;
+      _openAlbum = entry.album;
+      _visitedTabs.add(entry.tabIndex);
+    });
+  }
+
+  String _entryLabel(_NavEntry entry) {
+    if (entry.album != null) return entry.album!.title;
+    return switch (entry.secondary) {
+      _SecondaryRoute.radio => 'Radio',
+      _SecondaryRoute.plugins => 'Plugins',
+      _SecondaryRoute.none => _destinations[entry.tabIndex].label,
+    };
+  }
+
+  void _goBack() {
+    if (_nowPlayingOpen) {
+      widget.controller.logger.info('Navigation: closed Now Playing');
+      _setNowPlaying(false);
+      return;
+    }
+    if (_historyCursor > 0) {
+      _historyCursor -= 1;
+      final entry = _navHistory[_historyCursor];
+      widget.controller.logger.info(
+        'Navigation: back to ${_entryLabel(entry)}',
+      );
+      _applyHistoryEntry(entry);
+      return;
+    }
+    if (_openAlbum != null || _secondaryRoute != _SecondaryRoute.none) {
+      widget.controller.logger.info('Navigation: closed sub-view');
+      setState(() {
+        _openAlbum = null;
+        _secondaryRoute = _SecondaryRoute.none;
+      });
+    }
+  }
+
+  void _goForward() {
+    if (_historyCursor >= _navHistory.length - 1) return;
+    _historyCursor += 1;
+    final entry = _navHistory[_historyCursor];
+    widget.controller.logger.info(
+      'Navigation: forward to ${_entryLabel(entry)}',
+    );
+    _applyHistoryEntry(entry);
+  }
 
   /// Album requested from inside Now Playing, opened once the route's pop
   /// transition has finished so the tab tree is not rebuilt mid-animation.
@@ -133,14 +231,117 @@ class _AdaptiveShellState extends State<AdaptiveShell>
 
   bool _handleGlobalKey(KeyEvent event) {
     if (event is! KeyDownEvent) return false;
-    if (event.logicalKey == LogicalKeyboardKey.keyK &&
-        (HardwareKeyboard.instance.isControlPressed ||
-            HardwareKeyboard.instance.isMetaPressed)) {
-      if (!mounted || _nowPlayingOpen) return false;
-      final route = ModalRoute.of(context);
-      if (route != null && !route.isCurrent) return false;
+    final isPrimaryMod =
+        HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isMetaPressed;
+    final isAlt = HardwareKeyboard.instance.isAltPressed;
+    final route = ModalRoute.of(context);
+    final isCurrentRoute = route == null || route.isCurrent;
+
+    if (event.logicalKey == LogicalKeyboardKey.keyK && isPrimaryMod) {
+      if (!mounted || _nowPlayingOpen || !isCurrentRoute) return false;
       unawaited(_openCommandPalette());
       return true;
+    }
+    if (!mounted || !isCurrentRoute) {
+      if (mounted &&
+          isAlt &&
+          event.logicalKey == LogicalKeyboardKey.arrowLeft &&
+          !_nowPlayingOpen &&
+          !_commandPaletteOpen) {
+        final nav = Navigator.maybeOf(context);
+        if (nav != null && nav.canPop()) {
+          nav.pop();
+          return true;
+        }
+      }
+      return false;
+    }
+
+    if (isAlt && event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+      _goBack();
+      return true;
+    }
+    if (isAlt && event.logicalKey == LogicalKeyboardKey.arrowRight) {
+      _goForward();
+      return true;
+    }
+    if (isPrimaryMod && !_isTextInputFocused()) {
+      switch (event.logicalKey) {
+        case LogicalKeyboardKey.digit1:
+          _openTab(0, _destinations[0].label);
+          return true;
+        case LogicalKeyboardKey.digit2:
+          _openTab(1, _destinations[1].label);
+          return true;
+        case LogicalKeyboardKey.digit3:
+        case LogicalKeyboardKey.keyF:
+          _openTab(2, _destinations[2].label);
+          return true;
+        case LogicalKeyboardKey.digit4:
+          _openTab(3, _destinations[3].label);
+          return true;
+        case LogicalKeyboardKey.keyI:
+          if (_isLargeScreen(context)) {
+            setState(() => _inspectorVisible = !_inspectorVisible);
+            return true;
+          }
+      }
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape &&
+        !_nowPlayingOpen &&
+        (_openAlbum != null || _secondaryRoute != _SecondaryRoute.none)) {
+      _goBack();
+      return true;
+    }
+    if (!_isTextInputFocused() && !_nowPlayingOpen && !_commandPaletteOpen) {
+      final isShift = HardwareKeyboard.instance.isShiftPressed;
+      if (!isPrimaryMod &&
+          !isAlt &&
+          !isShift &&
+          event.logicalKey == LogicalKeyboardKey.space) {
+        unawaited(widget.controller.togglePlay());
+        return true;
+      }
+      if (!isPrimaryMod &&
+          !isAlt &&
+          !isShift &&
+          event.logicalKey == LogicalKeyboardKey.keyM) {
+        widget.controller.toggleMute();
+        return true;
+      }
+      if (isShift && event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+        final target =
+            widget.controller.playback.position - const Duration(seconds: 5);
+        unawaited(
+          widget.controller.seek(target.isNegative ? Duration.zero : target),
+        );
+        return true;
+      }
+      if (isShift && event.logicalKey == LogicalKeyboardKey.arrowRight) {
+        final duration =
+            widget.controller.currentTrack?.duration ?? Duration.zero;
+        final target =
+            widget.controller.playback.position + const Duration(seconds: 5);
+        unawaited(
+          widget.controller.seek(
+            duration > Duration.zero && target > duration ? duration : target,
+          ),
+        );
+        return true;
+      }
+      if (isShift && event.logicalKey == LogicalKeyboardKey.arrowUp) {
+        widget.controller.setVolume(
+          (widget.controller.volume + 0.05).clamp(0.0, 1.0),
+        );
+        return true;
+      }
+      if (isShift && event.logicalKey == LogicalKeyboardKey.arrowDown) {
+        widget.controller.setVolume(
+          (widget.controller.volume - 0.05).clamp(0.0, 1.0),
+        );
+        return true;
+      }
     }
     return false;
   }
@@ -170,10 +371,24 @@ class _AdaptiveShellState extends State<AdaptiveShell>
             _secondaryRoute = _SecondaryRoute.none;
             _index = 2;
             _visitedTabs.add(2);
+            _pushHistory((
+              tabIndex: 2,
+              secondary: _SecondaryRoute.none,
+              album: null,
+            ));
           });
         },
         onOpenRadio: _openRadio,
         onOpenPlugins: _openPlugins,
+        onManageFolders: widget.controller.canManageLibraryFolders
+            ? () => LibraryFoldersDialog.show(
+                context,
+                controller: widget.controller,
+              )
+            : null,
+        onToggleInspector: _isLargeScreen(context)
+            ? () => setState(() => _inspectorVisible = !_inspectorVisible)
+            : null,
       );
     } finally {
       _commandPaletteOpen = false;
@@ -213,6 +428,11 @@ class _AdaptiveShellState extends State<AdaptiveShell>
     setState(() {
       _secondaryRoute = _SecondaryRoute.none;
       _openAlbum = (title: title, tracks: tracks);
+      _pushHistory((
+        tabIndex: _index,
+        secondary: _SecondaryRoute.none,
+        album: _openAlbum,
+      ));
     });
   }
 
@@ -224,6 +444,11 @@ class _AdaptiveShellState extends State<AdaptiveShell>
     setState(() {
       _openAlbum = null;
       _secondaryRoute = _SecondaryRoute.radio;
+      _pushHistory((
+        tabIndex: _index,
+        secondary: _SecondaryRoute.radio,
+        album: null,
+      ));
     });
   }
 
@@ -235,6 +460,11 @@ class _AdaptiveShellState extends State<AdaptiveShell>
     setState(() {
       _openAlbum = null;
       _secondaryRoute = _SecondaryRoute.plugins;
+      _pushHistory((
+        tabIndex: _index,
+        secondary: _SecondaryRoute.plugins,
+        album: null,
+      ));
     });
   }
 
@@ -286,6 +516,11 @@ class _AdaptiveShellState extends State<AdaptiveShell>
       _openAlbum = null;
       _secondaryRoute = _SecondaryRoute.none;
       _visitedTabs.add(index);
+      _pushHistory((
+        tabIndex: index,
+        secondary: _SecondaryRoute.none,
+        album: null,
+      ));
     });
   }
 
@@ -299,6 +534,12 @@ class _AdaptiveShellState extends State<AdaptiveShell>
       1 => LibraryView(
         controller: widget.controller,
         onOpenAlbum: _openAlbumView,
+        onPickFolders: widget.controller.canManageLibraryFolders
+            ? () => LibraryFoldersDialog.show(
+                context,
+                controller: widget.controller,
+              )
+            : null,
       ),
       2 => SearchView(
         controller: widget.controller,
@@ -810,16 +1051,60 @@ class _AdaptiveShellState extends State<AdaptiveShell>
                 ),
               ),
             ),
-            header: FHeader(title: Text(_currentShellTitle())),
+            header: FHeader.nested(
+              title: Text(_currentShellTitle()),
+              titleAlignment: Alignment.centerLeft,
+              prefixes: [
+                FHeaderAction(
+                  key: const Key('desktop_back_button'),
+                  icon: Icon(
+                    FLucideIcons.arrowLeft,
+                    color: _canGoBack
+                        ? context.theme.colors.foreground
+                        : context.theme.colors.mutedForeground.withValues(
+                            alpha: 0.4,
+                          ),
+                  ),
+                  semanticsLabel: 'Back',
+                  onPress: _canGoBack ? _goBack : null,
+                ),
+                FHeaderAction(
+                  key: const Key('desktop_forward_button'),
+                  icon: Icon(
+                    FLucideIcons.arrowRight,
+                    color: _canGoForward
+                        ? context.theme.colors.foreground
+                        : context.theme.colors.mutedForeground.withValues(
+                            alpha: 0.4,
+                          ),
+                  ),
+                  semanticsLabel: 'Forward',
+                  onPress: _canGoForward ? _goForward : null,
+                ),
+              ],
+              suffixes: [
+                FHeaderAction(
+                  key: const Key('desktop_command_palette_button'),
+                  icon: const Icon(FLucideIcons.search),
+                  semanticsLabel: 'Search and commands (Ctrl+K)',
+                  onPress: () => unawaited(_openCommandPalette()),
+                ),
+                FHeaderAction(
+                  key: const Key('desktop_inspector_toggle_button'),
+                  icon: Icon(
+                    FLucideIcons.panelRight,
+                    color: _inspectorVisible
+                        ? context.theme.colors.primary
+                        : context.theme.colors.mutedForeground,
+                  ),
+                  semanticsLabel: 'Toggle inspector (Ctrl+I)',
+                  onPress: () =>
+                      setState(() => _inspectorVisible = !_inspectorVisible),
+                ),
+              ],
+            ),
             child: content,
           );
-
-    bool isTextInputFocused() {
-      final ctx = FocusManager.instance.primaryFocus?.context;
-      if (ctx == null) return false;
-      return ctx.widget is EditableText ||
-          ctx.findAncestorWidgetOfExactType<EditableText>() != null;
-    }
 
     return FToaster(
       child: Builder(
@@ -832,53 +1117,14 @@ class _AdaptiveShellState extends State<AdaptiveShell>
                 _handleBack();
               }
             },
-            child: CallbackShortcuts(
-              bindings: <ShortcutActivator, VoidCallback>{
-                const SingleActivator(LogicalKeyboardKey.space): () {
-                  if (!isTextInputFocused()) {
-                    unawaited(widget.controller.togglePlay());
-                  }
-                },
-                const SingleActivator(LogicalKeyboardKey.keyM): () {
-                  if (!isTextInputFocused()) {
-                    widget.controller.toggleMute();
-                  }
-                },
-                const SingleActivator(
-                  LogicalKeyboardKey.arrowLeft,
-                  shift: true,
-                ): () {
-                  if (!isTextInputFocused()) {
-                    final target =
-                        widget.controller.playback.position -
-                        const Duration(seconds: 5);
-                    unawaited(
-                      widget.controller.seek(
-                        target.isNegative ? Duration.zero : target,
-                      ),
-                    );
-                  }
-                },
-                const SingleActivator(
-                  LogicalKeyboardKey.arrowRight,
-                  shift: true,
-                ): () {
-                  if (!isTextInputFocused()) {
-                    final duration =
-                        widget.controller.currentTrack?.duration ??
-                        Duration.zero;
-                    final target =
-                        widget.controller.playback.position +
-                        const Duration(seconds: 5);
-                    unawaited(
-                      widget.controller.seek(
-                        duration > Duration.zero && target > duration
-                            ? duration
-                            : target,
-                      ),
-                    );
-                  }
-                },
+            child: Listener(
+              onPointerDown: (event) {
+                if (event.kind != PointerDeviceKind.mouse) return;
+                if (event.buttons == kBackMouseButton) {
+                  _goBack();
+                } else if (event.buttons == kForwardMouseButton) {
+                  _goForward();
+                }
               },
               child: Focus(
                 autofocus: true,

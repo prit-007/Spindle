@@ -217,4 +217,39 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'PluginsView uses single column in mobile compactLandscape (844x390)',
+    (tester) async {
+      tester.view.physicalSize = const Size(844, 390);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final controller = PlayerController(
+        pluginsProvider: () => [
+          for (var i = 0; i < 4; i++)
+            (
+              manifest: PluginManifest(
+                id: 'p$i',
+                name: 'Plugin $i',
+                version: '1.0.0',
+                author: 'Dev',
+                capabilities: const {PluginCapability.audioSource},
+              ),
+              enabled: true,
+            ),
+        ],
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        _wrapLandscape(PluginsView(controller: controller)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.byType(GridView), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

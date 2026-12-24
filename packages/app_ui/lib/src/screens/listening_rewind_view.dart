@@ -62,149 +62,146 @@ class _ListeningRewindViewState extends State<ListeningRewindView> {
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        // Header
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Listening Rewind',
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w800,
-                  color: colors.foreground,
-                ),
-              ),
+    return FScaffold(
+      header: FHeader.nested(
+        title: const Text('Listening Rewind'),
+        prefixes: [
+          FHeaderAction.back(onPress: () => Navigator.of(context).maybePop()),
+        ],
+        suffixes: [
+          if (_stats != null && _stats!.hasHistory)
+            FButton.icon(
+              key: const Key('listening_rewind_share_button'),
+              variant: FButtonVariant.outline,
+              size: FButtonSizeVariant.sm,
+              onPress: _shareStats,
+              child: const Icon(FLucideIcons.share2, size: 16),
             ),
-            if (_stats != null && _stats!.hasHistory)
-              FButton.icon(
-                key: const Key('listening_rewind_share_button'),
-                variant: FButtonVariant.outline,
-                size: FButtonSizeVariant.sm,
-                onPress: _shareStats,
-                child: const Icon(FLucideIcons.share2, size: 16),
-              ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Your listening habits at a glance.',
-          style: TextStyle(fontSize: 14, color: colors.mutedForeground),
-        ),
-        const SizedBox(height: 24),
-
-        // Loading / empty
-        if (_loading) ...[
-          const Center(
-            child: Padding(
-              padding: EdgeInsets.all(48),
-              child: FCircularProgress(),
-            ),
-          ),
-        ] else if (_stats == null || !_stats!.hasHistory) ...[
-          GlassSurface(
-            borderRadius: BorderRadius.circular(20),
-            opacity: 0.72,
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  FLucideIcons.music2,
-                  size: 48,
-                  color: colors.mutedForeground,
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'No listening history yet.',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                    color: colors.foreground,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Play some tracks to see your stats here.',
-                  style: TextStyle(fontSize: 13, color: colors.mutedForeground),
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
-          ),
-        ] else ...[
-          // Summary cards
-          _SummaryCard(
-            label: 'Total Plays',
-            value: '${_stats!.totalPlays}',
-            icon: FLucideIcons.playCircle,
-            color: colors.primary,
-          ),
-          const SizedBox(height: 12),
-          _SummaryCard(
-            label: 'Total Time',
-            value: '${_stats!.totalHours.toStringAsFixed(1)} h',
-            icon: FLucideIcons.clock,
-            color: colors.primary,
-          ),
-          const SizedBox(height: 12),
-          _SummaryCard(
-            label: 'Unique Tracks',
-            value: '${_stats!.uniqueTracks}',
-            icon: FLucideIcons.music,
-            color: colors.primary,
-          ),
-          const SizedBox(height: 12),
-          _SummaryCard(
-            label: 'Unique Artists',
-            value: '${_stats!.uniqueArtists}',
-            icon: FLucideIcons.users,
-            color: colors.primary,
+        ],
+      ),
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(
+            'Your listening habits at a glance.',
+            style: TextStyle(fontSize: 14, color: colors.mutedForeground),
           ),
           const SizedBox(height: 24),
 
-          // Top tracks
-          if (_stats!.topTracks.isNotEmpty) ...[
-            _SectionHeader(title: 'Top Tracks'),
-            const SizedBox(height: 8),
-            ..._stats!.topTracks.asMap().entries.map((entry) {
-              final index = entry.key;
-              final trackPlay = entry.value;
-              return _StatTile(
-                rank: (index + 1).toString(),
-                title: trackPlay.track?.title ?? trackPlay.trackId,
-                subtitle: trackPlay.track?.artist ?? 'Unknown Artist',
-                playCount: trackPlay.playCount,
-              );
-            }),
+          // Loading / empty
+          if (_loading) ...[
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(48),
+                child: FCircularProgress(),
+              ),
+            ),
+          ] else if (_stats == null || !_stats!.hasHistory) ...[
+            GlassSurface(
+              borderRadius: BorderRadius.circular(20),
+              opacity: 0.72,
+              padding: const EdgeInsets.all(32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    FLucideIcons.music2,
+                    size: 48,
+                    color: colors.mutedForeground,
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'No listening history yet.',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                      color: colors.foreground,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Play some tracks to see your stats here.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: colors.mutedForeground,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            ),
+          ] else ...[
+            // Summary cards
+            _SummaryCard(
+              label: 'Total Plays',
+              value: '${_stats!.totalPlays}',
+              icon: FLucideIcons.playCircle,
+              color: colors.primary,
+            ),
+            const SizedBox(height: 12),
+            _SummaryCard(
+              label: 'Total Time',
+              value: '${_stats!.totalHours.toStringAsFixed(1)} h',
+              icon: FLucideIcons.clock,
+              color: colors.primary,
+            ),
+            const SizedBox(height: 12),
+            _SummaryCard(
+              label: 'Unique Tracks',
+              value: '${_stats!.uniqueTracks}',
+              icon: FLucideIcons.music,
+              color: colors.primary,
+            ),
+            const SizedBox(height: 12),
+            _SummaryCard(
+              label: 'Unique Artists',
+              value: '${_stats!.uniqueArtists}',
+              icon: FLucideIcons.users,
+              color: colors.primary,
+            ),
             const SizedBox(height: 24),
-          ],
 
-          // Top artists
-          if (_stats!.topArtists.isNotEmpty) ...[
-            _SectionHeader(title: 'Top Artists'),
+            // Top tracks
+            if (_stats!.topTracks.isNotEmpty) ...[
+              _SectionHeader(title: 'Top Tracks'),
+              const SizedBox(height: 8),
+              ..._stats!.topTracks.asMap().entries.map((entry) {
+                final index = entry.key;
+                final trackPlay = entry.value;
+                return _StatTile(
+                  rank: (index + 1).toString(),
+                  title: trackPlay.track?.title ?? trackPlay.trackId,
+                  subtitle: trackPlay.track?.artist ?? 'Unknown Artist',
+                  playCount: trackPlay.playCount,
+                );
+              }),
+              const SizedBox(height: 24),
+            ],
+
+            // Top artists
+            if (_stats!.topArtists.isNotEmpty) ...[
+              _SectionHeader(title: 'Top Artists'),
+              const SizedBox(height: 8),
+              ..._stats!.topArtists.asMap().entries.map((entry) {
+                final index = entry.key;
+                final artistPlay = entry.value;
+                return _StatTile(
+                  rank: (index + 1).toString(),
+                  title: artistPlay.artist,
+                  subtitle: '${artistPlay.playCount} plays',
+                  playCount: artistPlay.playCount,
+                );
+              }),
+              const SizedBox(height: 24),
+            ],
+
+            // Recent activity
+            _SectionHeader(title: 'Activity by Day'),
             const SizedBox(height: 8),
-            ..._stats!.topArtists.asMap().entries.map((entry) {
-              final index = entry.key;
-              final artistPlay = entry.value;
-              return _StatTile(
-                rank: (index + 1).toString(),
-                title: artistPlay.artist,
-                subtitle: '${artistPlay.playCount} plays',
-                playCount: artistPlay.playCount,
-              );
-            }),
-            const SizedBox(height: 24),
+            _PlaysPerDayChart(stats: _stats!),
           ],
-
-          // Recent activity
-          _SectionHeader(title: 'Activity by Day'),
-          const SizedBox(height: 8),
-          _PlaysPerDayChart(stats: _stats!),
         ],
-      ],
+      ),
     );
   }
 }

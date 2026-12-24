@@ -37,7 +37,7 @@ class AlbumView extends StatelessWidget {
         final currentId = controller.currentTrack?.id;
         return Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 960),
+            constraints: const BoxConstraints(maxWidth: 1440),
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
               children: [

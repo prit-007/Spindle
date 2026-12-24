@@ -323,60 +323,160 @@ class _NowPlayingViewState extends State<NowPlayingView>
     final Widget body = isCompactLandscape
         ? _compactLandscapeDualDeck(context, track)
         : wide
-        ? Padding(
-            padding: shortLandscape
-                ? const EdgeInsets.fromLTRB(16, 4, 16, 8)
-                : const EdgeInsets.fromLTRB(24, 12, 24, 20),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  flex: 44,
-                  child: Column(
+        ? shortLandscape
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(
-                        child: Center(
-                          child: SingleChildScrollView(
-                            child: ListenableBuilder(
-                              listenable: controller,
+                        flex: 44,
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: Center(
+                                child: SingleChildScrollView(
+                                  child: ListenableBuilder(
+                                    listenable: controller,
+                                    builder: (context, _) {
+                                      final current =
+                                          controller.currentTrack ?? track;
+                                      return _trackHero(
+                                        context,
+                                        current,
+                                        artSize: artSize,
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            ListenableBuilder(
+                              listenable: Listenable.merge([
+                                controller,
+                                controller.playbackListenable,
+                                _seekPreview,
+                              ]),
                               builder: (context, _) {
                                 final current =
                                     controller.currentTrack ?? track;
-                                return _trackHero(
+                                return _transport(
                                   context,
+                                  controller.playback,
                                   current,
-                                  artSize: artSize,
+                                  showUtilityPills: false,
                                 );
                               },
                             ),
-                          ),
+                          ],
                         ),
                       ),
-                      SizedBox(height: shortLandscape ? 8 : 16),
-                      ListenableBuilder(
-                        listenable: Listenable.merge([
-                          controller,
-                          controller.playbackListenable,
-                          _seekPreview,
-                        ]),
-                        builder: (context, _) {
-                          final current = controller.currentTrack ?? track;
-                          return _transport(
-                            context,
-                            controller.playback,
-                            current,
-                            showUtilityPills: !shortLandscape,
-                          );
-                        },
-                      ),
+                      const SizedBox(width: 16),
+                      Expanded(flex: 56, child: _lyricsAndQueueTabs(context)),
                     ],
                   ),
-                ),
-                SizedBox(width: shortLandscape ? 16 : 28),
-                Expanded(flex: 56, child: _lyricsAndQueueTabs(context)),
-              ],
-            ),
-          )
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(32, 8, 32, 16),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              flex: 48,
+                              child: LayoutBuilder(
+                                builder: (context, heroConstraints) {
+                                  final stageArt = math
+                                      .min(
+                                        math.min(
+                                          heroConstraints.maxWidth * 0.72,
+                                          heroConstraints.maxHeight - 110.0,
+                                        ),
+                                        440.0,
+                                      )
+                                      .clamp(160.0, 440.0);
+                                  return Center(
+                                    child: SingleChildScrollView(
+                                      child: ListenableBuilder(
+                                        listenable: controller,
+                                        builder: (context, _) {
+                                          final current =
+                                              controller.currentTrack ?? track;
+                                          return _trackHero(
+                                            context,
+                                            current,
+                                            artSize: stageArt,
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 32),
+                            Expanded(
+                              flex: 52,
+                              child: DecoratedBox(
+                                key: const Key(
+                                  'desktop_now_playing_side_panel',
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF13151A),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: context.theme.colors.border,
+                                  ),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    10,
+                                    16,
+                                    12,
+                                  ),
+                                  child: _lyricsAndQueueTabs(context),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    DecoratedBox(
+                      key: const Key('desktop_now_playing_transport_bar'),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0A0B0E).withValues(alpha: 0.78),
+                        border: Border(
+                          top: BorderSide(color: context.theme.colors.border),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(32, 10, 32, 14),
+                        child: ListenableBuilder(
+                          listenable: Listenable.merge([
+                            controller,
+                            controller.playbackListenable,
+                            _seekPreview,
+                          ]),
+                          builder: (context, _) {
+                            final current = controller.currentTrack ?? track;
+                            return _transport(
+                              context,
+                              controller.playback,
+                              current,
+                              showUtilityPills: true,
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
+                )
         : Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
             child: Column(
@@ -520,52 +620,96 @@ class _NowPlayingViewState extends State<NowPlayingView>
       ),
     );
 
-    return CallbackShortcuts(
-      bindings: <ShortcutActivator, VoidCallback>{
-        const SingleActivator(LogicalKeyboardKey.escape): ?onClose,
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (_, event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        if (event.logicalKey == LogicalKeyboardKey.escape && onClose != null) {
+          onClose!();
+          return KeyEventResult.handled;
+        }
+        final focusCtx = FocusManager.instance.primaryFocus?.context;
+        final inInput =
+            focusCtx != null &&
+            (focusCtx.widget is EditableText ||
+                focusCtx.findAncestorWidgetOfExactType<EditableText>() != null);
+        if (inInput) return KeyEventResult.ignored;
+        final isShift = HardwareKeyboard.instance.isShiftPressed;
+        if (!isShift && event.logicalKey == LogicalKeyboardKey.space) {
+          unawaited(controller.togglePlay());
+          return KeyEventResult.handled;
+        }
+        if (!isShift && event.logicalKey == LogicalKeyboardKey.keyM) {
+          controller.toggleMute();
+          return KeyEventResult.handled;
+        }
+        if (isShift && event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+          final target =
+              controller.playback.position - const Duration(seconds: 5);
+          unawaited(
+            controller.seek(target.isNegative ? Duration.zero : target),
+          );
+          return KeyEventResult.handled;
+        }
+        if (isShift && event.logicalKey == LogicalKeyboardKey.arrowRight) {
+          final duration = controller.currentTrack?.duration ?? Duration.zero;
+          final target =
+              controller.playback.position + const Duration(seconds: 5);
+          unawaited(
+            controller.seek(
+              duration > Duration.zero && target > duration ? duration : target,
+            ),
+          );
+          return KeyEventResult.handled;
+        }
+        if (isShift && event.logicalKey == LogicalKeyboardKey.arrowUp) {
+          controller.setVolume((controller.volume + 0.05).clamp(0.0, 1.0));
+          return KeyEventResult.handled;
+        }
+        if (isShift && event.logicalKey == LogicalKeyboardKey.arrowDown) {
+          controller.setVolume((controller.volume - 0.05).clamp(0.0, 1.0));
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
       },
-      child: Focus(
-        autofocus: true,
-        child: (!wide && onClose != null)
-            ? GestureDetector(
-                onVerticalDragUpdate: (details) {
-                  _dragOffsetY.value = (_dragOffsetY.value + details.delta.dy)
-                      .clamp(0.0, size.height);
-                },
-                onVerticalDragEnd: (details) {
-                  final velocity = details.primaryVelocity ?? 0;
-                  if (_dragOffsetY.value > size.height * 0.28 ||
-                      velocity > 650) {
-                    _dragOffsetY.value = 0;
-                    onClose?.call();
-                  } else {
-                    _dragOffsetY.value = 0;
-                  }
-                },
-                onVerticalDragCancel: () => _dragOffsetY.value = 0,
-                child: ValueListenableBuilder<double>(
-                  valueListenable: _dragOffsetY,
-                  builder: (context, offset, _) {
-                    final dragFraction = size.height > 0
-                        ? (offset / size.height).clamp(0.0, 1.0)
-                        : 0.0;
-                    final dragScale = 1.0 - (dragFraction * 0.04);
-                    final dragRadius = dragFraction * 24.0;
-                    return Transform.translate(
-                      offset: Offset(0, offset * 0.45),
-                      child: Transform.scale(
-                        scale: dragScale,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(dragRadius),
-                          child: surface,
-                        ),
+      child: (!wide && onClose != null)
+          ? GestureDetector(
+              onVerticalDragUpdate: (details) {
+                _dragOffsetY.value = (_dragOffsetY.value + details.delta.dy)
+                    .clamp(0.0, size.height);
+              },
+              onVerticalDragEnd: (details) {
+                final velocity = details.primaryVelocity ?? 0;
+                if (_dragOffsetY.value > size.height * 0.28 || velocity > 650) {
+                  _dragOffsetY.value = 0;
+                  onClose?.call();
+                } else {
+                  _dragOffsetY.value = 0;
+                }
+              },
+              onVerticalDragCancel: () => _dragOffsetY.value = 0,
+              child: ValueListenableBuilder<double>(
+                valueListenable: _dragOffsetY,
+                builder: (context, offset, _) {
+                  final dragFraction = size.height > 0
+                      ? (offset / size.height).clamp(0.0, 1.0)
+                      : 0.0;
+                  final dragScale = 1.0 - (dragFraction * 0.04);
+                  final dragRadius = dragFraction * 24.0;
+                  return Transform.translate(
+                    offset: Offset(0, offset * 0.45),
+                    child: Transform.scale(
+                      scale: dragScale,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(dragRadius),
+                        child: surface,
                       ),
-                    );
-                  },
-                ),
-              )
-            : surface,
-      ),
+                    ),
+                  );
+                },
+              ),
+            )
+          : surface,
     );
   }
 

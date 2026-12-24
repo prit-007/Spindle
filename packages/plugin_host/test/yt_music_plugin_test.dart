@@ -122,5 +122,40 @@ void main() {
         );
       },
     );
+
+    test(
+      'searchTracks falls back across public Piped mirrors when primary fails',
+      () async {
+        final hostsTried = <String>[];
+        final mockClient = MockClient((request) async {
+          hostsTried.add(request.url.host);
+          if (request.url.host == 'pipedapi.kavin.rocks') {
+            return http.Response('rate limited', 429);
+          }
+          return http.Response(
+            '{"items":[{"url":"/watch?v=xyz123","title":"Mirrored Song","uploaderName":"Artist","duration":180}]}',
+            200,
+          );
+        });
+        final plugin = YtMusicPlugin(
+          fallbackInstanceUrls: const [
+            'https://pipedapi.kavin.rocks',
+            'https://pipedapi.adminforge.de',
+          ],
+          httpClient: AllowlistedHttpClient(
+            allowedDomains: const {
+              'pipedapi.kavin.rocks',
+              'pipedapi.adminforge.de',
+            },
+            inner: mockClient,
+          ),
+        );
+
+        final results = await plugin.searchTracks('mirrored');
+        expect(hostsTried, ['pipedapi.kavin.rocks', 'pipedapi.adminforge.de']);
+        expect(results, hasLength(1));
+        expect(results.first.title, 'Mirrored Song');
+      },
+    );
   });
 }

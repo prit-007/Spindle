@@ -96,109 +96,108 @@ class _SmartPlaylistsViewState extends State<SmartPlaylistsView> {
             skipCounts: widget.skipCounts,
           );
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Row(
-          children: [
-            const Expanded(
-              child: Text(
-                'Smart Playlists',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-              ),
-            ),
-            FButton(
-              key: const Key('smart_playlist_create_btn'),
-              size: FButtonSizeVariant.sm,
-              mainAxisSize: MainAxisSize.min,
-              prefix: const Icon(FLucideIcons.plus, size: 15),
-              onPress: _createQuickPlaylist,
-              child: const Text('New'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        if (_playlists.isEmpty)
-          const FAlert(
-            title: Text('No smart playlists yet'),
-            subtitle: Text(
-              'Create a rule-based playlist to evaluate dynamically.',
-            ),
-          )
-        else ...[
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final sp in _playlists)
-                FButton(
-                  key: Key('smart_playlist_chip_${sp.id}'),
-                  size: FButtonSizeVariant.xs,
-                  mainAxisSize: MainAxisSize.min,
-                  variant: selected?.id == sp.id
-                      ? FButtonVariant.primary
-                      : FButtonVariant.outline,
-                  onPress: () => setState(() => _selectedId = sp.id),
-                  child: Text(sp.name),
-                ),
-            ],
+    return FScaffold(
+      header: FHeader.nested(
+        title: const Text('Smart Playlists'),
+        prefixes: [
+          FHeaderAction.back(onPress: () => Navigator.of(context).maybePop()),
+        ],
+        suffixes: [
+          FButton(
+            key: const Key('smart_playlist_create_btn'),
+            size: FButtonSizeVariant.sm,
+            mainAxisSize: MainAxisSize.min,
+            prefix: const Icon(FLucideIcons.plus, size: 15),
+            onPress: _createQuickPlaylist,
+            child: const Text('New'),
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              FButton(
-                key: const Key('smart_playlist_play_btn'),
-                size: FButtonSizeVariant.sm,
-                mainAxisSize: MainAxisSize.min,
-                onPress: matches.isEmpty
-                    ? null
-                    : () => widget.controller.playTrack(matches.first),
-                child: Text('Play (${matches.length})'),
-              ),
-              const SizedBox(width: 8),
-              FButton(
-                key: const Key('smart_playlist_delete_btn'),
-                size: FButtonSizeVariant.sm,
-                variant: FButtonVariant.outline,
-                mainAxisSize: MainAxisSize.min,
-                onPress: _deleteSelected,
-                child: const Text('Delete'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          if (matches.isEmpty)
-            FAlert(
-              key: const Key('smart_playlist_empty_state'),
-              title: const Text('No tracks match these rules'),
-              subtitle: Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: FButton(
-                  key: const Key('smart_playlist_edit_rules_btn'),
-                  size: FButtonSizeVariant.xs,
-                  variant: FButtonVariant.outline,
-                  mainAxisSize: MainAxisSize.min,
-                  onPress: _editSelectedRules,
-                  child: const Text('Edit rules'),
-                ),
+        ],
+      ),
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (_playlists.isEmpty)
+            const FAlert(
+              title: Text('No smart playlists yet'),
+              subtitle: Text(
+                'Create a rule-based playlist to evaluate dynamically.',
               ),
             )
-          else
-            FTileGroup(
+          else ...[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
-                for (final t in matches)
-                  FTile(
-                    title: Text(t.title),
-                    subtitle: Text(
-                      t.artist,
-                      style: TextStyle(color: colors.mutedForeground),
-                    ),
-                    onPress: () => widget.controller.playTrack(t),
+                for (final sp in _playlists)
+                  FButton(
+                    key: Key('smart_playlist_chip_${sp.id}'),
+                    size: FButtonSizeVariant.xs,
+                    mainAxisSize: MainAxisSize.min,
+                    variant: selected?.id == sp.id
+                        ? FButtonVariant.primary
+                        : FButtonVariant.outline,
+                    onPress: () => setState(() => _selectedId = sp.id),
+                    child: Text(sp.name),
                   ),
               ],
             ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                FButton(
+                  key: const Key('smart_playlist_play_btn'),
+                  size: FButtonSizeVariant.sm,
+                  mainAxisSize: MainAxisSize.min,
+                  onPress: matches.isEmpty
+                      ? null
+                      : () => widget.controller.playTrack(matches.first),
+                  child: Text('Play (${matches.length})'),
+                ),
+                const SizedBox(width: 8),
+                FButton(
+                  key: const Key('smart_playlist_delete_btn'),
+                  size: FButtonSizeVariant.sm,
+                  variant: FButtonVariant.outline,
+                  mainAxisSize: MainAxisSize.min,
+                  onPress: _deleteSelected,
+                  child: const Text('Delete'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            if (matches.isEmpty)
+              FAlert(
+                key: const Key('smart_playlist_empty_state'),
+                title: const Text('No tracks match these rules'),
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: FButton(
+                    key: const Key('smart_playlist_edit_rules_btn'),
+                    size: FButtonSizeVariant.xs,
+                    variant: FButtonVariant.outline,
+                    mainAxisSize: MainAxisSize.min,
+                    onPress: _editSelectedRules,
+                    child: const Text('Edit rules'),
+                  ),
+                ),
+              )
+            else
+              FTileGroup(
+                children: [
+                  for (final t in matches)
+                    FTile(
+                      title: Text(t.title),
+                      subtitle: Text(
+                        t.artist,
+                        style: TextStyle(color: colors.mutedForeground),
+                      ),
+                      onPress: () => widget.controller.playTrack(t),
+                    ),
+                ],
+              ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }

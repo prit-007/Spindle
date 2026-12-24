@@ -106,7 +106,7 @@ class _HomeViewState extends State<HomeView> {
 
         final primaryContent = Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1080),
+            constraints: const BoxConstraints(maxWidth: 1600),
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
               children: [
@@ -478,6 +478,12 @@ class _HomeViewState extends State<HomeView> {
                   behavior: HitTestBehavior.opaque,
                   onTap: () => widget.controller.playTrack(track),
                   onLongPress: () => showTrackActionSheet(
+                    context,
+                    controller: widget.controller,
+                    track: track,
+                    onOpenAlbum: widget.onOpenAlbum,
+                  ),
+                  onSecondaryTapUp: (_) => showTrackActionSheet(
                     context,
                     controller: widget.controller,
                     track: track,

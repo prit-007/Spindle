@@ -485,29 +485,69 @@ class _RadioScreenState extends State<RadioScreen> {
                 ),
               )
             else
-              ListView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                padding: EdgeInsets.zero,
-                itemExtent:
-                    consoleLayoutClassFor(MediaQuery.sizeOf(context)) ==
-                        ConsoleLayoutClass.compactLandscape
-                    ? 60
-                    : 68,
-                itemCount: liveTracks.length,
-                itemBuilder: (context, index) {
-                  final track = liveTracks[index];
-                  return _StationTile(
-                    controller: widget.controller,
-                    track: track,
-                    isPlaying: isCurrentLive && currentTrack.id == track.id,
-                    isFavorite: _favoriteIds.contains(track.id),
-                    onToggleFavorite: () {
-                      setState(() {
-                        if (!_favoriteIds.add(track.id)) {
-                          _favoriteIds.remove(track.id);
-                        }
-                      });
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final layoutClass = consoleLayoutClassFor(
+                    MediaQuery.sizeOf(context),
+                  );
+                  final isCompactLandscape =
+                      layoutClass == ConsoleLayoutClass.compactLandscape;
+                  final useGrid =
+                      !isCompactLandscape && constraints.maxWidth >= 720;
+                  final rowExtent = isCompactLandscape ? 60.0 : 68.0;
+                  if (useGrid) {
+                    final columns = constraints.maxWidth >= 1120 ? 3 : 2;
+                    return GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      padding: EdgeInsets.zero,
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: columns,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 8,
+                        mainAxisExtent: rowExtent,
+                      ),
+                      itemCount: liveTracks.length,
+                      itemBuilder: (context, index) {
+                        final track = liveTracks[index];
+                        return _StationTile(
+                          controller: widget.controller,
+                          track: track,
+                          isPlaying:
+                              isCurrentLive && currentTrack.id == track.id,
+                          isFavorite: _favoriteIds.contains(track.id),
+                          onToggleFavorite: () {
+                            setState(() {
+                              if (!_favoriteIds.add(track.id)) {
+                                _favoriteIds.remove(track.id);
+                              }
+                            });
+                          },
+                        );
+                      },
+                    );
+                  }
+                  return ListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    padding: EdgeInsets.zero,
+                    itemExtent: rowExtent,
+                    itemCount: liveTracks.length,
+                    itemBuilder: (context, index) {
+                      final track = liveTracks[index];
+                      return _StationTile(
+                        controller: widget.controller,
+                        track: track,
+                        isPlaying: isCurrentLive && currentTrack.id == track.id,
+                        isFavorite: _favoriteIds.contains(track.id),
+                        onToggleFavorite: () {
+                          setState(() {
+                            if (!_favoriteIds.add(track.id)) {
+                              _favoriteIds.remove(track.id);
+                            }
+                          });
+                        },
+                      );
                     },
                   );
                 },
