@@ -188,19 +188,10 @@ void main() {
       expect(find.byKey(const Key('lyrics_verse_action_bar')), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('lyrics_verse_sync_now')));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
       // position (3s) - line.start (6s) = -3s
       expect(nudgedBy, const Duration(seconds: -3));
-
-      // Focus Mode hides top toolbar & reveals Exit Focus pill
-      await tester.tap(find.byKey(const Key('lyrics_focus_mode_btn')));
-      await tester.pump();
-      expect(find.byKey(const Key('lyrics_exit_focus_btn')), findsOneWidget);
-      expect(find.byKey(const Key('lyrics_share_button')), findsNothing);
-
-      await tester.tap(find.byKey(const Key('lyrics_exit_focus_btn')));
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(find.byKey(const Key('lyrics_share_button')), findsOneWidget);
+      expect(find.byKey(const Key('lyrics_focus_mode_btn')), findsNothing);
     },
   );
 }

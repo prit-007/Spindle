@@ -69,14 +69,16 @@ final class RustIndexerLibrary {
   }
 
   static List<String> _platformCandidates() {
+    final exeDir = File(Platform.resolvedExecutable).parent.path;
+    final sep = Platform.pathSeparator;
     if (Platform.isIOS || Platform.isMacOS) {
-      return ['libaudio_indexer.dylib'];
+      return ['libaudio_indexer.dylib', '$exeDir${sep}libaudio_indexer.dylib'];
     }
     if (Platform.isWindows) {
-      return ['audio_indexer.dll'];
+      return ['audio_indexer.dll', '$exeDir${sep}audio_indexer.dll'];
     }
     // Android (bundled in jniLibs) and Linux.
-    return ['libaudio_indexer.so'];
+    return ['libaudio_indexer.so', '$exeDir${sep}libaudio_indexer.so'];
   }
 }
 

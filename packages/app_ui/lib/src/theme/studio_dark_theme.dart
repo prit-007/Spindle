@@ -15,15 +15,76 @@ enum PlayerThemePreset {
   final String label;
 }
 
+/// Tactile surface finishes for the Picture-Disc turntable platter.
+enum VinylFinish {
+  pressedVinyl('vinyl', 'Pressed Vinyl'),
+  brushedGunmetal('gunmetal', 'Brushed Gunmetal'),
+  clearPictureDisc('clear', 'Clear Disc');
+
+  const VinylFinish(this.key, this.label);
+
+  final String key;
+  final String label;
+}
+
+/// Curated Hi-Fi accent palette swatches.
+class StudioAccentSwatch {
+  const StudioAccentSwatch({
+    required this.key,
+    required this.label,
+    required this.color,
+  });
+
+  final String key;
+  final String label;
+  final Color color;
+
+  static const List<StudioAccentSwatch> all = <StudioAccentSwatch>[
+    StudioAccentSwatch(
+      key: 'amber',
+      label: 'Walkman Amber',
+      color: Color(0xFFF59E0B),
+    ),
+    StudioAccentSwatch(
+      key: 'sky',
+      label: 'Metrolist Sky',
+      color: Color(0xFF38BDF8),
+    ),
+    StudioAccentSwatch(
+      key: 'copper',
+      label: 'Copper Tube',
+      color: Color(0xFFE87A48),
+    ),
+    StudioAccentSwatch(
+      key: 'emerald',
+      label: 'Emerald Studio',
+      color: Color(0xFF34D399),
+    ),
+    StudioAccentSwatch(
+      key: 'crimson',
+      label: 'Crimson Wax',
+      color: Color(0xFFF43F5E),
+    ),
+    StudioAccentSwatch(
+      key: 'indigo',
+      label: 'Indigo Tape',
+      color: Color(0xFF818CF8),
+    ),
+  ];
+}
+
 /// Builds the active [FThemeData] for [preset] and [touch] form factor.
 FThemeData buildStudioDarkTheme({
   required bool touch,
   PlayerThemePreset preset = PlayerThemePreset.walkmanRetro,
+  Color? customAccent,
 }) {
   final isWalkman = preset == PlayerThemePreset.walkmanRetro;
-  final accent = isWalkman
-      ? const Color(0xFFF59E0B) // Walkman Hi-Res Gold / Amber
-      : const Color(0xFF38BDF8); // Metrolist sky accent
+  final accent =
+      customAccent ??
+      (isWalkman
+          ? const Color(0xFFF59E0B) // Walkman Hi-Res Gold / Amber
+          : const Color(0xFF38BDF8)); // Metrolist sky accent
   // Disciplined dark surface ladder (calm, solid, no translucent blur stacks).
   const background = Color(0xFF0A0B0E);
   const surface = Color(0xFF13151A);

@@ -6,9 +6,10 @@ import 'no_lyrics_plugin_mixin.dart';
 
 import 'plugin_security.dart';
 
-/// YouTube Music streaming & search [MusicProviderPlugin] backed by a
-/// configurable Piped/Invidious REST API instance (no bundled Deno/cipher
-/// solver required).
+/// YouTube Music streaming & search [MusicProviderPlugin] backed by YouTube's
+/// InnerTube API (`WEB_REMIX` for search, `ANDROID_VR` / `IOS` for direct
+/// audio streams) with automatic fallback to Piped/Invidious REST mirrors
+/// (no bundled Deno/cipher solver required).
 class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
   YtMusicPlugin({
     String instanceBaseUrl = defaultInstanceUrl,
@@ -23,19 +24,30 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
        _http =
            httpClient ??
            AllowlistedHttpClient(
-             allowedDomains: _buildMirrorUris(
-               instanceBaseUrl,
-               fallbackInstanceUrls,
-             ).map((u) => u.host).toSet(),
+             allowedDomains: {
+               'music.youtube.com',
+               'www.youtube.com',
+               ..._buildMirrorUris(
+                 instanceBaseUrl,
+                 fallbackInstanceUrls,
+               ).map((u) => u.host),
+             },
            );
 
-  /// Default public Piped API endpoint.
+  /// Default public Piped API fallback endpoint.
   static const String defaultInstanceUrl = 'https://pipedapi.kavin.rocks';
+
+  static const String _innertubeSearchUrl =
+      'https://music.youtube.com/youtubei/v1/search?prettyPrint=false';
+  static const String _innertubePlayerUrl =
+      'https://www.youtube.com/youtubei/v1/player?prettyPrint=false';
+  static const String _songsSearchParams = 'EgWKAQIIAWoKEAMQBBAJEAoQBQ%3D%3D';
 
   static const List<String> _defaultMirrors = <String>[
     defaultInstanceUrl,
     'https://pipedapi.adminforge.de',
     'https://api.piped.private.coffee',
+    'https://inv.nadeko.net/api/v1',
   ];
 
   static List<Uri> _buildMirrorUris(
@@ -71,7 +83,12 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
       PluginCapability.chartProvider,
       PluginCapability.searchSuggestionProvider,
     },
-    allowedDomains: {_baseUri.host},
+    allowedDomains: {
+      'music.youtube.com',
+      'www.youtube.com',
+      _baseUri.host,
+      ..._mirrorUris.map((u) => u.host),
+    },
     configSchema: const [
       PluginConfigField(
         key: 'instanceUrl',
@@ -86,6 +103,17 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
   Future<List<Track>> searchTracks(String query, {int limit = 25}) async {
     final trimmed = query.trim();
     if (trimmed.isEmpty) return const [];
+
+    if (_http.isHostAllowed('music.youtube.com')) {
+      try {
+        final innertubeTracks = await _searchInnertube(trimmed, limit: limit);
+        if (innertubeTracks.isNotEmpty) {
+          return innertubeTracks;
+        }
+      } on Exception {
+        // Fall through to Piped / Invidious mirrors.
+      }
+    }
 
     final response = await _getWithMirrorFallback(
       'search',
@@ -114,6 +142,23 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     AudioQuality preferred = AudioQuality.high,
   }) async {
     final videoId = _extractVideoId(providerTrackId);
+    if (_http.isHostAllowed('www.youtube.com')) {
+      for (final client in _innertubePlayerClients) {
+        try {
+          final resolved = await _resolveInnertubeStream(
+            videoId,
+            client: client,
+            preferred: preferred,
+          );
+          if (resolved != null) {
+            return resolved;
+          }
+        } on Exception {
+          // Try next InnerTube client or Piped mirror.
+        }
+      }
+    }
+
     final response = await _getWithMirrorFallback(
       'streams/$videoId',
       errorLabel: 'YouTube Music stream lookup failed',
@@ -129,6 +174,13 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
         (decoded['adaptiveFormats'] as List<dynamic>?) ??
         const [];
 
+    return _selectBestAudioStream(rawStreams, preferred: preferred);
+  }
+
+  ResolvedStream _selectBestAudioStream(
+    List<dynamic> rawStreams, {
+    required AudioQuality preferred,
+  }) {
     final audioCandidates = rawStreams
         .whereType<Map<String, dynamic>>()
         .where((s) {
@@ -161,7 +213,7 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
 
     final streamUrl = Uri.parse(chosen['url'].toString());
     final bitrateBps = (chosen['bitrate'] as num?)?.toInt();
-    final codec = chosen['codec']?.toString();
+    final codec = _extractCodec(chosen);
 
     return ResolvedStream(
       url: streamUrl,
@@ -170,6 +222,247 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
       codec: codec,
       bitrateKbps: bitrateBps == null ? null : (bitrateBps / 1000).round(),
     );
+  }
+
+  static String? _extractCodec(Map<String, dynamic> stream) {
+    final explicit = stream['codec']?.toString().trim();
+    if (explicit != null && explicit.isNotEmpty) return explicit;
+    final mime = (stream['mimeType'] ?? stream['type'] ?? '').toString();
+    final match = RegExp(r'codecs="([^"]+)"').firstMatch(mime);
+    return match?.group(1);
+  }
+
+  Future<List<Track>> _searchInnertube(
+    String query, {
+    required int limit,
+  }) async {
+    final response = await _http.post(
+      Uri.parse(_innertubeSearchUrl),
+      headers: const {
+        'Content-Type': 'application/json',
+        'Origin': 'https://music.youtube.com',
+        'Referer': 'https://music.youtube.com/',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      },
+      body: jsonEncode({
+        'context': {
+          'client': {
+            'clientName': 'WEB_REMIX',
+            'clientVersion': '1.20241218.01.00',
+            'hl': 'en',
+            'gl': 'US',
+          },
+        },
+        'query': query,
+        'params': _songsSearchParams,
+      }),
+    );
+    if (response.statusCode != 200) {
+      throw PluginNetworkException(
+        'InnerTube search failed (${response.statusCode})',
+        statusCode: response.statusCode,
+      );
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic>) return const [];
+    final items = <Map<String, dynamic>>[];
+    _collectResponsiveListItems(decoded, items);
+    return items
+        .take(limit)
+        .map(_innertubeItemToTrack)
+        .whereType<Track>()
+        .toList(growable: false);
+  }
+
+  static void _collectResponsiveListItems(
+    dynamic node,
+    List<Map<String, dynamic>> out,
+  ) {
+    if (node is Map<String, dynamic>) {
+      final renderer = node['musicResponsiveListItemRenderer'];
+      if (renderer is Map<String, dynamic>) {
+        out.add(renderer);
+        return;
+      }
+      for (final value in node.values) {
+        _collectResponsiveListItems(value, out);
+      }
+    } else if (node is List<dynamic>) {
+      for (final item in node) {
+        _collectResponsiveListItems(item, out);
+      }
+    }
+  }
+
+  Track? _innertubeItemToTrack(Map<String, dynamic> item) {
+    final playlistData = item['playlistItemData'] as Map<String, dynamic>?;
+    final navVideoId =
+        ((item['navigationEndpoint'] as Map<String, dynamic>?)?['watchEndpoint']
+            as Map<String, dynamic>?)?['videoId'];
+    final videoId = (playlistData?['videoId'] ?? navVideoId ?? '').toString();
+    if (videoId.isEmpty) return null;
+
+    final flexColumns = (item['flexColumns'] as List<dynamic>?) ?? const [];
+    final title = _extractFlexColumnText(flexColumns, 0);
+    if (title.isEmpty) return null;
+
+    final subtitleRuns = _extractFlexColumnRuns(flexColumns, 1);
+    final parts = <String>[];
+    final current = StringBuffer();
+    for (final run in subtitleRuns) {
+      if (run == ' • ' || run == '•') {
+        final segment = current.toString().trim();
+        if (segment.isNotEmpty) parts.add(segment);
+        current.clear();
+      } else {
+        current.write(run);
+      }
+    }
+    final last = current.toString().trim();
+    if (last.isNotEmpty) parts.add(last);
+
+    Duration duration = Duration.zero;
+    if (parts.isNotEmpty) {
+      final parsed = _parseClockDuration(parts.last);
+      if (parsed != null) {
+        duration = parsed;
+        parts.removeLast();
+      }
+    }
+
+    // Filter out leading type labels like "Song" / "Video" if present.
+    if (parts.isNotEmpty &&
+        const {
+          'song',
+          'video',
+          'single',
+          'ep',
+        }.contains(parts.first.toLowerCase())) {
+      parts.removeAt(0);
+    }
+
+    final artist = parts.isNotEmpty ? parts.first : 'YouTube Music';
+    final album = parts.length > 1 ? parts[1] : 'YouTube Music';
+
+    final thumbs =
+        (((item['thumbnail']
+                        as Map<String, dynamic>?)?['musicThumbnailRenderer']
+                    as Map<String, dynamic>?)?['thumbnail']
+                as Map<String, dynamic>?)?['thumbnails']
+            as List<dynamic>?;
+    final thumbUrl = (thumbs?.lastOrNull as Map<String, dynamic>?)?['url']
+        ?.toString();
+
+    return Track(
+      id: videoId,
+      title: title,
+      artist: artist,
+      album: album,
+      duration: duration,
+      artworkUri: thumbUrl == null || thumbUrl.isEmpty
+          ? null
+          : Uri.tryParse(thumbUrl),
+      sourceId: 'ytmusic',
+      format: 'opus',
+    );
+  }
+
+  static List<String> _extractFlexColumnRuns(List<dynamic> columns, int index) {
+    if (index >= columns.length) return const [];
+    final col = columns[index] as Map<String, dynamic>?;
+    final renderer =
+        col?['musicResponsiveListItemFlexColumnRenderer']
+            as Map<String, dynamic>?;
+    final runs =
+        (renderer?['text'] as Map<String, dynamic>?)?['runs'] as List<dynamic>?;
+    if (runs == null) return const [];
+    return [
+      for (final run in runs.whereType<Map<String, dynamic>>())
+        if (run['text'] != null) run['text'].toString(),
+    ];
+  }
+
+  static String _extractFlexColumnText(List<dynamic> columns, int index) {
+    return _extractFlexColumnRuns(columns, index).join().trim();
+  }
+
+  static Duration? _parseClockDuration(String raw) {
+    final segments = raw.trim().split(':');
+    if (segments.length < 2 || segments.length > 3) return null;
+    final nums = [for (final s in segments) int.tryParse(s)];
+    if (nums.any((n) => n == null || n < 0)) return null;
+    if (nums.length == 2) {
+      return Duration(minutes: nums[0]!, seconds: nums[1]!);
+    }
+    return Duration(hours: nums[0]!, minutes: nums[1]!, seconds: nums[2]!);
+  }
+
+  static const List<Map<String, dynamic>> _innertubePlayerClients = [
+    {
+      'clientName': 'ANDROID_VR',
+      'clientVersion': '1.60.19',
+      'deviceMake': 'Oculus',
+      'deviceModel': 'Quest 3',
+      'androidSdkVersion': 32,
+      'osName': 'Android',
+      'osVersion': '12L',
+      'hl': 'en',
+      'gl': 'US',
+      'userAgent': 'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
+    },
+    {
+      'clientName': 'IOS',
+      'clientVersion': '19.45.4',
+      'deviceMake': 'Apple',
+      'deviceModel': 'iPhone16,2',
+      'osName': 'iPhone',
+      'osVersion': '18.1.0.22B83',
+      'hl': 'en',
+      'gl': 'US',
+      'userAgent': 'com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)',
+    },
+  ];
+
+  Future<ResolvedStream?> _resolveInnertubeStream(
+    String videoId, {
+    required Map<String, dynamic> client,
+    required AudioQuality preferred,
+  }) async {
+    final userAgent = client['userAgent']?.toString() ?? 'Mozilla/5.0';
+    final clientPayload = Map<String, dynamic>.from(client)
+      ..remove('userAgent');
+    final response = await _http.post(
+      Uri.parse(_innertubePlayerUrl),
+      headers: {'Content-Type': 'application/json', 'User-Agent': userAgent},
+      body: jsonEncode({
+        'context': {'client': clientPayload},
+        'videoId': videoId,
+        'contentCheckOk': true,
+        'racyCheckOk': true,
+      }),
+    );
+    if (response.statusCode != 200) return null;
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic>) return null;
+    final playability =
+        (decoded['playabilityStatus'] as Map<String, dynamic>?)?['status']
+            ?.toString();
+    if (playability != null && playability != 'OK') {
+      return null;
+    }
+    final streamingData = decoded['streamingData'] as Map<String, dynamic>?;
+    final formats =
+        (streamingData?['adaptiveFormats'] as List<dynamic>?) ?? const [];
+    final audioWithDirectUrl = formats
+        .whereType<Map<String, dynamic>>()
+        .where((f) {
+          final url = f['url']?.toString() ?? '';
+          final mime = (f['mimeType'] ?? '').toString();
+          return url.isNotEmpty && mime.startsWith('audio/');
+        })
+        .toList(growable: false);
+    if (audioWithDirectUrl.isEmpty) return null;
+    return _selectBestAudioStream(audioWithDirectUrl, preferred: preferred);
   }
 
   @override

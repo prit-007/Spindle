@@ -11,18 +11,27 @@ import 'package:app_ui/src/screens/cache_management_view.dart';
 import 'package:app_ui/src/screens/duplicate_review_view.dart';
 import 'package:app_ui/src/screens/fix_tags_review_view.dart';
 import 'package:app_ui/src/screens/privacy_dashboard_view.dart';
+import 'package:app_ui/src/screens/settings_subpages.dart';
 import 'package:app_ui/src/screens/smart_playlists_view.dart';
 import 'package:app_ui/src/theme/studio_dark_theme.dart';
 import 'package:app_ui/src/widgets/eq_panel.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/layout_editor_sheet.dart';
 import 'package:app_ui/src/widgets/library_folders_dialog.dart';
+import 'package:app_ui/src/widgets/studio_mood_painter.dart';
+import 'package:app_ui/src/widgets/studio_page_route.dart';
 
 class SettingsView extends StatefulWidget {
-  const SettingsView({required this.controller, this.onOpenPlugins, super.key});
+  const SettingsView({
+    required this.controller,
+    this.onOpenPlugins,
+    this.useHubLayout = false,
+    super.key,
+  });
 
   final PlayerController controller;
   final VoidCallback? onOpenPlugins;
+  final bool useHubLayout;
 
   @override
   State<SettingsView> createState() => _SettingsViewState();
@@ -80,6 +89,10 @@ class _SettingsViewState extends State<SettingsView> {
         final dsp = controller.dspProfile;
         final colors = context.theme.colors;
         final accent = controller.activeAccentColor(colors.primary);
+
+        if (widget.useHubLayout) {
+          return _buildHubView(context, colors, accent);
+        }
 
         return Center(
           child: ConstrainedBox(
@@ -160,6 +173,22 @@ class _SettingsViewState extends State<SettingsView> {
                             child: Text(
                               'AI: ${controller.trainedAiEvents} events learned',
                             ),
+                          ),
+                          FButton(
+                            key: const Key('settings_personalize_button'),
+                            size: FButtonSizeVariant.xs,
+                            mainAxisSize: MainAxisSize.min,
+                            variant: FButtonVariant.outline,
+                            prefix: Container(
+                              width: 10,
+                              height: 10,
+                              decoration: BoxDecoration(
+                                color: accent,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            onPress: () => _showPersonalizationSheet(context),
+                            child: const Text('Personalize'),
                           ),
                         ],
                       ),
@@ -1338,6 +1367,351 @@ class _SettingsViewState extends State<SettingsView> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildHubView(BuildContext context, FColors colors, Color accent) {
+    final q = _searchQuery.trim().toLowerCase();
+    final categories =
+        <
+          ({
+            String key,
+            IconData icon,
+            String title,
+            String subtitle,
+            String keywords,
+            WidgetBuilder pageBuilder,
+          })
+        >[
+          (
+            key: 'settings_hub_playback',
+            icon: FLucideIcons.slidersHorizontal,
+            title: 'Playback & DSP',
+            subtitle:
+                'Audio engine • bit-perfect, loudness, crossfade & 10-band EQ',
+            keywords: 'playback dsp audio eq equalizer loudness replaygain crossfade bit-perfect speed',
+            pageBuilder: (_) => PlaybackSettingsPage(controller: controller),
+          ),
+          (
+            key: 'settings_hub_appearance',
+            icon: FLucideIcons.palette,
+            title: 'Appearance & Mood',
+            subtitle:
+                'Moodwise track theme, accent swatches, and turntable platter',
+            keywords: 'appearance mood theme accent color swatch vinyl platter turntable name artwork',
+            pageBuilder: (_) => AppearanceSettingsPage(controller: controller),
+          ),
+          (
+            key: 'settings_hub_library',
+            icon: FLucideIcons.folderSearch,
+            title: 'Library & Folders',
+            subtitle:
+                '${controller.libraryFolders.length} included • ${controller.excludedFolders.length} excluded • Backup',
+            keywords:
+                'library folders exclude rescan refresh storage backup restore',
+            pageBuilder: (_) => LibrarySettingsPage(controller: controller),
+          ),
+          (
+            key: 'settings_hub_sources',
+            icon: FLucideIcons.plug,
+            title: 'Sources & Plugins',
+            subtitle:
+                '${controller.plugins.length} providers • Smart Replace failover',
+            keywords: 'sources plugins streaming smart replace fallback',
+            pageBuilder: (_) => SourcesSettingsPage(controller: controller),
+          ),
+          (
+            key: 'settings_hub_ai_layout',
+            icon: FLucideIcons.sparkles,
+            title: 'On-Device AI & Layout',
+            subtitle:
+                '${controller.trainedAiEvents} events • Home & Library sections',
+            keywords: 'ai intelligence layout home library customize',
+            pageBuilder: (_) => AiLayoutSettingsPage(controller: controller),
+          ),
+          (
+            key: 'settings_about_tile',
+            icon: FLucideIcons.info,
+            title: 'About & Diagnostics',
+            subtitle: 'Version, open-source licenses, diagnostics & logs',
+            keywords: 'about version licenses diagnostics logs',
+            pageBuilder: (_) => AboutView(controller: controller),
+          ),
+        ];
+    final visible = q.isEmpty
+        ? categories
+        : categories
+              .where(
+                (c) =>
+                    c.title.toLowerCase().contains(q) ||
+                    c.subtitle.toLowerCase().contains(q) ||
+                    c.keywords.contains(q),
+              )
+              .toList(growable: false);
+
+    return Center(
+      key: const Key('settings_hub_view'),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 960),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 96),
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: CustomPaint(
+                painter: StudioMoodWavePainter(
+                  accent: accent,
+                  seed: controller.currentTrack?.id.hashCode ?? 1,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Settings',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: colors.foreground,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Focused controls organized by studio domain.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colors.mutedForeground,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          FButton(
+                            key: const Key('settings_personalize_button'),
+                            size: FButtonSizeVariant.xs,
+                            mainAxisSize: MainAxisSize.min,
+                            variant: FButtonVariant.outline,
+                            prefix: Container(
+                              width: 10,
+                              height: 10,
+                              decoration: BoxDecoration(
+                                color: accent,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            onPress: () => _showPersonalizationSheet(context),
+                            child: const Text('Personalize'),
+                          ),
+                          FBadge(
+                            variant: FBadgeVariant.secondary,
+                            child: Text(controller.themePreset.label),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            FTextField(
+              key: const Key('settings_search_field'),
+              control: FTextFieldControl.managed(
+                controller: _searchController,
+                onChange: (value) => setState(() => _searchQuery = value.text),
+              ),
+              hint: 'Search settings categories...',
+              prefixBuilder: (context, style, variants) =>
+                  FTextField.prefixIconBuilder(
+                    context,
+                    style,
+                    variants,
+                    const Icon(FLucideIcons.search),
+                  ),
+            ),
+            const SizedBox(height: 16),
+            FTileGroup(
+              children: [
+                for (final item in visible)
+                  FTile(
+                    key: Key(item.key),
+                    prefix: Icon(item.icon, size: 18, color: accent),
+                    title: Text(item.title),
+                    subtitle: Text(item.subtitle),
+                    suffix: item.key == 'settings_hub_playback'
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              FBadge(
+                                variant: FBadgeVariant.secondary,
+                                child: const Text('Audio engine'),
+                              ),
+                              const SizedBox(width: 6),
+                              const Icon(FLucideIcons.chevronRight, size: 16),
+                            ],
+                          )
+                        : const Icon(FLucideIcons.chevronRight, size: 16),
+                    onPress: () => Navigator.of(context)
+                        .push(StudioPageRoute<void>(builder: item.pageBuilder)),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showPersonalizationSheet(BuildContext context) {
+    final controller = widget.controller;
+    return showFSheet<void>(
+      context: context,
+      side: FLayout.btt,
+      mainAxisMaxRatio: 0.78,
+      builder: (sheetCtx) => ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) {
+          final colors = context.theme.colors;
+          final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+          return GlassSurface(
+            key: const Key('settings_personalization_sheet'),
+            borderRadius: BorderRadius.circular(18),
+            opacity: 0.96,
+            padding: EdgeInsets.fromLTRB(20, 18, 20, 20 + bottomInset),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(FLucideIcons.sparkles, size: 18),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Personalize Studio',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: colors.foreground,
+                          ),
+                        ),
+                      ),
+                      FButton(
+                        size: FButtonSizeVariant.xs,
+                        mainAxisSize: MainAxisSize.min,
+                        variant: FButtonVariant.ghost,
+                        onPress: () => Navigator.of(sheetCtx).pop(),
+                        child: const Text('Done'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Accent color',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      for (final swatch in StudioAccentSwatch.all)
+                        GestureDetector(
+                          key: Key('accent_swatch_${swatch.key}'),
+                          onTap: () =>
+                              controller.setCustomAccentColor(swatch.color),
+                          child: Semantics(
+                            label: swatch.label,
+                            button: true,
+                            selected:
+                                controller.customAccentColor == swatch.color,
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 220),
+                              curve: Curves.easeOutCubic,
+                              width: 30,
+                              height: 30,
+                              decoration: BoxDecoration(
+                                color: swatch.color,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color:
+                                      controller.customAccentColor ==
+                                          swatch.color
+                                      ? colors.foreground
+                                      : colors.border,
+                                  width:
+                                      controller.customAccentColor ==
+                                          swatch.color
+                                      ? 2.5
+                                      : 1.0,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (controller.customAccentColor != null)
+                        FButton(
+                          size: FButtonSizeVariant.xs,
+                          mainAxisSize: MainAxisSize.min,
+                          variant: FButtonVariant.ghost,
+                          onPress: () => controller.setCustomAccentColor(null),
+                          child: const Text('Reset'),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Turntable platter finish',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final finish in VinylFinish.values)
+                        FButton(
+                          key: Key('vinyl_finish_${finish.key}'),
+                          size: FButtonSizeVariant.xs,
+                          mainAxisSize: MainAxisSize.min,
+                          variant: controller.vinylFinish == finish
+                              ? FButtonVariant.primary
+                              : FButtonVariant.outline,
+                          onPress: () => controller.setVinylFinish(finish),
+                          child: Text(finish.label),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  FTextField(
+                    key: const Key('listener_name_field'),
+                    control: FTextFieldControl.managed(
+                      initial: TextEditingValue(text: controller.listenerName),
+                      onChange: (value) =>
+                          controller.setListenerName(value.text),
+                    ),
+                    label: const Text('Listening room name'),
+                    hint: 'e.g. Alex (optional)',
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

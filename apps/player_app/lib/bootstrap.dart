@@ -329,7 +329,9 @@ Future<void> main() async {
 
   StorageUsageReport? lastStorageReport;
   final foldersFile = File('${supportDir.path}/library_folders.json');
+  final excludedFoldersFile = File('${supportDir.path}/excluded_folders.json');
   final libraryFolders = await _loadLibraryFolders(foldersFile);
+  final excludedFolders = await _loadLibraryFolders(excludedFoldersFile);
   final activeWatchers = <LibraryFolderWatcher>[];
   late final PlayerController controller;
   void restartWatchers() {
@@ -342,6 +344,7 @@ Future<void> main() async {
         onChange: () async {
           await _scanDeviceAndSync(
             scanRoots: List.of(libraryFolders),
+            excludedRoots: List.of(excludedFolders),
             libraryRepository: libraryRepository,
             coordinator: coordinator,
             controller: controller,
@@ -355,23 +358,39 @@ Future<void> main() async {
     }
   }
 
+  String normalizeFolderPath(String rawPath) {
+    var normalized = rawPath.trim();
+    final home =
+        Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
+    if (normalized.startsWith('~/') && home != null && home.isNotEmpty) {
+      normalized = '$home${normalized.substring(1)}';
+    } else if (normalized == '~' && home != null && home.isNotEmpty) {
+      normalized = home;
+    }
+    return normalized;
+  }
+
   controller = PlayerController(
     coordinator: coordinator,
     playlistRepository: playlistRepository,
     libraryFolders: libraryFolders,
+    excludedFolders: excludedFolders,
     onAddLibraryFolder: (rawPath) async {
-      var normalized = rawPath.trim();
-      final home =
-          Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
-      if (normalized.startsWith('~/') && home != null && home.isNotEmpty) {
-        normalized = '$home${normalized.substring(1)}';
-      } else if (normalized == '~' && home != null && home.isNotEmpty) {
-        normalized = home;
-      }
+      final normalized = normalizeFolderPath(rawPath);
       if (!libraryFolders.contains(normalized)) {
         libraryFolders.add(normalized);
         await _saveLibraryFolders(foldersFile, libraryFolders);
         restartWatchers();
+        await _scanDeviceAndSync(
+          scanRoots: List.of(libraryFolders),
+          excludedRoots: List.of(excludedFolders),
+          libraryRepository: libraryRepository,
+          coordinator: coordinator,
+          controller: controller,
+          restoredOk: true,
+        );
+        artworkBackfill.schedule();
+        unawaited(embeddingIndexer.indexMissing());
       }
       return List.of(libraryFolders);
     },
@@ -379,11 +398,50 @@ Future<void> main() async {
       libraryFolders.remove(path);
       await _saveLibraryFolders(foldersFile, libraryFolders);
       restartWatchers();
+      await _scanDeviceAndSync(
+        scanRoots: List.of(libraryFolders),
+        excludedRoots: List.of(excludedFolders),
+        libraryRepository: libraryRepository,
+        coordinator: coordinator,
+        controller: controller,
+        restoredOk: true,
+      );
       return List.of(libraryFolders);
+    },
+    onAddExcludedFolder: (rawPath) async {
+      final normalized = normalizeFolderPath(rawPath);
+      if (!excludedFolders.contains(normalized)) {
+        excludedFolders.add(normalized);
+        await _saveLibraryFolders(excludedFoldersFile, excludedFolders);
+        await _scanDeviceAndSync(
+          scanRoots: List.of(libraryFolders),
+          excludedRoots: List.of(excludedFolders),
+          libraryRepository: libraryRepository,
+          coordinator: coordinator,
+          controller: controller,
+          restoredOk: true,
+        );
+      }
+      return List.of(excludedFolders);
+    },
+    onRemoveExcludedFolder: (path) async {
+      excludedFolders.remove(path);
+      await _saveLibraryFolders(excludedFoldersFile, excludedFolders);
+      await _scanDeviceAndSync(
+        scanRoots: List.of(libraryFolders),
+        excludedRoots: List.of(excludedFolders),
+        libraryRepository: libraryRepository,
+        coordinator: coordinator,
+        controller: controller,
+        restoredOk: true,
+      );
+      return List.of(excludedFolders);
     },
     onBrowseLibraryFolder:
         Platform.isLinux || Platform.isMacOS || Platform.isWindows
         ? _browseNativeMusicFolder
+        : Platform.isAndroid
+        ? () => _mediaScannerChannel.invokeMethod<String>('pickMusicFolder')
         : null,
     libraryTracks: PlayerController.demoLibrary,
     libraryRepository: libraryRepository,
@@ -732,6 +790,7 @@ Future<void> main() async {
     onRescanLibrary: () async {
       await _scanDeviceAndSync(
         scanRoots: List.of(libraryFolders),
+        excludedRoots: List.of(excludedFolders),
         libraryRepository: libraryRepository,
         coordinator: coordinator,
         controller: controller,
@@ -799,6 +858,7 @@ Future<void> main() async {
       thumbnailCache: thumbnailCache,
       artworkBackfill: artworkBackfill,
       libraryFolders: libraryFolders,
+      excludedFolders: excludedFolders,
       restartWatchers: restartWatchers,
     ),
   );
@@ -878,6 +938,7 @@ Future<void> _initializeBackground({
   required ThumbnailCache thumbnailCache,
   required ArtworkBackfillScheduler artworkBackfill,
   required List<String> libraryFolders,
+  required List<String> excludedFolders,
   required void Function() restartWatchers,
 }) async {
   try {
@@ -1061,6 +1122,7 @@ Future<void> _initializeBackground({
 
   await _scanDeviceAndSync(
     scanRoots: List.of(libraryFolders),
+    excludedRoots: List.of(excludedFolders),
     libraryRepository: libraryRepository,
     coordinator: coordinator,
     controller: controller,
@@ -1072,11 +1134,46 @@ Future<void> _initializeBackground({
   unawaited(embeddingIndexer.indexMissing());
 }
 
+bool _isPathWithinAny(String filePath, List<String> roots) {
+  final normalizedFile = Platform.isWindows
+      ? filePath.toLowerCase().replaceAll('\\', '/')
+      : filePath;
+  for (final root in roots) {
+    var normalizedRoot = Platform.isWindows
+        ? root.trim().toLowerCase().replaceAll('\\', '/')
+        : root.trim();
+    if (normalizedRoot.isEmpty) continue;
+    if (normalizedRoot.endsWith('/')) {
+      normalizedRoot = normalizedRoot.substring(0, normalizedRoot.length - 1);
+    }
+    if (normalizedFile == normalizedRoot ||
+        normalizedFile.startsWith('$normalizedRoot/')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool _isTrackInExcludedFolder(Track track, List<String> excludedRoots) {
+  if (excludedRoots.isEmpty) return false;
+  final uri = track.uri;
+  if (uri == null || uri.scheme != 'file') return false;
+  return _isPathWithinAny(uri.toFilePath(), excludedRoots);
+}
+
+bool _matchesScanRoots(Track track, List<String> scanRoots) {
+  if (scanRoots.isEmpty) return true;
+  final uri = track.uri;
+  if (uri == null || uri.scheme != 'file') return false;
+  return _isPathWithinAny(uri.toFilePath(), scanRoots);
+}
+
 /// Attempts to load the native `audio_indexer` library from known locations.
 ///
 /// Returns null if the library cannot be found or loaded.
 Future<void> _scanDeviceAndSync({
   required List<String> scanRoots,
+  List<String> excludedRoots = const <String>[],
   required DriftLibraryRepository libraryRepository,
   required PlaybackCoordinator coordinator,
   required PlayerController controller,
@@ -1106,10 +1203,18 @@ Future<void> _scanDeviceAndSync({
         }
       }
 
+      final isDesktop =
+          Platform.isLinux || Platform.isMacOS || Platform.isWindows;
       final allTracks = (await libraryRepository.allTracks())
-          .where((t) => t.uri != null && !t.uri!.path.startsWith('/demo/'))
+          .where(
+            (t) =>
+                t.uri != null &&
+                !t.uri!.path.startsWith('/demo/') &&
+                !_isTrackInExcludedFolder(t, excludedRoots) &&
+                (!isDesktop || _matchesScanRoots(t, scanRoots)),
+          )
           .toList();
-      if (allTracks.isNotEmpty) {
+      if (allTracks.isNotEmpty || (isDesktop && scanRoots.isNotEmpty)) {
         controller.setLibraryTracks(allTracks);
         final currentQueue = coordinator.queue.snapshot.tracks;
         final onSamplesOrDemo =
@@ -1171,16 +1276,26 @@ Future<void> _scanDeviceAndSync({
     debugPrint('Background directory scan failed: $error');
   }
 
-  if (scannedTracks.isNotEmpty) {
-    for (final chunk in _batch(scannedTracks, _upsertBatchSize)) {
+  final filteredScanned = scannedTracks
+      .where((t) => !_isTrackInExcludedFolder(t, excludedRoots))
+      .toList(growable: false);
+  if (filteredScanned.isNotEmpty) {
+    for (final chunk in _batch(filteredScanned, _upsertBatchSize)) {
       await libraryRepository.upsertTracks(chunk);
     }
   }
 
+  final isDesktop = Platform.isLinux || Platform.isMacOS || Platform.isWindows;
   final allTracks = (await libraryRepository.allTracks())
-      .where((t) => t.uri != null && !t.uri!.path.startsWith('/demo/'))
+      .where(
+        (t) =>
+            t.uri != null &&
+            !t.uri!.path.startsWith('/demo/') &&
+            !_isTrackInExcludedFolder(t, excludedRoots) &&
+            (!isDesktop || _matchesScanRoots(t, scanRoots)),
+      )
       .toList();
-  if (allTracks.isNotEmpty) {
+  if (allTracks.isNotEmpty || (isDesktop && scanRoots.isNotEmpty)) {
     controller.setLibraryTracks(allTracks);
     if (!restoredOk) {
       final currentQueue = coordinator.queue.snapshot.tracks;

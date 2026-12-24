@@ -548,6 +548,7 @@ class _AdaptiveShellState extends State<AdaptiveShell>
       _ => SettingsView(
         controller: widget.controller,
         onOpenPlugins: _openPlugins,
+        useHubLayout: true,
       ),
     };
   }

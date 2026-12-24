@@ -1,11 +1,15 @@
 package com.devparadise.spindle
 
 import android.Manifest
+import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.media.MediaMetadataRetriever
 import android.os.Build
+import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.view.Display
 import androidx.core.app.ActivityCompat
@@ -19,7 +23,9 @@ import java.util.concurrent.Executors
 class MainActivity : AudioServiceFragmentActivity() {
     private val channelName = "com.devparadise.spindle/media_scanner"
     private val permissionRequestCode = 4102
+    private val folderPickerRequestCode = 4103
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private var pendingFolderResult: MethodChannel.Result? = null
     private val ioExecutor = Executors.newSingleThreadExecutor()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -29,6 +35,7 @@ class MainActivity : AudioServiceFragmentActivity() {
                 when (call.method) {
                     "requestAudioPermission" -> handleRequestPermission(result)
                     "queryMediaStoreAudio" -> handleQueryMediaStore(result)
+                    "pickMusicFolder" -> handlePickMusicFolder(result)
                     "moveTaskToBack" -> {
                         moveTaskToBack(true)
                         result.success(null)
@@ -94,6 +101,43 @@ class MainActivity : AudioServiceFragmentActivity() {
             pendingPermissionResult?.success(granted)
             pendingPermissionResult = null
         }
+    }
+
+    private fun handlePickMusicFolder(result: MethodChannel.Result) {
+        if (pendingFolderResult != null) {
+            result.success(null)
+            return
+        }
+        pendingFolderResult = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, folderPickerRequestCode)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != folderPickerRequestCode) return
+        val result = pendingFolderResult
+        pendingFolderResult = null
+        if (result == null) return
+        if (resultCode != Activity.RESULT_OK || data?.data == null) {
+            result.success(null)
+            return
+        }
+        val treeUri = data.data!!
+        val docId = DocumentsContract.getTreeDocumentId(treeUri)
+        val parts = docId.split(":", limit = 2)
+        val resolvedPath = if (parts.size == 2 && parts[0] == "primary") {
+            val root = Environment.getExternalStorageDirectory().absolutePath
+            if (parts[1].isEmpty()) root else "$root/${parts[1]}"
+        } else if (parts.size == 2) {
+            "/storage/${parts[0]}/${parts[1]}"
+        } else {
+            null
+        }
+        result.success(resolvedPath)
     }
 
     private fun handleQueryMediaStore(result: MethodChannel.Result) {
