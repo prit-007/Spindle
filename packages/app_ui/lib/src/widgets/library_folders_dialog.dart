@@ -28,6 +28,7 @@ class LibraryFoldersDialog extends StatefulWidget {
 class _LibraryFoldersDialogState extends State<LibraryFoldersDialog> {
   final TextEditingController _pathController = TextEditingController();
   bool _busy = false;
+  bool _showExcluded = false;
   String? _status;
 
   PlayerController get controller => widget.controller;
@@ -46,10 +47,18 @@ class _LibraryFoldersDialogState extends State<LibraryFoldersDialog> {
       _status = null;
     });
     try {
-      await controller.addLibraryFolder(path);
+      if (_showExcluded) {
+        await controller.addExcludedFolder(path);
+      } else {
+        await controller.addLibraryFolder(path);
+      }
       _pathController.clear();
       if (mounted) {
-        setState(() => _status = 'Added folder and refreshed scan list.');
+        setState(
+          () => _status = _showExcluded
+              ? 'Excluded folder added. Rescan to apply.'
+              : 'Added folder and refreshed scan list.',
+        );
       }
     } on Object catch (error) {
       if (mounted) {
@@ -68,9 +77,18 @@ class _LibraryFoldersDialogState extends State<LibraryFoldersDialog> {
     try {
       final picked = await controller.browseLibraryFolder();
       if (picked != null && picked.trim().isNotEmpty) {
-        await controller.addLibraryFolder(picked.trim());
+        final trimmed = picked.trim();
+        if (_showExcluded) {
+          await controller.addExcludedFolder(trimmed);
+        } else {
+          await controller.addLibraryFolder(trimmed);
+        }
         if (mounted) {
-          setState(() => _status = 'Added "$picked".');
+          setState(
+            () => _status = _showExcluded
+                ? 'Excluded "$picked".'
+                : 'Added "$picked".',
+          );
         }
       }
     } on Object catch (error) {
@@ -88,7 +106,11 @@ class _LibraryFoldersDialogState extends State<LibraryFoldersDialog> {
       _status = null;
     });
     try {
-      await controller.removeLibraryFolder(path);
+      if (_showExcluded) {
+        await controller.removeExcludedFolder(path);
+      } else {
+        await controller.removeLibraryFolder(path);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -119,7 +141,9 @@ class _LibraryFoldersDialogState extends State<LibraryFoldersDialog> {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        final folders = controller.libraryFolders;
+        final folders = _showExcluded
+            ? controller.excludedFolders
+            : controller.libraryFolders;
         return Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520, maxHeight: 540),
@@ -161,13 +185,51 @@ class _LibraryFoldersDialogState extends State<LibraryFoldersDialog> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Local folders scanned and watched for audio files on this device.',
+                        _showExcluded
+                            ? 'Folders and subfolders skipped when scanning your music library.'
+                            : 'Local folders scanned and watched for audio files on this device.',
                         style: TextStyle(
                           fontSize: 12,
                           color: colors.mutedForeground,
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          FButton(
+                            key: const Key('folders_tab_included'),
+                            size: FButtonSizeVariant.xs,
+                            mainAxisSize: MainAxisSize.min,
+                            variant: !_showExcluded
+                                ? FButtonVariant.primary
+                                : FButtonVariant.outline,
+                            onPress: () => setState(() {
+                              _showExcluded = false;
+                              _status = null;
+                            }),
+                            child: Text(
+                              'Included (${controller.libraryFolders.length})',
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          FButton(
+                            key: const Key('folders_tab_excluded'),
+                            size: FButtonSizeVariant.xs,
+                            mainAxisSize: MainAxisSize.min,
+                            variant: _showExcluded
+                                ? FButtonVariant.primary
+                                : FButtonVariant.outline,
+                            onPress: () => setState(() {
+                              _showExcluded = true;
+                              _status = null;
+                            }),
+                            child: Text(
+                              'Excluded (${controller.excludedFolders.length})',
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
                       Row(
                         children: [
                           Expanded(
@@ -217,7 +279,9 @@ class _LibraryFoldersDialogState extends State<LibraryFoldersDialog> {
                                   vertical: 16,
                                 ),
                                 child: Text(
-                                  'No folders configured yet.',
+                                  _showExcluded
+                                      ? 'No excluded folders configured.'
+                                      : 'No folders configured yet.',
                                   style: TextStyle(
                                     fontSize: 13,
                                     color: colors.mutedForeground,

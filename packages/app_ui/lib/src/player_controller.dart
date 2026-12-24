@@ -52,6 +52,12 @@ final class PlayerController extends ChangeNotifier {
     this.onAddLibraryFolder,
     this.onRemoveLibraryFolder,
     this.onBrowseLibraryFolder,
+    List<String>? excludedFolders,
+    this.onAddExcludedFolder,
+    this.onRemoveExcludedFolder,
+    String listenerName = '',
+    this._customAccentColor,
+    this._vinylFinish = VinylFinish.pressedVinyl,
     this.artworkFetcher,
     this.pluginsProvider,
     this.onTogglePlugin,
@@ -132,7 +138,11 @@ final class PlayerController extends ChangeNotifier {
        ),
        _libraryFolders = List<String>.unmodifiable(
          libraryFolders ?? const <String>[],
-       ) {
+       ),
+       _excludedFolders = List<String>.unmodifiable(
+         excludedFolders ?? const <String>[],
+       ),
+       _listenerName = listenerName.trim() {
     _smartPlaylists
       ..clear()
       ..addAll(initialSmartPlaylists ?? const <SmartPlaylist>[]);
@@ -284,6 +294,9 @@ final class PlayerController extends ChangeNotifier {
   final Future<List<String>> Function(String path)? onRemoveLibraryFolder;
   final Future<String?> Function()? onBrowseLibraryFolder;
   List<String> _libraryFolders = const <String>[];
+  final Future<List<String>> Function(String path)? onAddExcludedFolder;
+  final Future<List<String>> Function(String path)? onRemoveExcludedFolder;
+  List<String> _excludedFolders = const <String>[];
   final Future<Uri?> Function(Track track)? artworkFetcher;
   final List<({PluginManifest manifest, bool enabled})> Function()?
   pluginsProvider;
@@ -435,6 +448,13 @@ final class PlayerController extends ChangeNotifier {
   double _volume = 1.0;
   bool _muted = false;
   PlayerThemePreset _themePreset = PlayerThemePreset.metrolist;
+  String _listenerName = '';
+  Color? _customAccentColor;
+  VinylFinish _vinylFinish = VinylFinish.pressedVinyl;
+
+  String get listenerName => _listenerName;
+  Color? get customAccentColor => _customAccentColor;
+  VinylFinish get vinylFinish => _vinylFinish;
   LibrarySortMode _librarySortMode = LibrarySortMode.title;
   String? _librarySourceFilter;
   final Set<String> _libraryFormatFilters = <String>{};
@@ -2080,7 +2100,7 @@ final class PlayerController extends ChangeNotifier {
   Color activeAccentColor(Color fallback) {
     final track = currentTrack;
     if (track == null) {
-      return fallback;
+      return _customAccentColor ?? fallback;
     }
     if (track.dominantColor != null) {
       return Color(track.dominantColor!);
@@ -2090,7 +2110,9 @@ final class PlayerController extends ChangeNotifier {
     // decode, and sample the (much cheaper) cached thumbnail when available.
     final art = resolvedArtworkUri(track);
     if (art == null) {
-      return fallback;
+      return _dynamicAccentEnabled
+          ? _moodAccentForTrack(track)
+          : (_customAccentColor ?? fallback);
     }
     final cached = _artworkPalette.cached(art);
     if (cached != null) {
@@ -2112,6 +2134,40 @@ final class PlayerController extends ChangeNotifier {
     return fallback;
   }
 
+  static Color _moodAccentForTrack(Track track) {
+    final text = '${track.genre ?? ''} ${track.album ?? ''} ${track.title}'
+        .toLowerCase();
+    if (text.contains('chill') ||
+        text.contains('ambient') ||
+        text.contains('lofi') ||
+        text.contains('lo-fi') ||
+        text.contains('sleep')) {
+      return const Color(0xFF38BDF8);
+    }
+    if (text.contains('jazz') ||
+        text.contains('acoustic') ||
+        text.contains('classical') ||
+        text.contains('piano') ||
+        text.contains('folk')) {
+      return const Color(0xFF818CF8);
+    }
+    if (text.contains('rock') ||
+        text.contains('metal') ||
+        text.contains('punk') ||
+        text.contains('crimson')) {
+      return const Color(0xFFF43F5E);
+    }
+    if (text.contains('electronic') ||
+        text.contains('synth') ||
+        text.contains('dance') ||
+        text.contains('edm')) {
+      return const Color(0xFF34D399);
+    }
+    final palette = StudioAccentSwatch.all;
+    final hash = (track.album ?? track.artist).hashCode.abs();
+    return palette[hash % palette.length].color;
+  }
+
   void setBlurAmbientBackdrop(bool enabled) {
     if (_blurAmbientBackdrop == enabled) {
       return;
@@ -2131,12 +2187,18 @@ final class PlayerController extends ChangeNotifier {
     _previousVolume = clamped;
     _volume = clamped;
     _muted = clamped == 0.0;
+    if (_coordinator != null) {
+      unawaited(_coordinator.engine.setVolume(_muted ? 0.0 : _volume));
+    }
     _notify();
   }
 
   void toggleMute() {
     _muted = !_muted;
     logger.info('Audio: mute ${_muted ? 'on' : 'off'}');
+    if (_coordinator != null) {
+      unawaited(_coordinator.engine.setVolume(_muted ? 0.0 : _volume));
+    }
     _notify();
   }
 
@@ -2147,6 +2209,26 @@ final class PlayerController extends ChangeNotifier {
     logger.info('Appearance: theme set to ${preset.label}');
     _themePreset = preset;
     unawaited(onSaveUiPrefs?.call(_themePreset, _blurAmbientBackdrop));
+    _notify();
+  }
+
+  void setCustomAccentColor(Color? color) {
+    if (_customAccentColor == color) return;
+    _customAccentColor = color;
+    _notify();
+  }
+
+  void setVinylFinish(VinylFinish finish) {
+    if (_vinylFinish == finish) return;
+    logger.info('Appearance: vinyl finish set to ${finish.label}');
+    _vinylFinish = finish;
+    _notify();
+  }
+
+  void setListenerName(String name) {
+    final trimmed = name.trim();
+    if (_listenerName == trimmed) return;
+    _listenerName = trimmed;
     _notify();
   }
 
@@ -2342,8 +2424,13 @@ final class PlayerController extends ChangeNotifier {
 
   List<String> get libraryFolders => List.unmodifiable(_libraryFolders);
 
+  List<String> get excludedFolders => List.unmodifiable(_excludedFolders);
+
   bool get canManageLibraryFolders =>
       onAddLibraryFolder != null && onRemoveLibraryFolder != null;
+
+  bool get canManageExcludedFolders =>
+      onAddExcludedFolder != null && onRemoveExcludedFolder != null;
 
   bool get canBrowseLibraryFolder => onBrowseLibraryFolder != null;
 
@@ -2376,6 +2463,31 @@ final class PlayerController extends ChangeNotifier {
     logger.info('Library: removing music folder');
     final updated = await cb(path);
     _libraryFolders = List<String>.unmodifiable(updated);
+    _notify();
+  }
+
+  void setExcludedFolders(List<String> folders) {
+    _excludedFolders = List<String>.unmodifiable(folders);
+    _notify();
+  }
+
+  Future<void> addExcludedFolder(String path) async {
+    final trimmed = path.trim();
+    if (trimmed.isEmpty) return;
+    final cb = onAddExcludedFolder;
+    if (cb == null) return;
+    logger.info('Library: adding excluded folder');
+    final updated = await cb(trimmed);
+    _excludedFolders = List<String>.unmodifiable(updated);
+    _notify();
+  }
+
+  Future<void> removeExcludedFolder(String path) async {
+    final cb = onRemoveExcludedFolder;
+    if (cb == null) return;
+    logger.info('Library: removing excluded folder');
+    final updated = await cb(path);
+    _excludedFolders = List<String>.unmodifiable(updated);
     _notify();
   }
 

@@ -28,6 +28,7 @@ void main() {
               ],
             }),
             200,
+            headers: const {'content-type': 'application/json; charset=utf-8'},
           );
         });
 
@@ -70,6 +71,7 @@ void main() {
               ],
             }),
             200,
+            headers: const {'content-type': 'application/json; charset=utf-8'},
           );
         });
 
@@ -157,5 +159,194 @@ void main() {
         expect(results.first.title, 'Mirrored Song');
       },
     );
+
+    test('searchTracks uses YouTube Music InnerTube WEB_REMIX when allowlisted', () async {
+      final mockClient = MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.host, 'music.youtube.com');
+        expect(request.url.path, '/youtubei/v1/search');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['query'], 'nightcall');
+        expect(
+          (body['context'] as Map<String, dynamic>)['client']['clientName'],
+          'WEB_REMIX',
+        );
+        return http.Response(
+          jsonEncode({
+            'contents': {
+              'tabbedSearchResultsRenderer': {
+                'tabs': [
+                  {
+                    'tabRenderer': {
+                      'content': {
+                        'sectionListRenderer': {
+                          'contents': [
+                            {
+                              'musicShelfRenderer': {
+                                'contents': [
+                                  {
+                                    'musicResponsiveListItemRenderer': {
+                                      'playlistItemData': {
+                                        'videoId': 'MV_3Dpw-BRY',
+                                      },
+                                      'thumbnail': {
+                                        'musicThumbnailRenderer': {
+                                          'thumbnail': {
+                                            'thumbnails': [
+                                              {
+                                                'url': 'https://lh3.googleusercontent.com/small.jpg',
+                                                'width': 60,
+                                              },
+                                              {
+                                                'url': 'https://lh3.googleusercontent.com/large.jpg',
+                                                'width': 544,
+                                              },
+                                            ],
+                                          },
+                                        },
+                                      },
+                                      'flexColumns': [
+                                        {
+                                          'musicResponsiveListItemFlexColumnRenderer':
+                                              {
+                                                'text': {
+                                                  'runs': [
+                                                    {'text': 'Nightcall'},
+                                                  ],
+                                                },
+                                              },
+                                        },
+                                        {
+                                          'musicResponsiveListItemFlexColumnRenderer':
+                                              {
+                                                'text': {
+                                                  'runs': [
+                                                    {'text': 'Kavinsky'},
+                                                    {'text': ' • '},
+                                                    {'text': 'OutRun'},
+                                                    {'text': ' • '},
+                                                    {'text': '4:18'},
+                                                  ],
+                                                },
+                                              },
+                                        },
+                                      ],
+                                    },
+                                  },
+                                ],
+                              },
+                            },
+                          ],
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          }),
+          200,
+          headers: const {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+
+      final plugin = YtMusicPlugin(
+        httpClient: AllowlistedHttpClient(
+          allowedDomains: const {
+            'music.youtube.com',
+            'www.youtube.com',
+            'pipedapi.kavin.rocks',
+          },
+          inner: mockClient,
+        ),
+      );
+
+      final tracks = await plugin.searchTracks('nightcall');
+      expect(tracks, hasLength(1));
+      final track = tracks.first;
+      expect(track.id, 'MV_3Dpw-BRY');
+      expect(track.title, 'Nightcall');
+      expect(track.artist, 'Kavinsky');
+      expect(track.album, 'OutRun');
+      expect(track.duration, const Duration(minutes: 4, seconds: 18));
+      expect(
+        track.artworkUri.toString(),
+        'https://lh3.googleusercontent.com/large.jpg',
+      );
+      expect(track.sourceId, 'ytmusic');
+    });
+
+    test('resolveStream uses InnerTube ANDROID_VR then falls back to IOS and Piped', () async {
+      final clientsTried = <String>[];
+      final mockClient = MockClient((request) async {
+        if (request.url.host == 'www.youtube.com' &&
+            request.url.path == '/youtubei/v1/player') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final clientName =
+              ((body['context'] as Map<String, dynamic>)['client']
+                      as Map<String, dynamic>)['clientName']
+                  as String;
+          clientsTried.add(clientName);
+          if (clientName == 'ANDROID_VR') {
+            return http.Response(
+              jsonEncode({
+                'playabilityStatus': {'status': 'LOGIN_REQUIRED'},
+              }),
+              200,
+            );
+          }
+          return http.Response(
+            jsonEncode({
+              'playabilityStatus': {'status': 'OK'},
+              'streamingData': {
+                'adaptiveFormats': [
+                  {
+                    'itag': 18,
+                    'mimeType': 'video/mp4; codecs="avc1.42001E, mp4a.40.2"',
+                    'bitrate': 500000,
+                    'url': 'https://rr1.googlevideo.com/video.mp4',
+                  },
+                  {
+                    'itag': 249,
+                    'mimeType': 'audio/webm; codecs="opus"',
+                    'bitrate': 54000,
+                    'url': 'https://rr1.googlevideo.com/low.webm',
+                  },
+                  {
+                    'itag': 251,
+                    'mimeType': 'audio/webm; codecs="opus"',
+                    'bitrate': 142000,
+                    'url': 'https://rr1.googlevideo.com/high.webm',
+                  },
+                ],
+              },
+            }),
+            200,
+            headers: const {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response('unexpected', 500);
+      });
+
+      final plugin = YtMusicPlugin(
+        httpClient: AllowlistedHttpClient(
+          allowedDomains: const {
+            'music.youtube.com',
+            'www.youtube.com',
+            'pipedapi.kavin.rocks',
+          },
+          inner: mockClient,
+        ),
+      );
+
+      final resolved = await plugin.resolveStream(
+        'MV_3Dpw-BRY',
+        preferred: AudioQuality.high,
+      );
+      expect(clientsTried, ['ANDROID_VR', 'IOS']);
+      expect(resolved.url.toString(), 'https://rr1.googlevideo.com/high.webm');
+      expect(resolved.codec, 'opus');
+      expect(resolved.bitrateKbps, 142);
+    });
   });
 }

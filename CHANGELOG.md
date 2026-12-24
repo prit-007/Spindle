@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-24
+
+### Added
+- **YouTube InnerTube Streaming**: `YtMusicPlugin` now queries YouTube Music `WEB_REMIX` for search and `ANDROID_VR` / `IOS` for direct audio stream resolution before falling back to Piped/Invidious mirrors
+- **Desktop 3-Panel Now Playing**: Widescreen (`>= 1360dp`) renders a 3-panel console (`Up Next` | `Stage` | `Lyrics & Info`) alongside the full-width transport bar
+- **Live Radio Broadcast Stage**: Dedicated `RadioBroadcastStage` with FM/DAB tuner dial, `ON AIR` indicator, frequency readout, and equalizer bars for live radio streams
+- **Included & Excluded Music Folders**: `LibraryFoldersDialog` now supports Included & Excluded folder tabs, Android `ACTION_OPEN_DOCUMENT_TREE` folder picking, immediate desktop folder rescanning, and visible **Refresh** / **Folders** buttons in `LibraryView`
+- **Windows FLAC Metadata & Cover Art Extraction**: Pure-Dart `FlacMetadataReader` (`STREAMINFO`, `VORBIS_COMMENT`, `PICTURE`) wired into `library_scanner.dart` plus executable-directory `audio_indexer.dll` discovery
+- **Studio Personalization & Moodwise Theme**: Custom accent swatches, turntable platter finishes (`Pressed Vinyl`, `Brushed Gunmetal`, `Clear Disc`), personalized Listening Room header, smooth moodwise theme color transitions, `StudioPageRoute` transitions, and `StudioMoodWavePainter`
+- **Settings Hub & Sub-Pages**: Clean `SettingsView` hub navigating to dedicated `PlaybackSettingsPage`, `AppearanceSettingsPage`, `LibrarySettingsPage`, `SourcesSettingsPage`, and `AiLayoutSettingsPage`
+- **Karaoke Countdown & Adaptive Waving Progress**: Live intro, interlude, and outro countdown progress bars in `LyricsView` (replacing Focus mode) and horizontal/vertical `AdaptiveWavingProgressBar`
+
+### Fixed
+- `PlaybackCoordinator` no longer throws `Bad state: Track <id> has no resolvable URI.` when advancing, swiping, or auto-completing onto an uncached online track
+- Desktop mini-player island volume slider and mute toggle now forward volume changes to `AudioEngine`
+- `SearchView` online search debouncing, inline error + Retry action, and 1-tap queue button
+
 ## [1.1.1] - 2026-12-24
 
 ### Added

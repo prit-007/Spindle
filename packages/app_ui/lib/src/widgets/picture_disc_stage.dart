@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
+import 'package:app_ui/src/theme/studio_dark_theme.dart';
 import 'package:app_ui/src/widgets/shared_artwork_hero.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
 
@@ -20,6 +21,7 @@ class PictureDiscStage extends StatefulWidget {
     required this.progress,
     required this.accentColor,
     required this.onScrubDeltaSeconds,
+    this.vinylFinish = VinylFinish.pressedVinyl,
     this.thumbnailUri,
     this.sourceId,
     this.trackId,
@@ -36,6 +38,7 @@ class PictureDiscStage extends StatefulWidget {
   final bool isPlaying;
   final double progress;
   final Color accentColor;
+  final VinylFinish vinylFinish;
   final ValueChanged<double> onScrubDeltaSeconds;
 
   @override
@@ -214,7 +217,11 @@ class _PictureDiscStageState extends State<PictureDiscStage>
                             borderRadius: discSize / 2,
                             active: widget.isPlaying,
                           ),
-                        const CustomPaint(painter: _VinylGroovesPainter()),
+                        CustomPaint(
+                          painter: _VinylGroovesPainter(
+                            finish: widget.vinylFinish,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -301,7 +308,9 @@ class _PictureDiscStageState extends State<PictureDiscStage>
 }
 
 class _VinylGroovesPainter extends CustomPainter {
-  const _VinylGroovesPainter();
+  const _VinylGroovesPainter({this.finish = VinylFinish.pressedVinyl});
+
+  final VinylFinish finish;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -309,20 +318,36 @@ class _VinylGroovesPainter extends CustomPainter {
     final maxR = size.width / 2;
     final minR = maxR * 0.24;
 
+    if (finish == VinylFinish.brushedGunmetal) {
+      canvas.drawCircle(center, maxR, Paint()..color = const Color(0x281B1E26));
+    }
+
     final rimPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.0
-      ..color = const Color(0x55000000);
+      ..strokeWidth = finish == VinylFinish.clearPictureDisc ? 2.0 : 3.2
+      ..color = switch (finish) {
+        VinylFinish.pressedVinyl => const Color(0x55000000),
+        VinylFinish.brushedGunmetal => const Color(0x889499A6),
+        VinylFinish.clearPictureDisc => const Color(0x44FFFFFF),
+      };
     canvas.drawCircle(center, maxR - 1.5, rimPaint);
 
     final groovePaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.65
-      ..color = const Color(0x18FFFFFF);
+      ..color = switch (finish) {
+        VinylFinish.pressedVinyl => const Color(0x18FFFFFF),
+        VinylFinish.brushedGunmetal => const Color(0x28D4D8E0),
+        VinylFinish.clearPictureDisc => const Color(0x0DFFFFFF),
+      };
     final shadowGroovePaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.65
-      ..color = const Color(0x22000000);
+      ..color = switch (finish) {
+        VinylFinish.pressedVinyl => const Color(0x22000000),
+        VinylFinish.brushedGunmetal => const Color(0x30000000),
+        VinylFinish.clearPictureDisc => const Color(0x10000000),
+      };
 
     var index = 0;
     for (var r = minR; r < maxR - 4; r += 3.5) {
@@ -336,7 +361,8 @@ class _VinylGroovesPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _VinylGroovesPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _VinylGroovesPainter oldDelegate) =>
+      oldDelegate.finish != finish;
 }
 
 class _TonearmPainter extends CustomPainter {

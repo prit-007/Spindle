@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'flac_metadata_reader.dart';
+
 /// Audio file extensions the scanner indexes locally.
 const Set<String> _audioExtensions = {
   'flac',
@@ -177,20 +179,28 @@ Future<void> scanDirectory(
       final segments = path.split(Platform.pathSeparator);
       final fileName = segments.last;
       final dot = fileName.lastIndexOf('.');
-      final title = dot < 0 ? fileName : fileName.substring(0, dot);
+      final fallbackTitle = dot < 0 ? fileName : fileName.substring(0, dot);
+      final flacMeta = ext == 'flac'
+          ? await FlacMetadataReader.read(entity)
+          : null;
 
       pending.add({
         'id': path,
         'sourceId': 'local',
-        'title': title,
-        'artist': 'Unknown Artist',
-        'album': null,
+        'title': flacMeta?.title ?? fallbackTitle,
+        'artist': flacMeta?.artist ?? 'Unknown Artist',
+        'album': flacMeta?.album,
+        'genre': flacMeta?.genre,
+        'year': flacMeta?.year,
+        'trackNumber': flacMeta?.trackNumber,
+        'discNumber': flacMeta?.discNumber,
+        'sampleRate': flacMeta?.sampleRate,
         'format': ext.toUpperCase(),
-        'durationMs': 0,
+        'durationMs': flacMeta?.durationMs ?? 0,
         'mtimeMs': stat.modified.millisecondsSinceEpoch,
         'byteSize': stat.size,
         'uri': uri.toString(),
-        'artworkUri': null,
+        'artworkUri': flacMeta?.artworkUri,
         'isExplicit': false,
         'waveformPeaks': null,
       });

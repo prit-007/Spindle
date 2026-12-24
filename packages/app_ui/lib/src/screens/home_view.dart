@@ -147,6 +147,14 @@ class _HomeViewState extends State<HomeView> {
                 if (isSmallLibrary) ...[
                   _smallLibraryCard(context),
                 ] else ...[
+                  _heroStage(
+                    context,
+                    featuredTrack:
+                        widget.controller.currentTrack ??
+                        (recent.isNotEmpty ? recent.first : tracks.first),
+                    wide: wide || isCompactLandscape,
+                  ),
+                  const SizedBox(height: 20),
                   _sectionLabel(context, 'Recently Played'),
                   const SizedBox(height: 10),
                   _recentlyPlayedShelf(
@@ -224,7 +232,9 @@ class _HomeViewState extends State<HomeView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Listen',
+                  widget.controller.listenerName.isNotEmpty
+                      ? "${widget.controller.listenerName}'s Listening Room"
+                      : 'Listen',
                   style: TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.w700,
@@ -298,6 +308,155 @@ class _HomeViewState extends State<HomeView> {
               onPress: widget.onOpenSettings,
               child: const Icon(FLucideIcons.settings, size: 18),
             ),
+        ],
+      ),
+    );
+  }
+
+  Widget _heroStage(
+    BuildContext context, {
+    required Track featuredTrack,
+    required bool wide,
+  }) {
+    final colors = context.theme.colors;
+    final accent = widget.controller.activeAccentColor(colors.primary);
+    final isCurrent = widget.controller.currentTrack?.id == featuredTrack.id;
+    final isPlaying = isCurrent && widget.controller.isPlaying;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final cleanTitle = MetadataCleaner.clean(featuredTrack.title);
+    final cleanArtist = MultiArtistParser.normalizeDisplay(
+      MetadataCleaner.clean(featuredTrack.artist),
+    );
+    final artSize = wide ? 96.0 : 76.0;
+
+    return AnimatedContainer(
+      key: const Key('home_hero_stage'),
+      duration: disableAnimations
+          ? Duration.zero
+          : const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+      padding: EdgeInsets.all(wide ? 18 : 14),
+      decoration: BoxDecoration(
+        color: colors.secondary,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isPlaying ? accent.withValues(alpha: 0.55) : colors.border,
+          width: 1,
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: accent.withValues(alpha: isPlaying ? 0.85 : 0.32),
+                width: 2,
+              ),
+            ),
+            child: ClipOval(
+              child: TrackArtwork(
+                uri: widget.controller.resolvedArtworkUri(featuredTrack),
+                thumbnailUri: widget.controller.resolvedThumbnailUri(
+                  featuredTrack,
+                ),
+                size: artSize,
+                borderRadius: artSize / 2,
+                colorSeed: featuredTrack.album ?? featuredTrack.artist,
+              ),
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    if (isPlaying) ...[
+                      AudioEqualizerBars(
+                        isPlaying: true,
+                        color: accent,
+                        size: 13,
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Expanded(
+                      child: Text(
+                        isPlaying
+                            ? 'On the platter now'
+                            : 'Pick up where you left off',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: isPlaying ? accent : colors.mutedForeground,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  cleanTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: wide ? 20 : 17,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.3,
+                    color: colors.foreground,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  featuredTrack.album != null &&
+                          featuredTrack.album!.trim().isNotEmpty
+                      ? '$cleanArtist · ${featuredTrack.album!.trim()}'
+                      : cleanArtist,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, color: colors.mutedForeground),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FButton(
+                      key: const Key('home_hero_play_btn'),
+                      size: FButtonSizeVariant.sm,
+                      mainAxisSize: MainAxisSize.min,
+                      variant: FButtonVariant.primary,
+                      prefix: Icon(
+                        isPlaying ? FLucideIcons.pause : FLucideIcons.play,
+                        size: 14,
+                      ),
+                      onPress: () {
+                        if (isCurrent) {
+                          widget.controller.togglePlay();
+                        } else {
+                          widget.controller.playTrack(featuredTrack);
+                        }
+                      },
+                      child: Text(isPlaying ? 'Pause' : 'Play'),
+                    ),
+                    FButton(
+                      size: FButtonSizeVariant.sm,
+                      mainAxisSize: MainAxisSize.min,
+                      variant: FButtonVariant.outline,
+                      prefix: const Icon(FLucideIcons.shuffle, size: 14),
+                      onPress: () => widget.controller.playAll(shuffle: true),
+                      child: const Text('Shuffle all'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );

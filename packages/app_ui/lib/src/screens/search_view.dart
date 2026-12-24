@@ -51,6 +51,8 @@ class _SearchViewState extends State<SearchView> {
   List<Track> _localResults = const [];
   List<Track> _onlineResults = const [];
   bool _isLoadingOnline = false;
+  String? _onlineError;
+  Timer? _onlineDebounce;
   int _searchGeneration = 0;
 
   @override
@@ -62,6 +64,7 @@ class _SearchViewState extends State<SearchView> {
 
   @override
   void dispose() {
+    _onlineDebounce?.cancel();
     _textController.dispose();
     super.dispose();
   }
@@ -80,20 +83,35 @@ class _SearchViewState extends State<SearchView> {
 
   void _onQueryChanged(String value) {
     _query = value;
+    _onlineDebounce?.cancel();
     final generation = ++_searchGeneration;
     if (value.trim().isEmpty) {
       setState(() {
         _isLoadingOnline = false;
+        _onlineError = null;
         _localResults = _defaultOffline();
         _onlineResults = widget.controller.suggestedTracks;
       });
       return;
     }
     setState(() {
+      _onlineError = null;
       _localResults = widget.controller.searchLibrary(value);
     });
     widget.controller.logger.info('Search: "$value"');
-    unawaited(_runAsyncSearch(value, generation));
+    final shouldSearchOnline =
+        _scope != _SearchScope.offline &&
+        value.trim().length >= 2 &&
+        widget.controller.onSearchPlugins != null;
+    if (shouldSearchOnline) {
+      setState(() => _isLoadingOnline = true);
+      _onlineDebounce = Timer(
+        const Duration(milliseconds: 220),
+        () => unawaited(_runAsyncSearch(value, generation)),
+      );
+    } else {
+      unawaited(_runAsyncSearch(value, generation));
+    }
   }
 
   Future<void> _runAsyncSearch(String value, int generation) async {
@@ -102,19 +120,29 @@ class _SearchViewState extends State<SearchView> {
         value.trim().length >= 2 &&
         widget.controller.onSearchPlugins != null;
     if (shouldSearchOnline && mounted) {
-      setState(() => _isLoadingOnline = true);
+      setState(() {
+        _isLoadingOnline = true;
+        _onlineError = null;
+      });
     }
     final local = _scope == _SearchScope.online
         ? const <Track>[]
         : await widget.controller.searchLibraryAsync(value);
-    final online = shouldSearchOnline
-        ? await widget.controller.searchPlugins(value)
-        : const <Track>[];
+    var online = const <Track>[];
+    String? onlineError;
+    if (shouldSearchOnline) {
+      try {
+        online = await widget.controller.searchPlugins(value);
+      } on Object catch (error) {
+        onlineError = error.toString().replaceFirst('Exception: ', '');
+      }
+    }
     if (!mounted || generation != _searchGeneration) {
       return;
     }
     setState(() {
       _isLoadingOnline = false;
+      _onlineError = onlineError;
       _localResults = local;
       _onlineResults = online;
     });
@@ -302,6 +330,12 @@ class _SearchViewState extends State<SearchView> {
                       controller: _textController,
                       onChange: (value) => _onQueryChanged(value.text),
                     ),
+                    onSubmit: (value) {
+                      _onlineDebounce?.cancel();
+                      if (value.trim().isNotEmpty) {
+                        unawaited(_runAsyncSearch(value, ++_searchGeneration));
+                      }
+                    },
                     hint: 'Search songs, albums, artists & online streams...',
                     clearable: (value) => value.text.isNotEmpty,
                     prefixBuilder: (context, style, variants) =>
@@ -377,6 +411,35 @@ class _SearchViewState extends State<SearchView> {
                       ],
                     ),
                   ],
+                  if (_onlineError != null && !isSearching) ...[
+                    const SizedBox(height: 10),
+                    FAlert(
+                      variant: FAlertVariant.destructive,
+                      icon: const Icon(FLucideIcons.wifiOff),
+                      title: const Text('Online search failed'),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(_onlineError!),
+                          const SizedBox(height: 8),
+                          FButton(
+                            key: const Key('online_search_retry_btn'),
+                            size: FButtonSizeVariant.xs,
+                            mainAxisSize: MainAxisSize.min,
+                            variant: FButtonVariant.outline,
+                            prefix: const Icon(
+                              FLucideIcons.refreshCw,
+                              size: 13,
+                            ),
+                            onPress: () => unawaited(
+                              _runAsyncSearch(_query, ++_searchGeneration),
+                            ),
+                            child: const Text('Retry'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   Expanded(
                     child: !hasAnyMatch
@@ -385,6 +448,17 @@ class _SearchViewState extends State<SearchView> {
                               constraints: const BoxConstraints(maxWidth: 420),
                               child: isSearching
                                   ? const TrackListSkeleton(itemCount: 5)
+                                  : _onlineError != null
+                                  ? const SizedBox.shrink()
+                                  : (_scope == _SearchScope.online &&
+                                        _query.trim().length < 2)
+                                  ? const FAlert(
+                                      icon: Icon(FLucideIcons.globe),
+                                      title: Text('Search online sources'),
+                                      subtitle: Text(
+                                        'Type at least 2 characters to search YouTube Music and enabled streaming plugins.',
+                                      ),
+                                    )
                                   : FAlert(
                                       icon: const Icon(FLucideIcons.searchX),
                                       title: Text(
@@ -588,6 +662,16 @@ class _SearchViewState extends State<SearchView> {
                                             ],
                                             Text(_format(track.duration)),
                                             const SizedBox(width: 4),
+                                            FButton.icon(
+                                              variant: FButtonVariant.ghost,
+                                              size: FButtonSizeVariant.xs,
+                                              onPress: () => widget.controller
+                                                  .addToQueue(track),
+                                              child: const Icon(
+                                                FLucideIcons.listPlus,
+                                                size: 15,
+                                              ),
+                                            ),
                                             FPopoverMenu(
                                               menu: [
                                                 FItemGroup(

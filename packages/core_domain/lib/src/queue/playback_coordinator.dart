@@ -274,10 +274,7 @@ final class PlaybackCoordinator {
     if (index < 0 || index >= snapshot.tracks.length) {
       return;
     }
-    final items = _items(snapshot.tracks);
-    queue.playAt(index);
-    await engine.loadQueue(items, initialIndex: index);
-    await engine.play();
+    await _resolveAndLoadQueueAt(index, updateCursor: true);
   }
 
   /// Advances the queue and plays the next entry.
@@ -285,12 +282,7 @@ final class PlaybackCoordinator {
     if (queue.advance(automatic: false) == null) {
       return;
     }
-    final snapshot = queue.snapshot;
-    await engine.loadQueue(
-      _items(snapshot.tracks),
-      initialIndex: snapshot.currentIndex,
-    );
-    await engine.play();
+    await _resolveAndLoadQueueAt(queue.snapshot.currentIndex);
   }
 
   /// Moves to the previous queue entry and plays it.
@@ -298,11 +290,45 @@ final class PlaybackCoordinator {
     if (queue.previous() == null) {
       return;
     }
-    final snapshot = queue.snapshot;
-    await engine.loadQueue(
-      _items(snapshot.tracks),
-      initialIndex: snapshot.currentIndex,
-    );
+    await _resolveAndLoadQueueAt(queue.snapshot.currentIndex);
+  }
+
+  Future<void> _resolveAndLoadQueueAt(
+    int index, {
+    bool updateCursor = false,
+  }) async {
+    var tracks = queue.snapshot.tracks;
+    if (index < 0 || index >= tracks.length) {
+      return;
+    }
+    var target = tracks[index];
+    if (target.uri == null && trackRefresher != null) {
+      final refreshed = await trackRefresher!(target);
+      if (refreshed != null && refreshed.uri != null) {
+        final updated = List<Track>.of(tracks);
+        updated[index] = refreshed;
+        queue.setQueue(updated, startIndex: index);
+        tracks = queue.snapshot.tracks;
+        target = tracks[index];
+      }
+    }
+    if (target.uri == null) {
+      throw StateError('Track ${target.id} has no resolvable URI.');
+    }
+    if (updateCursor && queue.snapshot.currentIndex != index) {
+      queue.playAt(index);
+    }
+    final resolvableTracks = <Track>[];
+    var mappedIndex = 0;
+    for (var i = 0; i < tracks.length; i++) {
+      final t = tracks[i];
+      if (t.uri == null) continue;
+      if (i == index) {
+        mappedIndex = resolvableTracks.length;
+      }
+      resolvableTracks.add(t);
+    }
+    await engine.loadQueue(_items(resolvableTracks), initialIndex: mappedIndex);
     await engine.play();
   }
 
@@ -597,13 +623,8 @@ final class PlaybackCoordinator {
     if (advanced == null) {
       return;
     }
-    final snapshot = queue.snapshot;
     try {
-      await engine.loadQueue(
-        _items(snapshot.tracks),
-        initialIndex: snapshot.currentIndex,
-      );
-      await engine.play();
+      await _resolveAndLoadQueueAt(queue.snapshot.currentIndex);
     } catch (_) {
       // Keep checkpoint state consistent even if load/play fails.
       _dirty = true;

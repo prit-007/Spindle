@@ -13,6 +13,7 @@ import 'package:app_ui/src/widgets/lyrics_view.dart';
 import 'package:app_ui/src/widgets/lyrics_provider_picker.dart';
 import 'package:app_ui/src/widgets/immersive_marquee.dart';
 import 'package:app_ui/src/widgets/picture_disc_stage.dart';
+import 'package:app_ui/src/widgets/radio_broadcast_stage.dart';
 import 'package:app_ui/src/widgets/signal_path_panel.dart';
 import 'package:app_ui/src/widgets/solid_play_icon.dart';
 import 'package:app_ui/src/widgets/track_action_sheet.dart';
@@ -382,12 +383,95 @@ class _NowPlayingViewState extends State<NowPlayingView>
                   children: [
                     Expanded(
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(32, 8, 32, 16),
+                        padding: EdgeInsets.fromLTRB(
+                          width >= 1360 ? 24 : 32,
+                          8,
+                          width >= 1360 ? 24 : 32,
+                          16,
+                        ),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            if (width >= 1360) ...[
+                              Expanded(
+                                flex: 26,
+                                child: DecoratedBox(
+                                  key: const Key(
+                                    'desktop_now_playing_queue_panel',
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF13151A),
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
+                                      color: context.theme.colors.border,
+                                    ),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      14,
+                                      12,
+                                      14,
+                                      12,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Icon(
+                                              FLucideIcons.listMusic,
+                                              size: 15,
+                                              color:
+                                                  context.theme.colors.primary,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            const Expanded(
+                                              child: Text(
+                                                'Up Next',
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Expanded(
+                                          child: Builder(
+                                            builder: (context) {
+                                              final list = ListenableBuilder(
+                                                listenable: controller,
+                                                builder: (context, _) =>
+                                                    _queueList(context),
+                                              );
+                                              if (Localizations.maybeLocaleOf(
+                                                    context,
+                                                  ) !=
+                                                  null) {
+                                                return list;
+                                              }
+                                              return Localizations(
+                                                locale: const Locale('en'),
+                                                delegates: const [
+                                                  DefaultWidgetsLocalizations
+                                                      .delegate,
+                                                ],
+                                                child: list,
+                                              );
+                                            },
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 20),
+                            ],
                             Expanded(
-                              flex: 48,
+                              flex: width >= 1360 ? 40 : 48,
                               child: LayoutBuilder(
                                 builder: (context, heroConstraints) {
                                   final stageArt = math
@@ -418,9 +502,9 @@ class _NowPlayingViewState extends State<NowPlayingView>
                                 },
                               ),
                             ),
-                            const SizedBox(width: 32),
+                            SizedBox(width: width >= 1360 ? 20 : 32),
                             Expanded(
-                              flex: 52,
+                              flex: width >= 1360 ? 34 : 52,
                               child: DecoratedBox(
                                 key: const Key(
                                   'desktop_now_playing_side_panel',
@@ -439,7 +523,9 @@ class _NowPlayingViewState extends State<NowPlayingView>
                                     16,
                                     12,
                                   ),
-                                  child: _lyricsAndQueueTabs(context),
+                                  child: width >= 1360
+                                      ? _lyricsAndInfoTabs(context)
+                                      : _lyricsAndQueueTabs(context),
                                 ),
                               ),
                             ),
@@ -765,40 +851,63 @@ class _NowPlayingViewState extends State<NowPlayingView>
                           .min(box.maxWidth - 28, box.maxHeight - 12)
                           .clamp(110.0, 320.0);
                       return Center(
-                        child: ValueListenableBuilder<double>(
-                          valueListenable: _smoothedProgress.fractionListenable,
-                          builder: (context, progress, _) => PictureDiscStage(
-                            key: ValueKey(
-                              'hero_stage:${track.sourceId}:${track.id}',
-                            ),
-                            sourceId: track.sourceId,
-                            trackId: track.id,
-                            artworkUri: controller.resolvedArtworkUri(track),
-                            thumbnailUri: controller.resolvedThumbnailUri(
-                              track,
-                            ),
-                            size: discSize,
-                            isPlaying: controller.isPlaying,
-                            progress: progress,
-                            accentColor: tint,
-                            onScrubDeltaSeconds: (deltaSec) {
-                              if (track.isLiveStream ||
-                                  track.duration <= Duration.zero) {
-                                return;
-                              }
-                              final delta = Duration(
-                                milliseconds: (deltaSec * 1000).round(),
-                              );
-                              final next = controller.playback.position + delta;
-                              final clamped = next < Duration.zero
-                                  ? Duration.zero
-                                  : (next > track.duration
-                                        ? track.duration
-                                        : next);
-                              controller.seek(clamped);
-                            },
-                          ),
-                        ),
+                        child: track.isLiveStream
+                            ? RadioBroadcastStage(
+                                stationId: track.id,
+                                stationTitle: track.title,
+                                size: discSize,
+                                isPlaying: controller.isPlaying,
+                                accentColor: tint,
+                                artworkUri: controller.resolvedArtworkUri(
+                                  track,
+                                ),
+                                thumbnailUri: controller.resolvedThumbnailUri(
+                                  track,
+                                ),
+                                bitrateKbps: track.bitrate,
+                                format: track.format,
+                              )
+                            : ValueListenableBuilder<double>(
+                                valueListenable:
+                                    _smoothedProgress.fractionListenable,
+                                builder: (context, progress, _) =>
+                                    PictureDiscStage(
+                                      key: ValueKey(
+                                        'hero_stage:${track.sourceId}:${track.id}',
+                                      ),
+                                      sourceId: track.sourceId,
+                                      trackId: track.id,
+                                      artworkUri: controller.resolvedArtworkUri(
+                                        track,
+                                      ),
+                                      thumbnailUri: controller
+                                          .resolvedThumbnailUri(track),
+                                      size: discSize,
+                                      isPlaying: controller.isPlaying,
+                                      progress: progress,
+                                      accentColor: tint,
+                                      vinylFinish: controller.vinylFinish,
+                                      onScrubDeltaSeconds: (deltaSec) {
+                                        if (track.isLiveStream ||
+                                            track.duration <= Duration.zero) {
+                                          return;
+                                        }
+                                        final delta = Duration(
+                                          milliseconds: (deltaSec * 1000)
+                                              .round(),
+                                        );
+                                        final next =
+                                            controller.playback.position +
+                                            delta;
+                                        final clamped = next < Duration.zero
+                                            ? Duration.zero
+                                            : (next > track.duration
+                                                  ? track.duration
+                                                  : next);
+                                        controller.seek(clamped);
+                                      },
+                                    ),
+                              ),
                       );
                     },
                   ),
@@ -1170,6 +1279,20 @@ class _NowPlayingViewState extends State<NowPlayingView>
                               ),
                             ),
                           )
+                        : track.isLiveStream
+                        ? RadioBroadcastStage(
+                            stationId: track.id,
+                            stationTitle: track.title,
+                            size: artSize,
+                            isPlaying: isPlaying,
+                            accentColor: tint,
+                            artworkUri: controller.resolvedArtworkUri(track),
+                            thumbnailUri: controller.resolvedThumbnailUri(
+                              track,
+                            ),
+                            bitrateKbps: track.bitrate,
+                            format: track.format,
+                          )
                         : ValueListenableBuilder<double>(
                             valueListenable:
                                 _smoothedProgress.fractionListenable,
@@ -1187,6 +1310,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
                               isPlaying: isPlaying,
                               progress: progress,
                               accentColor: tint,
+                              vinylFinish: controller.vinylFinish,
                               onScrubDeltaSeconds: (deltaSec) {
                                 if (track.isLiveStream ||
                                     track.duration <= Duration.zero) {
@@ -1685,6 +1809,119 @@ class _NowPlayingViewState extends State<NowPlayingView>
     );
   }
 
+  Widget _lyricsAndInfoTabs(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final tabBodyHeight = math.max(160.0, constraints.maxHeight - 64.0);
+        return FTabs(
+          key: const ValueKey('now_playing_lyrics_info_tabs'),
+          children: [
+            FTabEntry(
+              label: const Text('Lyrics'),
+              child: SizedBox(
+                height: tabBodyHeight,
+                child: _lyricsPanel(context),
+              ),
+            ),
+            FTabEntry(
+              label: const Text('Info'),
+              child: SizedBox(
+                height: tabBodyHeight,
+                child: _infoTabBody(context),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _infoTabBody(BuildContext context) {
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final track = controller.currentTrack;
+        if (track == null) {
+          return const SizedBox.shrink();
+        }
+        return SingleChildScrollView(
+          padding: const EdgeInsets.only(top: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SignalPathPanel(controller: controller, track: track),
+              const SizedBox(height: 12),
+              GlassSurface(
+                borderRadius: BorderRadius.circular(16),
+                accentBorderColor: context.theme.colors.primary,
+                opacity: 0.72,
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          FLucideIcons.sparkles,
+                          size: 15,
+                          color: context.theme.colors.primary,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'AI SONIC INTELLIGENCE',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.1,
+                              color: context.theme.colors.mutedForeground,
+                            ),
+                          ),
+                        ),
+                        FBadge(
+                          variant: FBadgeVariant.secondary,
+                          child: Text('${controller.trainedAiEvents} events'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      controller.aiEmbeddingModelLabel,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: context.theme.colors.foreground,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: FButton(
+                        key: const Key('now_playing_similar_radio_button'),
+                        size: FButtonSizeVariant.xs,
+                        mainAxisSize: MainAxisSize.min,
+                        variant: FButtonVariant.outline,
+                        prefix: const Icon(FLucideIcons.radio, size: 14),
+                        onPress: () => controller.startSimilarRadio(track),
+                        child: const Text(
+                          'More Like This',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              _metadata(context, track),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Widget _lyricsAndQueueTabs(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1713,100 +1950,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
               label: const Text('Info'),
               child: SizedBox(
                 height: tabBodyHeight,
-                child: ListenableBuilder(
-                  listenable: controller,
-                  builder: (context, _) {
-                    final track = controller.currentTrack;
-                    if (track == null) {
-                      return const SizedBox.shrink();
-                    }
-                    return SingleChildScrollView(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          SignalPathPanel(controller: controller, track: track),
-                          const SizedBox(height: 12),
-                          GlassSurface(
-                            borderRadius: BorderRadius.circular(16),
-                            accentBorderColor: context.theme.colors.primary,
-                            opacity: 0.72,
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Icon(
-                                      FLucideIcons.sparkles,
-                                      size: 15,
-                                      color: context.theme.colors.primary,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: Text(
-                                        'AI SONIC INTELLIGENCE',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          letterSpacing: 1.1,
-                                          color: context
-                                              .theme
-                                              .colors
-                                              .mutedForeground,
-                                        ),
-                                      ),
-                                    ),
-                                    FBadge(
-                                      variant: FBadgeVariant.secondary,
-                                      child: Text(
-                                        '${controller.trainedAiEvents} events',
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  controller.aiEmbeddingModelLabel,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: context.theme.colors.foreground,
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: FButton(
-                                    key: const Key(
-                                      'now_playing_similar_radio_button',
-                                    ),
-                                    size: FButtonSizeVariant.xs,
-                                    mainAxisSize: MainAxisSize.min,
-                                    variant: FButtonVariant.outline,
-                                    prefix: const Icon(
-                                      FLucideIcons.radio,
-                                      size: 14,
-                                    ),
-                                    onPress: () =>
-                                        controller.startSimilarRadio(track),
-                                    child: const Text(
-                                      'More Like This',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          _metadata(context, track),
-                        ],
-                      ),
-                    );
-                  },
-                ),
+                child: _infoTabBody(context),
               ),
             ),
           ],

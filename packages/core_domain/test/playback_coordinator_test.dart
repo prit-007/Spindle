@@ -563,6 +563,48 @@ void main() {
       },
     );
 
+    test('playAt and next resolve uncached online tracks (uri == null) via trackRefresher', () async {
+      final engine = FakeAudioEngine();
+      final queue = QueueController();
+      final coordinator = PlaybackCoordinator(
+        engine: engine,
+        queueRepository: FakeQueueRepository(),
+        queue: queue,
+        trackRefresher: (unresolved) async => Track(
+          id: unresolved.id,
+          title: unresolved.title,
+          artist: unresolved.artist,
+          sourceId: unresolved.sourceId,
+          uri: Uri.parse('https://stream.example.com/${unresolved.id}.opus'),
+        ),
+      );
+      final localTrack = Track(
+        id: 'local-1',
+        title: 'Local Intro',
+        artist: 'Artist',
+        uri: Uri.parse('file:///music/intro.flac'),
+      );
+      final unresolvedOnline = Track(
+        id: 'xjxP6t2GhWI',
+        title: 'Remote Song',
+        artist: 'YT Artist',
+        sourceId: 'ytmusic',
+      );
+      queue.setQueue([localTrack, unresolvedOnline], startIndex: 0);
+
+      await coordinator.playAt(0);
+      expect(engine.loadedItems.first.trackId, 'local-1');
+
+      await coordinator.next();
+      expect(queue.snapshot.currentIndex, 1);
+      expect(
+        queue.snapshot.tracks[1].uri,
+        Uri.parse('https://stream.example.com/xjxP6t2GhWI.opus'),
+      );
+      expect(engine.loadedItems.last.trackId, 'xjxP6t2GhWI');
+      await coordinator.dispose();
+    });
+
     group('sleep timer', () {
       test('startSleepTimer creates a timed plan with remaining time', () {
         coordinator.startSleepTimer(const Duration(minutes: 15));

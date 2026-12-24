@@ -570,14 +570,30 @@ class _LibraryViewState extends State<LibraryView> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (widget.controller.canRescanLibrary)
-                FTooltip(
-                  tipBuilder: (context, _) => const Text('Rescan Library'),
-                  child: FButton.icon(
-                    variant: FButtonVariant.outline,
-                    size: FButtonSizeVariant.sm,
-                    onPress: widget.controller.rescanLibrary,
-                    child: const Icon(FLucideIcons.refreshCw, size: 16),
+                FButton(
+                  key: const Key('library_refresh_btn'),
+                  variant: FButtonVariant.outline,
+                  size: FButtonSizeVariant.sm,
+                  mainAxisSize: MainAxisSize.min,
+                  prefix: const Icon(FLucideIcons.refreshCw, size: 15),
+                  onPress: widget.controller.isLibraryLoading
+                      ? null
+                      : widget.controller.rescanLibrary,
+                  child: Text(
+                    widget.controller.isLibraryLoading
+                        ? 'Refreshing…'
+                        : 'Refresh',
                   ),
+                ),
+              if (widget.onPickFolders != null)
+                FButton(
+                  key: const Key('library_folders_btn'),
+                  variant: FButtonVariant.outline,
+                  size: FButtonSizeVariant.sm,
+                  mainAxisSize: MainAxisSize.min,
+                  prefix: const Icon(FLucideIcons.folderSearch, size: 15),
+                  onPress: widget.onPickFolders,
+                  child: const Text('Folders'),
                 ),
               if (widget.controller.onFetchMissingLyrics != null)
                 FButton(
