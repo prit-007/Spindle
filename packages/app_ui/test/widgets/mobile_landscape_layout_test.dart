@@ -8,7 +8,6 @@ import 'package:app_ui/app_ui.dart';
 import 'package:app_ui/src/screens/home_view.dart';
 import 'package:app_ui/src/shell/adaptive_shell.dart';
 import 'package:app_ui/src/widgets/lyrics_view.dart';
-import 'package:app_ui/src/widgets/picture_disc_stage.dart';
 import 'package:app_ui/src/widgets/up_next_queue_sheet.dart';
 
 Widget _wrapLandscape(
@@ -150,7 +149,7 @@ void main() {
         find.byKey(const Key('now_playing_compact_landscape_deck')),
         findsOneWidget,
       );
-      final discRect = tester.getRect(find.byType(PictureDiscStage));
+      final discRect = tester.getRect(find.byType(JewelCaseDiscStage));
       final rightDeckRect = tester.getRect(
         find.byKey(const Key('now_playing_compact_right_deck')),
       );

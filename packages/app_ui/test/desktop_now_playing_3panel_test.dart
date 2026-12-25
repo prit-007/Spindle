@@ -1,5 +1,4 @@
 import 'package:app_ui/app_ui.dart';
-import 'package:app_ui/src/widgets/picture_disc_stage.dart';
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,7 +53,7 @@ void main() {
       final transportBar = find.byKey(
         const Key('desktop_now_playing_transport_bar'),
       );
-      final discStage = find.byType(PictureDiscStage);
+      final discStage = find.byType(JewelCaseDiscStage);
 
       expect(queuePanel, findsOneWidget);
       expect(sidePanel, findsOneWidget);
