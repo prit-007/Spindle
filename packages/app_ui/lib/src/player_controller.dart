@@ -33,6 +33,26 @@ enum HomeShowFilter {
   final String label;
 }
 
+/// A saved EQ profile: a user-chosen name plus a [DspProfile] snapshot.
+final class EqProfileEntry {
+  const EqProfileEntry({
+    required this.id,
+    required this.name,
+    required this.profile,
+  });
+
+  final String id;
+  final String name;
+  final DspProfile profile;
+
+  EqProfileEntry copyWith({String? name, DspProfile? profile}) =>
+      EqProfileEntry(
+        id: id,
+        name: name ?? this.name,
+        profile: profile ?? this.profile,
+      );
+}
+
 final class PlayerController extends ChangeNotifier {
   /// App-wide activity + error logger. Every user-facing action and every
   /// caught exception is routed here so the Logs page shows one feed.
@@ -741,6 +761,11 @@ final class PlayerController extends ChangeNotifier {
   final List<Track> _recentlyPlayed = <Track>[];
   final List<PlayHistoryEntry> _recentHistoryEntries = <PlayHistoryEntry>[];
   final Map<String, int> _playCounts = <String, int>{};
+
+  /// Saved EQ profiles keyed by id. Each entry holds a display name and the
+  /// DSP profile snapshot.
+  final Map<String, EqProfileEntry> _eqProfiles = <String, EqProfileEntry>{};
+
   Duration _lyricOffset = Duration.zero;
   bool _disposed = false;
 
@@ -895,6 +920,11 @@ final class PlayerController extends ChangeNotifier {
 
   /// Total play counts keyed by [Track.id], for the history screen & stats.
   Map<String, int> get playCounts => Map<String, int>.unmodifiable(_playCounts);
+
+  /// Saved EQ profiles, newest first.
+  List<EqProfileEntry> get eqProfiles =>
+      _eqProfiles.values.toList(growable: false)
+        ..sort((a, b) => b.name.compareTo(a.name));
 
   List<Track> get suggestedTracks => List<Track>.unmodifiable(_suggestedTracks);
 
@@ -3136,6 +3166,44 @@ final class PlayerController extends ChangeNotifier {
     );
     _notify();
     await _coordinator?.setDspProfile(_dspProfile);
+  }
+
+  /// Saves the current DSP profile under a new name, creating a new profile.
+  Future<void> saveEqProfile(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    final id = 'eq_${DateTime.now().millisecondsSinceEpoch}';
+    _eqProfiles[id] = EqProfileEntry(id: id, name: trimmed, profile: _dspProfile);
+    _notify();
+    logger.info('EQ: saved profile "$trimmed"');
+  }
+
+  /// Loads a saved EQ profile by id, making it the active DSP profile.
+  Future<void> loadEqProfile(String id) async {
+    final entry = _eqProfiles[id];
+    if (entry == null) return;
+    _selectedPreset = null;
+    _dspProfile = entry.profile;
+    _notify();
+    logger.info('EQ: loaded profile "${entry.name}"');
+    await _coordinator?.setDspProfile(_dspProfile);
+  }
+
+  /// Deletes a saved EQ profile by id.
+  Future<void> deleteEqProfile(String id) async {
+    final entry = _eqProfiles.remove(id);
+    if (entry == null) return;
+    _notify();
+    logger.info('EQ: deleted profile "${entry.name}"');
+  }
+
+  /// Renames a saved EQ profile.
+  Future<void> renameEqProfile(String id, String newName) async {
+    final trimmed = newName.trim();
+    if (trimmed.isEmpty || !_eqProfiles.containsKey(id)) return;
+    _eqProfiles[id] = _eqProfiles[id]!.copyWith(name: trimmed);
+    _notify();
+    logger.info('EQ: renamed profile to "$trimmed"');
   }
 
   Future<void> setEqBandGain(int index, double gainDb) async {
