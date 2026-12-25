@@ -889,6 +889,13 @@ final class PlayerController extends ChangeNotifier {
 
   List<Track> get recentlyPlayed => List<Track>.unmodifiable(_recentlyPlayed);
 
+  /// Recent playback events (newest-first) for the history screen & stats.
+  List<PlayHistoryEntry> get recentHistoryEntries =>
+      List<PlayHistoryEntry>.unmodifiable(_recentHistoryEntries);
+
+  /// Total play counts keyed by [Track.id], for the history screen & stats.
+  Map<String, int> get playCounts => Map<String, int>.unmodifiable(_playCounts);
+
   List<Track> get suggestedTracks => List<Track>.unmodifiable(_suggestedTracks);
 
   bool get isLibraryLoading => _isLibraryLoading;

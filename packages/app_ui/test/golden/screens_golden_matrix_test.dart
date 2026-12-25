@@ -271,6 +271,58 @@ void main() {
           );
         },
       );
+
+      testWidgets(
+        'HistoryView ${bp.name} (${bp.size.width.toInt()}dp)',
+        (tester) async {
+          tester.view.physicalSize = bp.size;
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+
+          final controller = PlayerController(libraryTracks: _goldenTracks);
+          addTearDown(controller.dispose);
+          await tester.pumpWidget(
+            _goldenWrap(
+              HistoryView(controller: controller),
+              touch: bp.touch,
+            ),
+          );
+          await tester.pump(const Duration(milliseconds: 500));
+          await expectLater(
+            find.byType(HistoryView),
+            matchesGoldenFile('../goldens/screen_history_${bp.name}.png'),
+          );
+        },
+      );
+
+      testWidgets(
+        'PodcastView ${bp.name} (${bp.size.width.toInt()}dp)',
+        (tester) async {
+          tester.view.physicalSize = bp.size;
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+
+          final controller = PlayerController(libraryTracks: _goldenTracks);
+          addTearDown(controller.dispose);
+          await tester.pumpWidget(
+            _goldenWrap(
+              PodcastView(
+                controller: controller,
+                podcastTitle: 'Aurora',
+                episodes: _goldenTracks,
+              ),
+              touch: bp.touch,
+            ),
+          );
+          await tester.pump(const Duration(milliseconds: 500));
+          await expectLater(
+            find.byType(PodcastView),
+            matchesGoldenFile('../goldens/screen_podcast_${bp.name}.png'),
+          );
+        },
+      );
     }
   });
 }
