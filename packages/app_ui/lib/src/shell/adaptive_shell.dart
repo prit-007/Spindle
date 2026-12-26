@@ -20,6 +20,7 @@ import 'package:app_ui/src/screens/search_view.dart';
 import 'package:app_ui/src/screens/settings_view.dart';
 import 'package:app_ui/src/widgets/command_palette_dialog.dart';
 import 'package:app_ui/src/widgets/desktop_inspector.dart';
+import 'package:app_ui/src/widgets/keyboard_shortcuts_overlay.dart';
 import 'package:app_ui/src/widgets/library_folders_dialog.dart';
 import 'package:app_ui/src/widgets/mini_player.dart';
 import 'package:app_ui/src/widgets/up_next_queue_sheet.dart';
@@ -292,6 +293,12 @@ class _AdaptiveShellState extends State<AdaptiveShell>
         !_nowPlayingOpen &&
         (_openAlbum != null || _secondaryRoute != _SecondaryRoute.none)) {
       _goBack();
+      return true;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.f1 &&
+        !_commandPaletteOpen) {
+      widget.controller.logger.info('Navigation: opened keyboard shortcuts');
+      unawaited(KeyboardShortcutsOverlay.show(context));
       return true;
     }
     if (!_isTextInputFocused() && !_nowPlayingOpen && !_commandPaletteOpen) {
