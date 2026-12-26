@@ -14,6 +14,7 @@ import 'package:app_ui/src/screens/privacy_dashboard_view.dart';
 import 'package:app_ui/src/screens/settings_subpages.dart';
 import 'package:app_ui/src/screens/smart_playlists_view.dart';
 import 'package:app_ui/src/theme/studio_dark_theme.dart';
+import 'package:app_ui/src/widgets/device_connect_sheet.dart';
 import 'package:app_ui/src/widgets/eq_panel.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/layout_editor_sheet.dart';
@@ -527,6 +528,20 @@ class _SettingsViewState extends State<SettingsView> {
                             ],
                           ),
                         ),
+                      FTile(
+                        key: const Key('device_connect_tile'),
+                        prefix: const Icon(
+                          FLucideIcons.slashSquare,
+                          size: 17,
+                        ),
+                        title: const Text('Device Connect'),
+                        subtitle: const Text(
+                          'Select the audio output device and view the active '
+                          'backend and driver.',
+                        ),
+                        onPress: () =>
+                            DeviceConnectSheet.show(context, controller),
+                      ),
                       if (_matchesTile(
                         'bit perfect bit-perfect passthrough silence trimmer audiophile DSP',
                       ))

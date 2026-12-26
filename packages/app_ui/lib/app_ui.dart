@@ -32,6 +32,8 @@ export 'src/theme/now_playing_palette.dart';
 export 'src/widgets/command_palette_dialog.dart';
 export 'src/widgets/eq_panel.dart';
 export 'src/widgets/eq_profile_dialog.dart';
+export 'src/widgets/item_context_menu.dart';
+export 'src/widgets/device_connect_sheet.dart';
 export 'src/widgets/editorial_hero_carousel.dart';
 export 'src/widgets/library_folders_dialog.dart';
 export 'src/widgets/listening_sparkline.dart';
