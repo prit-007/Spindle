@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:app_ui/app_ui.dart';
-import 'package:app_ui/src/widgets/eq_panel.dart';
 import 'package:app_ui/src/widgets/track_action_sheet.dart';
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/widgets.dart';

@@ -660,6 +660,7 @@ final class PlayerController extends ChangeNotifier {
   int _dontRecommendUndoSeq = 0;
   LayoutConfig? _homeLayoutConfig;
   LayoutConfig? _libraryLayoutConfig;
+  LayoutConfig? _sidebarLayoutConfig;
   bool _layoutEditMode = false;
   bool _isLibraryLoading = false;
   bool _isSearchingPlugins = false;
@@ -1283,6 +1284,9 @@ final class PlayerController extends ChangeNotifier {
   LayoutConfig get libraryLayoutConfig =>
       _libraryLayoutConfig ?? LayoutConfig.defaults();
 
+  LayoutConfig get sidebarLayoutConfig =>
+      _sidebarLayoutConfig ?? LayoutConfig.defaults();
+
   bool get layoutEditMode => _layoutEditMode;
 
   void setLayoutEditMode(bool editing) {
@@ -1357,6 +1361,45 @@ final class PlayerController extends ChangeNotifier {
     _libraryLayoutConfig = updated;
     if (onSaveLayoutConfig != null) {
       await onSaveLayoutConfig!('library', updated);
+    }
+    _notify();
+  }
+
+  Future<void> setSidebarSectionVisible(String sectionId, bool visible) async {
+    final config = _sidebarLayoutConfig ?? LayoutConfig.defaults();
+    final existing = config.sidebarSections[sectionId];
+    if (existing == null) return;
+    final updated = config.copyWith(
+      sidebarSections: {
+        ...config.sidebarSections,
+        sectionId: existing.copyWith(visible: visible),
+      },
+    );
+    _sidebarLayoutConfig = updated;
+    if (onSaveLayoutConfig != null) {
+      await onSaveLayoutConfig!('sidebar', updated);
+    }
+    _notify();
+  }
+
+  Future<void> setSidebarSectionOrder(List<String> orderedIds) async {
+    final config = _sidebarLayoutConfig ?? LayoutConfig.defaults();
+    // Reject any order that references an unknown sidebar section id.
+    if (orderedIds.any((id) => !config.sidebarSections.containsKey(id))) {
+      return;
+    }
+    final sections = <String, LayoutSectionConfig>{};
+    for (var i = 0; i < orderedIds.length; i++) {
+      final id = orderedIds[i];
+      final existing = config.sidebarSections[id];
+      if (existing != null) {
+        sections[id] = existing.copyWith(order: i);
+      }
+    }
+    final updated = config.copyWith(sidebarSections: sections);
+    _sidebarLayoutConfig = updated;
+    if (onSaveLayoutConfig != null) {
+      await onSaveLayoutConfig!('sidebar', updated);
     }
     _notify();
   }

@@ -59,6 +59,7 @@ final class LayoutConfig {
   const LayoutConfig({
     required this.homeSections,
     required this.librarySections,
+    required this.sidebarSections,
   });
 
   /// Home screen section configs, keyed by section id.
@@ -66,6 +67,9 @@ final class LayoutConfig {
 
   /// Library screen section configs, keyed by section id.
   final Map<String, LayoutSectionConfig> librarySections;
+
+  /// Sidebar nav item configs, keyed by nav item id.
+  final Map<String, LayoutSectionConfig> sidebarSections;
 
   /// Creates a config with default section ordering and visibility.
   factory LayoutConfig.defaults() {
@@ -163,7 +167,43 @@ final class LayoutConfig {
         order: 6,
       ),
     };
-    return LayoutConfig(homeSections: home, librarySections: library);
+    final sidebar = <String, LayoutSectionConfig>{
+      'home': const LayoutSectionConfig(
+        id: 'home',
+        label: 'Home',
+        visible: true,
+        order: 0,
+      ),
+      'library': const LayoutSectionConfig(
+        id: 'library',
+        label: 'Library',
+        visible: true,
+        order: 1,
+      ),
+      'search': const LayoutSectionConfig(
+        id: 'search',
+        label: 'Search',
+        visible: true,
+        order: 2,
+      ),
+      'settings': const LayoutSectionConfig(
+        id: 'settings',
+        label: 'Settings',
+        visible: true,
+        order: 3,
+      ),
+    };
+    return LayoutConfig(
+      homeSections: home,
+      librarySections: library,
+      sidebarSections: sidebar,
+    );
+  }
+
+  /// Returns sidebar nav items sorted by order, filtered to visible only.
+  List<LayoutSectionConfig> get visibleSidebarSections {
+    return sidebarSections.values.where((s) => s.visible).toList()
+      ..sort((a, b) => a.order.compareTo(b.order));
   }
 
   /// Serializes to JSON for Drift persistence.
@@ -177,6 +217,14 @@ final class LayoutConfig {
       }),
     ),
     'librarySections': librarySections.map(
+      (key, value) => MapEntry(key, <String, dynamic>{
+        'id': value.id,
+        'label': value.label,
+        'visible': value.visible,
+        'order': value.order,
+      }),
+    ),
+    'sidebarSections': sidebarSections.map(
       (key, value) => MapEntry(key, <String, dynamic>{
         'id': value.id,
         'label': value.label,
@@ -229,7 +277,32 @@ final class LayoutConfig {
       libraryMap.putIfAbsent(entry.key, () => entry.value);
     }
 
-    return LayoutConfig(homeSections: homeMap, librarySections: libraryMap);
+    final sidebarMap = <String, LayoutSectionConfig>{};
+    final sidebarJson =
+        (json['sidebarSections'] as Map<String, dynamic>? ??
+        <String, dynamic>{});
+    sidebarJson.forEach((key, value) {
+      if (value is Map<String, dynamic>) {
+        sidebarMap[key] = LayoutSectionConfig(
+          id: (value['id'] as String?) ?? key,
+          label: (value['label'] as String?) ?? key,
+          visible: (value['visible'] as bool?) ?? true,
+          order: ((value['order'] as num?)?.toInt()) ?? 0,
+        );
+      } else {
+        sidebarMap[key] = defaults.sidebarSections[key]!;
+      }
+    });
+    // Ensure all default sidebar sections exist
+    for (final entry in defaults.sidebarSections.entries) {
+      sidebarMap.putIfAbsent(entry.key, () => entry.value);
+    }
+
+    return LayoutConfig(
+      homeSections: homeMap,
+      librarySections: libraryMap,
+      sidebarSections: sidebarMap,
+    );
   }
 
   /// Returns home sections sorted by order, filtered to visible only.
@@ -250,7 +323,8 @@ final class LayoutConfig {
       other is LayoutConfig &&
           runtimeType == other.runtimeType &&
           _mapsEqual(homeSections, other.homeSections) &&
-          _mapsEqual(librarySections, other.librarySections);
+          _mapsEqual(librarySections, other.librarySections) &&
+          _mapsEqual(sidebarSections, other.sidebarSections);
 
   bool _mapsEqual<K, V>(Map<K, V> a, Map<K, V> b) {
     if (a.length != b.length) return false;
@@ -263,18 +337,21 @@ final class LayoutConfig {
   }
 
   @override
-  int get hashCode => Object.hash(homeSections, librarySections);
+  int get hashCode =>
+      Object.hash(homeSections, librarySections, sidebarSections);
 
   @override
   String toString() =>
-      'LayoutConfig(home=${homeSections.length}, library=${librarySections.length})';
+      'LayoutConfig(home=${homeSections.length}, library=${librarySections.length}, sidebar=${sidebarSections.length})';
 
   /// Creates a copy with the given fields replaced.
   LayoutConfig copyWith({
     Map<String, LayoutSectionConfig>? homeSections,
     Map<String, LayoutSectionConfig>? librarySections,
+    Map<String, LayoutSectionConfig>? sidebarSections,
   }) => LayoutConfig(
     homeSections: homeSections ?? this.homeSections,
     librarySections: librarySections ?? this.librarySections,
+    sidebarSections: sidebarSections ?? this.sidebarSections,
   );
 }

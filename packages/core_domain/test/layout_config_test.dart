@@ -34,6 +34,21 @@ void main() {
       expect(visible.map((s) => s.order), [0, 1, 2, 3, 4, 5, 6]);
       expect(visible.every((s) => s.visible), isTrue);
     });
+
+    test('creates sidebar nav items visible and ordered', () {
+      final config = LayoutConfig.defaults();
+      final visible = config.visibleSidebarSections;
+      expect(visible.length, 4);
+      expect(visible.map((s) => s.id), [
+        'home',
+        'library',
+        'search',
+        'settings',
+      ]);
+      expect(visible.map((s) => s.order), [0, 1, 2, 3]);
+      expect(visible.every((s) => s.visible), isTrue);
+      expect(config.sidebarSections.length, 4);
+    });
   });
 
   group('LayoutConfig serialization', () {
@@ -72,6 +87,7 @@ void main() {
       final json = config.toJson();
       expect((json['homeSections'] as Map).length, 8);
       expect((json['librarySections'] as Map).length, 7);
+      expect((json['sidebarSections'] as Map).length, 4);
     });
   });
 

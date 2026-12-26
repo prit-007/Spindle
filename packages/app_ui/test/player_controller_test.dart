@@ -965,6 +965,66 @@ group('EQ profiles', () {
     expect(controller.eqProfiles.single.name, 'Only');
   });
 });
+
+group('Sidebar layout', () {
+  test('sidebarLayoutConfig defaults to 4 visible items in order', () {
+    final controller = PlayerController();
+    addTearDown(controller.dispose);
+
+    final config = controller.sidebarLayoutConfig;
+    final visible = config.visibleSidebarSections;
+    expect(visible.length, 4);
+    expect(visible.map((s) => s.id), ['home', 'library', 'search', 'settings']);
+  });
+
+  test('setSidebarSectionVisible toggles visibility and persists', () async {
+    final controller = PlayerController();
+    addTearDown(controller.dispose);
+
+    await controller.setSidebarSectionVisible('search', false);
+    expect(
+      controller.sidebarLayoutConfig.sidebarSections['search']?.visible,
+      isFalse,
+    );
+    expect(controller.sidebarLayoutConfig.visibleSidebarSections.length, 3);
+
+    await controller.setSidebarSectionVisible('search', true);
+    expect(
+      controller.sidebarLayoutConfig.sidebarSections['search']?.visible,
+      isTrue,
+    );
+    expect(controller.sidebarLayoutConfig.visibleSidebarSections.length, 4);
+  });
+
+  test('setSidebarSectionOrder reorders visible sidebar items', () async {
+    final controller = PlayerController();
+    addTearDown(controller.dispose);
+
+    await controller.setSidebarSectionOrder([
+      'settings',
+      'home',
+      'library',
+      'search',
+    ]);
+    final ordered = controller.sidebarLayoutConfig.visibleSidebarSections;
+    expect(ordered.map((s) => s.id), ['settings', 'home', 'library', 'search']);
+    expect(ordered.map((s) => s.order), [0, 1, 2, 3]);
+  });
+
+  test('setSidebarSectionOrder with unknown id is a no-op', () async {
+    final controller = PlayerController();
+    addTearDown(controller.dispose);
+
+    await controller.setSidebarSectionOrder([
+      'settings',
+      'home',
+      'library',
+      'nope',
+    ]);
+    final ordered = controller.sidebarLayoutConfig.visibleSidebarSections;
+    expect(ordered.map((s) => s.id), ['home', 'library', 'search', 'settings']);
+  });
+});
 }
 
 final class _MemoryEmbeddingRepo implements EmbeddingRepository {

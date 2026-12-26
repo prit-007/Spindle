@@ -1,5 +1,4 @@
 import 'package:app_ui/app_ui.dart';
-import 'package:core_domain/core_domain.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';

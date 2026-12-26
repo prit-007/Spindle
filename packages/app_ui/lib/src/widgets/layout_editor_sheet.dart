@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
@@ -38,6 +40,10 @@ class LayoutEditorSheet extends StatelessWidget {
   }
 
   List<LayoutSectionConfig> _getSections() {
+    if (screenId == 'sidebar') {
+      return controller.sidebarLayoutConfig.sidebarSections.values.toList()
+        ..sort((a, b) => a.order.compareTo(b.order));
+    }
     final all = screenId == 'home'
         ? controller.homeLayoutConfig.homeSections
         : controller.libraryLayoutConfig.librarySections;
@@ -129,7 +135,9 @@ class LayoutEditorSheet extends StatelessWidget {
   void _setVisible(int index, bool visible) {
     final sections = _getSections();
     final section = sections[index];
-    if (screenId == 'home') {
+    if (screenId == 'sidebar') {
+      unawaited(controller.setSidebarSectionVisible(section.id, visible));
+    } else if (screenId == 'home') {
       controller.setHomeSectionVisible(section.id, visible);
     } else {
       controller.setLibrarySectionVisible(section.id, visible);
@@ -150,7 +158,9 @@ class LayoutEditorSheet extends StatelessWidget {
       ordered.insert(to + 1, sections[from].id);
     }
     final idList = ordered.take(sections.length).toList();
-    if (screenId == 'home') {
+    if (screenId == 'sidebar') {
+      unawaited(controller.setSidebarSectionOrder(idList));
+    } else if (screenId == 'home') {
       controller.setHomeSectionOrder(idList);
     } else {
       controller.setLibrarySectionOrder(idList);
@@ -159,7 +169,13 @@ class LayoutEditorSheet extends StatelessWidget {
 
   Future<void> _resetDefaults(BuildContext context) async {
     final defaults = LayoutConfig.defaults();
-    if (screenId == 'home') {
+    if (screenId == 'sidebar') {
+      final ids = defaults.visibleSidebarSections.map((s) => s.id).toList();
+      await controller.setSidebarSectionOrder(ids);
+      for (final id in defaults.sidebarSections.keys) {
+        await controller.setSidebarSectionVisible(id, true);
+      }
+    } else if (screenId == 'home') {
       final ids = defaults.visibleHomeSections.map((s) => s.id).toList();
       await controller.setHomeSectionOrder(ids);
       for (final id in defaults.homeSections.keys) {

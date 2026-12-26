@@ -21,6 +21,7 @@ import 'package:app_ui/src/screens/settings_view.dart';
 import 'package:app_ui/src/widgets/command_palette_dialog.dart';
 import 'package:app_ui/src/widgets/desktop_inspector.dart';
 import 'package:app_ui/src/widgets/keyboard_shortcuts_overlay.dart';
+import 'package:app_ui/src/widgets/layout_editor_sheet.dart';
 import 'package:app_ui/src/widgets/library_folders_dialog.dart';
 import 'package:app_ui/src/widgets/mini_player.dart';
 import 'package:app_ui/src/widgets/up_next_queue_sheet.dart';
@@ -52,6 +53,34 @@ class _AdaptiveShellState extends State<AdaptiveShell>
     (label: 'Search', icon: FLucideIcons.search),
     (label: 'Settings', icon: FLucideIcons.settings),
   ];
+
+  /// Sidebar nav item definitions, mirroring [_destinations] with stable ids
+  /// so the sidebar can be reordered and its items shown/hidden via
+  /// [sidebarLayoutConfig].
+  static const _sidebarItemDefs = <({
+    String id,
+    String label,
+    IconData icon,
+    int tabIndex,
+  })>[
+    (id: 'home', label: 'Home', icon: FLucideIcons.house, tabIndex: 0),
+    (id: 'library', label: 'Library', icon: FLucideIcons.libraryBig, tabIndex: 1),
+    (id: 'search', label: 'Search', icon: FLucideIcons.search, tabIndex: 2),
+    (id: 'settings', label: 'Settings', icon: FLucideIcons.settings, tabIndex: 3),
+  ];
+
+  /// Sidebar nav items filtered to visible and sorted by saved order.
+  List<({String id, String label, IconData icon, int tabIndex})>
+      get _visibleSidebarItems {
+    final byId = {
+      for (final d in _sidebarItemDefs) d.id: d
+    };
+    return widget.controller
+        .sidebarLayoutConfig.visibleSidebarSections
+        .where((s) => byId.containsKey(s.id))
+        .map((s) => byId[s.id]!)
+        .toList();
+  }
 
   int _index = 0;
   bool _nowPlayingOpen = false;
@@ -170,10 +199,9 @@ class _AdaptiveShellState extends State<AdaptiveShell>
 
   late final PerformanceMonitor _performanceMonitor;
   final FocusNode _shellFocusNode = FocusNode();
-  final List<FocusNode> _sidebarFocusNodes = List.generate(
-    _destinations.length,
-    (_) => FocusNode(),
-  );
+  final Map<String, FocusNode> _sidebarFocusNodes = {
+    for (final d in _sidebarItemDefs) d.id: FocusNode(),
+  };
 
   @override
   void initState() {
@@ -418,7 +446,7 @@ class _AdaptiveShellState extends State<AdaptiveShell>
     );
     HardwareKeyboard.instance.removeHandler(_handleGlobalKey);
     _shellFocusNode.dispose();
-    for (final node in _sidebarFocusNodes) {
+    for (final node in _sidebarFocusNodes.values) {
       node.dispose();
     }
     _inspectorTabNotifier.dispose();
@@ -885,35 +913,56 @@ class _AdaptiveShellState extends State<AdaptiveShell>
               child: FocusTraversalGroup(
                 policy: OrderedTraversalPolicy(),
                 child: FSidebar(
-                  header: const Padding(
-                    padding: EdgeInsets.fromLTRB(16, 20, 16, 12),
-                    child: Text(
-                      'Music Player',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                      ),
+                  header: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Music Player',
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        FButton.icon(
+                          key: const Key('sidebar_edit_btn'),
+                          variant: FButtonVariant.ghost,
+                          size: FButtonSizeVariant.xs,
+                          onPress: () async {
+                            await LayoutEditorSheet.show(
+                              context: context,
+                              controller: widget.controller,
+                              screenId: 'sidebar',
+                              title: 'Edit Sidebar',
+                            );
+                          },
+                          child: const Text('Edit'),
+                        ),
+                      ],
                     ),
                   ),
                   children: [
-                    for (final (index, destination) in _destinations.indexed)
+                    for (final destination in _visibleSidebarItems)
                       Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
                           vertical: 2,
                         ),
                         child: FSidebarItem(
-                          key: Key(
-                            'sidebar_item_${destination.label.toLowerCase()}',
-                          ),
-                          focusNode: _sidebarFocusNodes[index],
+                          key: Key('sidebar_item_${destination.id}'),
+                          focusNode: _sidebarFocusNodes[destination.id],
                           icon: Icon(destination.icon),
                           label: Text(destination.label),
                           selected:
-                              _index == index &&
+                              _index == destination.tabIndex &&
                               _openAlbum == null &&
                               _secondaryRoute == _SecondaryRoute.none,
-                          onPress: () => _openTab(index, destination.label),
+                          onPress: () =>
+                              _openTab(destination.tabIndex, destination.label),
                         ),
                       ),
                     Padding(
