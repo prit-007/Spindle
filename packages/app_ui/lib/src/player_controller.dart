@@ -3215,7 +3215,7 @@ final class PlayerController extends ChangeNotifier {
   Future<void> saveEqProfile(String name) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return;
-    final id = 'eq_${DateTime.now().millisecondsSinceEpoch}';
+    final id = 'eq_${DateTime.now().microsecondsSinceEpoch}';
     _eqProfiles[id] = EqProfileEntry(
       id: id,
       name: trimmed,
