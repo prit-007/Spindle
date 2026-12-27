@@ -6432,66 +6432,68 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   ]);
 }
 
-typedef $$TracksTableCreateCompanionBuilder = TracksCompanion Function({
-  required String id,
-  Value<String> sourceId,
-  Value<String?> uri,
-  required String title,
-  Value<String> artist,
-  Value<String?> album,
-  Value<String?> composer,
-  Value<int> durationMs,
-  Value<int?> mtimeMs,
-  Value<int?> byteSize,
-  Value<String?> audioHash,
-  Value<Uint8List?> waveformPeaks,
-  Value<String?> lyricsText,
-  Value<String?> artworkUri,
-  Value<String?> thumbnailUri,
-  Value<int?> dominantColor,
-  Value<int?> secondaryColor,
-  Value<String?> genre,
-  Value<int?> year,
-  Value<int?> trackNumber,
-  Value<int?> discNumber,
-  Value<int?> bitrate,
-  Value<int?> sampleRate,
-  Value<String?> format,
-  Value<String> sortKey,
-  Value<bool> isExplicit,
-  Value<int> addedAtMs,
-  Value<int> rowid,
-});
-typedef $$TracksTableUpdateCompanionBuilder = TracksCompanion Function({
-  Value<String> id,
-  Value<String> sourceId,
-  Value<String?> uri,
-  Value<String> title,
-  Value<String> artist,
-  Value<String?> album,
-  Value<String?> composer,
-  Value<int> durationMs,
-  Value<int?> mtimeMs,
-  Value<int?> byteSize,
-  Value<String?> audioHash,
-  Value<Uint8List?> waveformPeaks,
-  Value<String?> lyricsText,
-  Value<String?> artworkUri,
-  Value<String?> thumbnailUri,
-  Value<int?> dominantColor,
-  Value<int?> secondaryColor,
-  Value<String?> genre,
-  Value<int?> year,
-  Value<int?> trackNumber,
-  Value<int?> discNumber,
-  Value<int?> bitrate,
-  Value<int?> sampleRate,
-  Value<String?> format,
-  Value<String> sortKey,
-  Value<bool> isExplicit,
-  Value<int> addedAtMs,
-  Value<int> rowid,
-});
+typedef $$TracksTableCreateCompanionBuilder =
+    TracksCompanion Function({
+      required String id,
+      Value<String> sourceId,
+      Value<String?> uri,
+      required String title,
+      Value<String> artist,
+      Value<String?> album,
+      Value<String?> composer,
+      Value<int> durationMs,
+      Value<int?> mtimeMs,
+      Value<int?> byteSize,
+      Value<String?> audioHash,
+      Value<Uint8List?> waveformPeaks,
+      Value<String?> lyricsText,
+      Value<String?> artworkUri,
+      Value<String?> thumbnailUri,
+      Value<int?> dominantColor,
+      Value<int?> secondaryColor,
+      Value<String?> genre,
+      Value<int?> year,
+      Value<int?> trackNumber,
+      Value<int?> discNumber,
+      Value<int?> bitrate,
+      Value<int?> sampleRate,
+      Value<String?> format,
+      Value<String> sortKey,
+      Value<bool> isExplicit,
+      Value<int> addedAtMs,
+      Value<int> rowid,
+    });
+typedef $$TracksTableUpdateCompanionBuilder =
+    TracksCompanion Function({
+      Value<String> id,
+      Value<String> sourceId,
+      Value<String?> uri,
+      Value<String> title,
+      Value<String> artist,
+      Value<String?> album,
+      Value<String?> composer,
+      Value<int> durationMs,
+      Value<int?> mtimeMs,
+      Value<int?> byteSize,
+      Value<String?> audioHash,
+      Value<Uint8List?> waveformPeaks,
+      Value<String?> lyricsText,
+      Value<String?> artworkUri,
+      Value<String?> thumbnailUri,
+      Value<int?> dominantColor,
+      Value<int?> secondaryColor,
+      Value<String?> genre,
+      Value<int?> year,
+      Value<int?> trackNumber,
+      Value<int?> discNumber,
+      Value<int?> bitrate,
+      Value<int?> sampleRate,
+      Value<String?> format,
+      Value<String> sortKey,
+      Value<bool> isExplicit,
+      Value<int> addedAtMs,
+      Value<int> rowid,
+    });
 
 final class $$TracksTableReferences
     extends BaseReferences<_$AppDatabase, $TracksTable, TrackRow> {
@@ -7387,15 +7389,17 @@ class $$QueueEntriesTableTableManager
                     >
                   >(state) {
                     if (trackId) {
-                      state = state.withJoin(
-                        currentTable: table,
-                        currentColumn: table.trackId,
-                        referencedTable: $$QueueEntriesTableReferences
-                            ._trackIdTable(db),
-                        referencedColumn: $$QueueEntriesTableReferences
-                            ._trackIdTable(db)
-                            .id,
-                      ) as T;
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.trackId,
+                                referencedTable: $$QueueEntriesTableReferences
+                                    ._trackIdTable(db),
+                                referencedColumn: $$QueueEntriesTableReferences
+                                    ._trackIdTable(db)
+                                    .id,
+                              )
+                              as T;
                     }
 
                     return state;
@@ -8301,20 +8305,22 @@ typedef $$TrackEmbeddingsTableProcessedTableManager =
       TrackEmbeddingRow,
       PrefetchHooks Function()
     >;
-typedef $$PlaylistsTableCreateCompanionBuilder = PlaylistsCompanion Function({
-  required String id,
-  required String name,
-  Value<int?> createdAtMs,
-  Value<int?> updatedAtMs,
-  Value<int> rowid,
-});
-typedef $$PlaylistsTableUpdateCompanionBuilder = PlaylistsCompanion Function({
-  Value<String> id,
-  Value<String> name,
-  Value<int?> createdAtMs,
-  Value<int?> updatedAtMs,
-  Value<int> rowid,
-});
+typedef $$PlaylistsTableCreateCompanionBuilder =
+    PlaylistsCompanion Function({
+      required String id,
+      required String name,
+      Value<int?> createdAtMs,
+      Value<int?> updatedAtMs,
+      Value<int> rowid,
+    });
+typedef $$PlaylistsTableUpdateCompanionBuilder =
+    PlaylistsCompanion Function({
+      Value<String> id,
+      Value<String> name,
+      Value<int?> createdAtMs,
+      Value<int?> updatedAtMs,
+      Value<int> rowid,
+    });
 
 final class $$PlaylistsTableReferences
     extends BaseReferences<_$AppDatabase, $PlaylistsTable, PlaylistRow> {
@@ -8844,15 +8850,19 @@ class $$PlaylistEntriesTableTableManager
                     >
                   >(state) {
                     if (playlistId) {
-                      state = state.withJoin(
-                        currentTable: table,
-                        currentColumn: table.playlistId,
-                        referencedTable: $$PlaylistEntriesTableReferences
-                            ._playlistIdTable(db),
-                        referencedColumn: $$PlaylistEntriesTableReferences
-                            ._playlistIdTable(db)
-                            .id,
-                      ) as T;
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.playlistId,
+                                referencedTable:
+                                    $$PlaylistEntriesTableReferences
+                                        ._playlistIdTable(db),
+                                referencedColumn:
+                                    $$PlaylistEntriesTableReferences
+                                        ._playlistIdTable(db)
+                                        .id,
+                              )
+                              as T;
                     }
 
                     return state;

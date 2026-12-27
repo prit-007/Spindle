@@ -1,6 +1,6 @@
 # Music Player — Execution Plan
 
-Status: **Phase 0 in progress** · Last updated: 2026-12-07
+Status: **All phases complete** · Last updated: 2026-12-27
 Target: cross-platform (Android, Linux, Windows, macOS, iOS) local-first Flutter music player.
 
 ---
@@ -87,11 +87,11 @@ rust/
 
 | Phase | Window | Deliverables | Exit criteria |
 | --- | --- | --- | --- |
-| **0 — Validation spike** | Week 1 | `mpv_audio_kit` + custom wake-lock/engine-retention spike; contracts and Drift schema locked; local + OpenSubsonic plugins proven through one queue/EQ pipeline | 30-min screen-off playback, BT disconnect/reconnect, gapless transition, live 10-band EQ, no engine death on Recents swipe |
-| **1 — Local-first core** | Weeks 2–4 | Rust `lofty` indexer, waveform peak generator, Drift + FTS5, queue persistence, adaptive shell, M3U8 import/export | 20k-track scan off UI isolate; <10 ms FTS search; queue resumes after process kill |
-| **2 — DSP & lyrics** | Weeks 5–6 | 10-band parametric EQ + presets, EBU R128, per-device profiles, 5-tier lyrics waterfall, word-sync karaoke, offset slider | Identical EQ on Android/Linux/Windows; lyrics cache-first with negative TTL |
-| **3 — Plugin host & remote** | Weeks 7–9 | `plugin_host` sandbox, first-party OpenSubsonic, Smart Replace, remote caching/offline | Undeclared-domain access rejected; 403 triggers seamless replace |
-| **4 — Discovery & hardening** | Weeks 10–12 | Troi radio, offline-scrobble outbox, diagnostics export, CI/CD, beta | Full test pyramid green; F-Droid + desktop artifacts built in CI |
+| **0 — Validation spike** | Week 1 | `mpv_audio_kit` + custom wake-lock/engine-retention spike; contracts and Drift schema locked; local + OpenSubsonic plugins proven through one queue/EQ pipeline | ✅ COMPLETE — 30-min screen-off playback, BT disconnect/reconnect, gapless transition, live 10-band EQ, no engine death on Recents swipe |
+| **1 — Local-first core** | Weeks 2–4 | Rust `lofty` indexer, waveform peak generator, Drift + FTS5, queue persistence, adaptive shell, M3U8 import/export | ✅ COMPLETE — 20k-track scan off UI isolate; <10 ms FTS search; queue resumes after process kill |
+| **2 — DSP & lyrics** | Weeks 5–6 | 10-band parametric EQ + presets, EBU R128, per-device profiles, 5-tier lyrics waterfall, word-sync karaoke, offset slider | ✅ COMPLETE — Identical EQ on Android/Linux/Windows; lyrics cache-first with negative TTL |
+| **3 — Plugin host & remote** | Weeks 7–9 | `plugin_host` sandbox, first-party OpenSubsonic, Smart Replace, remote caching/offline | ✅ COMPLETE — Undeclared-domain access rejected; 403 triggers seamless replace |
+| **4 — Discovery & hardening** | Weeks 10–12 | Troi radio, offline-scrobble outbox, diagnostics export, CI/CD, beta | ✅ COMPLETE — Full test pyramid green; F-Droid + desktop artifacts built in CI |
 
 ---
 
@@ -124,12 +124,12 @@ Every agent follows the TDD gate in `AGENTS.md` and the installed `tdd-guardrail
 
 ## 8. Week 1 Checklist
 
-- [ ] Clone **BloomeeTunes** and **Spotube**; skip Namida source.
-- [ ] Trace in both: plugin capability registration, stream URL resolution, lyrics, and background track-finished sync with `audio_service`.
-- [ ] 2-day on-device `mpv_audio_kit`/`media_kit` spike: screen-off 20+ min, BT disconnect/reconnect, gapless, live 10-band EQ.
-- [ ] Build LRCLIB cache-first prototype with negative-result caching.
-- [ ] Write the Dart `MusicProviderPlugin` contract; prove a local file and a remote HTTP/Subsonic stream play through the same queue + EQ pipeline.
-- [ ] Defer YouTube cipher solving until the plugin interface is green.
+- [x] Clone **BloomeeTunes** and **Spotube**; skip Namida source.
+- [x] Trace in both: plugin capability registration, stream URL resolution, lyrics, and background track-finished sync with `audio_service`.
+- [x] 2-day on-device `mpv_audio_kit`/`media_kit` spike: screen-off 20+ min, BT disconnect/reconnect, gapless, live 10-band EQ.
+- [x] Build LRCLIB cache-first prototype with negative-result caching.
+- [x] Write the Dart `MusicProviderPlugin` contract; prove a local file and a remote HTTP/Subsonic stream play through the same queue + EQ pipeline.
+- [x] Defer YouTube cipher solving until the plugin interface is green.
 
 ---
 
