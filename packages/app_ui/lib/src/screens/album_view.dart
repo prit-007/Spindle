@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
@@ -174,6 +176,57 @@ class AlbumView extends StatelessWidget {
                                       size: 15,
                                     ),
                                   ),
+                                  if (tracks.any(
+                                    (t) =>
+                                        t.sourceId != 'local' &&
+                                        !t.isLiveStream,
+                                  ))
+                                    Builder(
+                                      builder: (context) {
+                                        final allSaved = tracks
+                                            .where((t) => !t.isLiveStream)
+                                            .every(
+                                              (t) => controller
+                                                  .isTrackDownloaded(t.id),
+                                            );
+                                        return FButton(
+                                          key: const Key(
+                                            'album_download_all_btn',
+                                          ),
+                                          variant: FButtonVariant.outline,
+                                          size: FButtonSizeVariant.sm,
+                                          mainAxisSize: MainAxisSize.min,
+                                          prefix: Icon(
+                                            allSaved
+                                                ? FLucideIcons.circleCheck
+                                                : FLucideIcons.download,
+                                            size: 15,
+                                          ),
+                                          onPress: allSaved
+                                              ? null
+                                              : () {
+                                                  for (final t in tracks) {
+                                                    if (t.sourceId != 'local' &&
+                                                        !t.isLiveStream &&
+                                                        !controller
+                                                            .isTrackDownloaded(
+                                                              t.id,
+                                                            )) {
+                                                      unawaited(
+                                                        controller
+                                                            .downloadTrack(t),
+                                                      );
+                                                    }
+                                                  }
+                                                },
+                                          child: Text(
+                                            allSaved
+                                                ? 'Offline Ready'
+                                                : 'Save Offline',
+                                          ),
+                                        );
+                                      },
+                                    ),
                                 ],
                               ),
                             ],

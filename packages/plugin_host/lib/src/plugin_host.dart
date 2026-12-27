@@ -331,6 +331,12 @@ class PluginHost {
         }
       }
     }
+    final artistTokens = normalizedArtist
+        .split(RegExp(r'\s*(?:,|&|\bfeat\.?|\bft\.?|\bx\b)\s*'))
+        .map((t) => t.trim())
+        .where((t) => t.isNotEmpty)
+        .toList(growable: false);
+
     for (final candidate in candidates) {
       final candidateTitle = _normalizeTitle(candidate.title);
       final candidateArtist = candidate.artist.trim().toLowerCase();
@@ -341,10 +347,13 @@ class PluginHost {
       final artistMatches =
           candidateArtist == normalizedArtist ||
           candidateArtist.contains(normalizedArtist) ||
-          normalizedArtist.contains(candidateArtist);
-      final durationDiff =
-          (candidate.duration.inSeconds - targetDuration.inSeconds).abs();
-      if (titleMatches && artistMatches && durationDiff <= 5) {
+          normalizedArtist.contains(candidateArtist) ||
+          artistTokens.any((tok) => candidateArtist.contains(tok));
+      final durationOk =
+          targetDuration <= Duration.zero ||
+          candidate.duration <= Duration.zero ||
+          (candidate.duration.inSeconds - targetDuration.inSeconds).abs() <= 5;
+      if (titleMatches && artistMatches && durationOk) {
         return candidate;
       }
     }

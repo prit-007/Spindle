@@ -141,6 +141,32 @@ Future<void> showTrackActionSheet(
                         controller.addToQueue(track);
                       },
                     ),
+                    if (track.sourceId != 'local' && !track.isLiveStream)
+                      FTile(
+                        key: const Key('action_download_track'),
+                        prefix: Icon(
+                          controller.isTrackDownloaded(track.id)
+                              ? FLucideIcons.circleCheck
+                              : FLucideIcons.download,
+                          size: 18,
+                        ),
+                        title: Text(
+                          controller.isTrackDownloaded(track.id)
+                              ? 'Saved Offline'
+                              : 'Save Offline',
+                        ),
+                        subtitle: Text(
+                          controller.isTrackDownloaded(track.id)
+                              ? 'Available without internet'
+                              : 'Download from ${track.sourceId} plugin',
+                        ),
+                        onPress: controller.isTrackDownloaded(track.id)
+                            ? null
+                            : () {
+                                Navigator.of(sheetContext).pop();
+                                unawaited(controller.downloadTrack(track));
+                              },
+                      ),
                     FTile(
                       key: const Key('track_action_start_radio'),
                       prefix: const Icon(FLucideIcons.radio, size: 18),

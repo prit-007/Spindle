@@ -2,6 +2,7 @@ import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/lyrics_view.dart';
 import 'package:app_ui/src/widgets/signal_path_panel.dart';
+import 'package:app_ui/src/widgets/track_artwork.dart';
 import 'package:app_ui/src/widgets/up_next_queue_sheet.dart';
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/widgets.dart';
@@ -220,34 +221,93 @@ class _DesktopInspectorState extends State<DesktopInspector> {
   Widget _lyricsTab(BuildContext context) {
     final track = widget.controller.currentTrack;
     final lyrics = widget.controller.currentLyrics;
-    if (track == null || lyrics == null || lyrics.isEmpty) {
+    final colors = context.theme.colors;
+    if (track == null) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Text(
-            track == null ? 'No track playing' : 'No lyrics available',
+            'No track playing',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13,
-              color: context.theme.colors.mutedForeground,
-            ),
+            style: TextStyle(fontSize: 13, color: colors.mutedForeground),
           ),
         ),
       );
     }
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-      child: LyricsView(
-        lyrics: lyrics,
-        position: widget.controller.playback.position,
-        offset: widget.controller.lyricOffset,
-        onNudgeOffset: widget.controller.nudgeLyricOffset,
-        onResetOffset: widget.controller.resetLyricOffset,
-        onSeekToLine: widget.controller.seek,
-        displayMode: widget.controller.lyricsDisplayMode,
-        onDisplayModeChanged: widget.controller.setLyricsDisplayMode,
-        textSize: 0.85,
-        isSmallScreen: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            key: const Key('desktop_lyrics_hero_header'),
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFF13151A),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFF242832)),
+            ),
+            child: Row(
+              children: [
+                TrackArtwork(
+                  uri: widget.controller.resolvedArtworkUri(track),
+                  thumbnailUri: widget.controller.resolvedThumbnailUri(track),
+                  size: 36,
+                  borderRadius: 6,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        MetadataCleaner.clean(track.title),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        MetadataCleaner.clean(track.artist),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: colors.mutedForeground,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ValueListenableBuilder<PlaybackSnapshot>(
+              valueListenable: widget.controller.playbackListenable,
+              builder: (context, snapshot, _) {
+                return LyricsView(
+                  lyrics: lyrics,
+                  position: snapshot.position,
+                  trackDuration: track.duration,
+                  offset: widget.controller.lyricOffset,
+                  onNudgeOffset: widget.controller.nudgeLyricOffset,
+                  onResetOffset: widget.controller.resetLyricOffset,
+                  onSeekToLine: widget.controller.seek,
+                  displayMode: widget.controller.lyricsDisplayMode,
+                  onDisplayModeChanged: widget.controller.setLyricsDisplayMode,
+                  textSize: 0.85,
+                  isSmallScreen: true,
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -313,6 +313,21 @@ class _PluginsViewState extends State<PluginsView> {
           ? const EdgeInsets.only(top: 6)
           : const EdgeInsets.fromLTRB(0, 12, 0, 140),
       children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: FTile(
+            key: const Key('plugins_downloads_summary'),
+            prefix: const Icon(FLucideIcons.hardDriveDownload, size: 18),
+            title: const Text('Offline Downloads'),
+            subtitle: const Text(
+              'Tracks saved from Mornye plugins into your local library',
+            ),
+            suffix: FBadge(
+              variant: FBadgeVariant.secondary,
+              child: Text('${controller.downloadedTrackCount} offline'),
+            ),
+          ),
+        ),
         GlassSurface(
           key: const Key('plugins_pipeline_banner'),
           borderRadius: BorderRadius.circular(16),
@@ -529,6 +544,20 @@ class _PluginsViewState extends State<PluginsView> {
                         child: const Text(
                           'SANDBOX',
                           style: TextStyle(fontSize: 10, height: 1.1),
+                        ),
+                      ),
+                    ),
+                  if (manifest.capabilities.contains(
+                    PluginCapability.audioSource,
+                  ))
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: FBadge(
+                        key: Key('plugin_download_badge_${manifest.id}'),
+                        variant: FBadgeVariant.secondary,
+                        child: const Text(
+                          'Stream & Download',
+                          style: TextStyle(fontSize: 11, height: 1.1),
                         ),
                       ),
                     ),

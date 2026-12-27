@@ -605,6 +605,44 @@ void main() {
       await coordinator.dispose();
     });
 
+    test('playAt handles trackRefresher exception gracefully, logs warning, and skips to next playable track', () async {
+      final engine = FakeAudioEngine();
+      final queue = QueueController();
+      final warnings = <String>[];
+      final coordinator = PlaybackCoordinator(
+        engine: engine,
+        queueRepository: FakeQueueRepository(),
+        queue: queue,
+        onRecoveryWarning: warnings.add,
+        trackRefresher: (unresolved) async {
+          if (unresolved.id == 'broken-remote') {
+            throw Exception('Smart Replace could not resolve "Dai Dai"');
+          }
+          return unresolved;
+        },
+      );
+      final broken = Track(
+        id: 'broken-remote',
+        title: 'Dai Dai',
+        artist: 'Shakira & Burna Boy',
+        sourceId: 'ytmusic',
+      );
+      final fallbackLocal = Track(
+        id: 'local-ok',
+        title: 'Fallback Song',
+        artist: 'Local Artist',
+        uri: Uri.parse('file:///music/fallback.flac'),
+      );
+      queue.setQueue([broken, fallbackLocal], startIndex: 0);
+
+      await coordinator.playAt(0);
+
+      expect(warnings, isNotEmpty);
+      expect(warnings.first, contains('Dai Dai'));
+      expect(engine.loadedItems.last.trackId, 'local-ok');
+      await coordinator.dispose();
+    });
+
     group('sleep timer', () {
       test('startSleepTimer creates a timed plan with remaining time', () {
         coordinator.startSleepTimer(const Duration(minutes: 15));

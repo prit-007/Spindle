@@ -18,6 +18,7 @@ class MorphingSquircleIndicator extends StatefulWidget {
     this.size = 30.0,
     this.color,
     this.isCountdown = false,
+    this.progress,
     super.key,
   });
 
@@ -27,6 +28,10 @@ class MorphingSquircleIndicator extends StatefulWidget {
   /// When true (e.g. final 1.5s before vocals enter), scales down slightly
   /// to signal the upcoming vocal entrance.
   final bool isCountdown;
+
+  /// Optional normalized progress (`0.0..1.0`) for instrumental gap countdowns,
+  /// rendered as a crisp circular progress ring around the morphing squircle.
+  final double? progress;
 
   @override
   State<MorphingSquircleIndicator> createState() =>
@@ -68,11 +73,27 @@ class _MorphingSquircleIndicatorState extends State<MorphingSquircleIndicator>
         child: SizedBox(
           width: widget.size,
           height: widget.size,
-          child: CustomPaint(
-            painter: _MorphingPolarPainter(
-              animation: disableAnimations ? null : _controller,
-              color: tint,
-            ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              CustomPaint(
+                size: Size.square(widget.size),
+                painter: _MorphingPolarPainter(
+                  animation: disableAnimations ? null : _controller,
+                  color: tint,
+                ),
+              ),
+              if (widget.progress != null)
+                Positioned.fill(
+                  child: CustomPaint(
+                    key: const Key('morphing_squircle_progress_ring'),
+                    painter: _SquircleProgressRingPainter(
+                      progress: widget.progress!.clamp(0.0, 1.0),
+                      color: tint,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),
@@ -145,4 +166,49 @@ class _MorphingPolarPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _MorphingPolarPainter oldDelegate) =>
       oldDelegate.color != color || oldDelegate.animation != animation;
+}
+
+class _SquircleProgressRingPainter extends CustomPainter {
+  const _SquircleProgressRingPainter({
+    required this.progress,
+    required this.color,
+  });
+
+  final double progress;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (math.min(size.width, size.height) / 2) - 1.25;
+    if (radius <= 0) return;
+
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = color.withValues(alpha: 0.20)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0,
+    );
+
+    final sweep = 2 * math.pi * progress.clamp(0.0, 1.0);
+    if (sweep <= 0.001) return;
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -math.pi / 2,
+      sweep,
+      false,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _SquircleProgressRingPainter oldDelegate) =>
+      (oldDelegate.progress - progress).abs() >= 0.004 ||
+      oldDelegate.color != color;
 }

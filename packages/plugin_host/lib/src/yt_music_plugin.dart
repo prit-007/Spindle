@@ -5,6 +5,7 @@ import 'package:core_domain/core_domain.dart';
 import 'no_lyrics_plugin_mixin.dart';
 
 import 'plugin_security.dart';
+import 'youtube_cipher_solver.dart';
 
 /// YouTube Music streaming & search [MusicProviderPlugin] backed by YouTube's
 /// InnerTube API (`WEB_REMIX` for search, `ANDROID_VR` / `IOS` for direct
@@ -70,6 +71,9 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
   final Uri _baseUri;
   final List<Uri> _mirrorUris;
   final AllowlistedHttpClient _http;
+  late final YouTubeCipherSolver _cipherSolver = YouTubeCipherSolver(
+    httpClient: _http,
+  );
 
   @override
   PluginManifest get manifest => PluginManifest(
@@ -574,6 +578,23 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
       'gl': 'US',
       'userAgent': 'com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)',
     },
+    {
+      'clientName': 'ANDROID_MUSIC',
+      'clientVersion': '7.29.52',
+      'androidSdkVersion': 34,
+      'osName': 'Android',
+      'osVersion': '14',
+      'hl': 'en',
+      'gl': 'US',
+      'userAgent': 'com.google.android.apps.youtube.music/7.29.52 (Linux; U; Android 14; gzip)',
+    },
+    {
+      'clientName': 'TVHTML5_SIMPLY_EMBEDDED_PLAYER',
+      'clientVersion': '2.0',
+      'hl': 'en',
+      'gl': 'US',
+      'userAgent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    },
   ];
 
   Future<ResolvedStream?> _resolveInnertubeStream(
@@ -604,9 +625,10 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
       return null;
     }
     final streamingData = decoded['streamingData'] as Map<String, dynamic>?;
-    final formats =
+    final adaptive =
         (streamingData?['adaptiveFormats'] as List<dynamic>?) ?? const [];
-    final audioWithDirectUrl = formats
+    final legacy = (streamingData?['formats'] as List<dynamic>?) ?? const [];
+    final directAudio = adaptive
         .whereType<Map<String, dynamic>>()
         .where((f) {
           final url = f['url']?.toString() ?? '';
@@ -614,8 +636,53 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
           return url.isNotEmpty && mime.startsWith('audio/');
         })
         .toList(growable: false);
-    if (audioWithDirectUrl.isEmpty) return null;
-    return _selectBestAudioStream(audioWithDirectUrl, preferred: preferred);
+    if (directAudio.isNotEmpty) {
+      return _selectBestAudioStream(directAudio, preferred: preferred);
+    }
+
+    // Decipher signatureCipher / cipher formats (Metrolist-style)
+    final cipheredAudio = <Map<String, dynamic>>[];
+    for (final f in [
+      ...adaptive,
+      ...legacy,
+    ].whereType<Map<String, dynamic>>()) {
+      final cipher = (f['signatureCipher'] ?? f['cipher'])?.toString() ?? '';
+      if (cipher.isEmpty) continue;
+      final mime = (f['mimeType'] ?? '').toString();
+      if (adaptive.contains(f) && !mime.startsWith('audio/')) continue;
+      final deciphered = await _cipherSolver.decipherFormatUrl(
+        videoId: videoId,
+        signatureCipher: cipher,
+      );
+      if (deciphered != null) {
+        cipheredAudio.add({...f, 'url': deciphered.toString()});
+      }
+    }
+    if (cipheredAudio.isNotEmpty) {
+      return _selectBestAudioStream(cipheredAudio, preferred: preferred);
+    }
+
+    final muxedWithDirectUrl = legacy
+        .whereType<Map<String, dynamic>>()
+        .where((f) => (f['url']?.toString() ?? '').isNotEmpty)
+        .toList(growable: false);
+    if (muxedWithDirectUrl.isNotEmpty) {
+      return _selectBestAudioStream(muxedWithDirectUrl, preferred: preferred);
+    }
+
+    final hlsUrl = streamingData?['hlsManifestUrl']?.toString() ?? '';
+    if (hlsUrl.isNotEmpty) {
+      final hlsUri = Uri.tryParse(hlsUrl);
+      if (hlsUri != null) {
+        return ResolvedStream(
+          url: hlsUri,
+          codec: 'hls',
+          bitrateKbps: 128,
+          isLive: true,
+        );
+      }
+    }
+    return null;
   }
 
   @override

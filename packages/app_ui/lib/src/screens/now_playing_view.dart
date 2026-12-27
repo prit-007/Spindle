@@ -9,8 +9,10 @@ import 'package:app_ui/src/screens/artist_view.dart';
 import 'package:app_ui/src/theme/now_playing_palette.dart';
 import 'package:app_ui/src/widgets/back_inlay_card.dart';
 import 'package:app_ui/src/widgets/cd_spine_queue_panel.dart';
+import 'package:app_ui/src/widgets/device_connect_sheet.dart';
 import 'package:app_ui/src/widgets/editorial_color_backdrop.dart';
 import 'package:app_ui/src/widgets/eq_panel.dart';
+import 'package:app_ui/src/widgets/eq_profile_dialog.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/jewel_case_disc_stage.dart';
 import 'package:app_ui/src/widgets/lyrics_view.dart';
@@ -368,11 +370,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
                             ),
                             const SizedBox(height: 8),
                             ListenableBuilder(
-                              listenable: Listenable.merge([
-                                controller,
-                                controller.playbackListenable,
-                                _seekPreview,
-                              ]),
+                              listenable: controller,
                               builder: (context, _) {
                                 final current =
                                     controller.currentTrack ?? track;
@@ -591,11 +589,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(32, 10, 32, 14),
                         child: ListenableBuilder(
-                          listenable: Listenable.merge([
-                            controller,
-                            controller.playbackListenable,
-                            _seekPreview,
-                          ]),
+                          listenable: controller,
                           builder: (context, _) {
                             final current = controller.currentTrack ?? track;
                             return _transport(
@@ -673,11 +667,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
                 ),
                 const SizedBox(height: 4),
                 ListenableBuilder(
-                  listenable: Listenable.merge([
-                    controller,
-                    controller.playbackListenable,
-                    _seekPreview,
-                  ]),
+                  listenable: controller,
                   builder: (context, _) {
                     final current = controller.currentTrack ?? track;
                     return _transport(
@@ -1016,11 +1006,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
                           ),
                           const SizedBox(height: 8),
                           ListenableBuilder(
-                            listenable: Listenable.merge([
-                              controller,
-                              controller.playbackListenable,
-                              _seekPreview,
-                            ]),
+                            listenable: controller,
                             builder: (context, _) => _transport(
                               context,
                               controller.playback,
@@ -1316,14 +1302,10 @@ class _NowPlayingViewState extends State<NowPlayingView>
                             bitrateKbps: track.bitrate,
                             format: track.format,
                           )
-                        : ValueListenableBuilder<double>(
-                            valueListenable:
-                                _smoothedProgress.fractionListenable,
-                            builder: (context, _, _) => _jewelCaseStage(
-                              context,
-                              track,
-                              size: (artSize / 1.12).clamp(110.0, 340.0),
-                            ),
+                        : _jewelCaseStage(
+                            context,
+                            track,
+                            size: (artSize / 1.12).clamp(110.0, 340.0),
                           ),
                   ),
                 ),
@@ -1331,7 +1313,8 @@ class _NowPlayingViewState extends State<NowPlayingView>
             },
           ),
         ),
-        const SizedBox(height: 20),
+        _inlineActiveLyricPreview(context, accent: tint),
+        const SizedBox(height: 16),
         Column(
           key: const Key('now_playing_track_header'),
           crossAxisAlignment: CrossAxisAlignment.center,
@@ -1448,6 +1431,35 @@ class _NowPlayingViewState extends State<NowPlayingView>
                         : colors.mutedForeground,
                   ),
                 ),
+                if (track.sourceId != 'local' && !track.isLiveStream)
+                  Builder(
+                    builder: (context) {
+                      final dlProg = controller.downloadProgressFor(track.id);
+                      final isDl = controller.isTrackDownloaded(track.id);
+                      if (dlProg != null) {
+                        return FBadge(
+                          key: const Key('np_download_track_btn'),
+                          variant: FBadgeVariant.secondary,
+                          child: Text('${(dlProg * 100).round()}%'),
+                        );
+                      }
+                      return FButton.icon(
+                        key: const Key('np_download_track_btn'),
+                        variant: FButtonVariant.ghost,
+                        size: FButtonSizeVariant.xs,
+                        onPress: isDl
+                            ? null
+                            : () => unawaited(controller.downloadTrack(track)),
+                        child: Icon(
+                          isDl
+                              ? FLucideIcons.circleCheck
+                              : FLucideIcons.download,
+                          size: 15,
+                          color: isDl ? colors.primary : colors.mutedForeground,
+                        ),
+                      );
+                    },
+                  ),
               ],
             ),
             if (_dislikedPromptTrack?.id == track.id) ...[
@@ -1669,6 +1681,74 @@ class _NowPlayingViewState extends State<NowPlayingView>
     );
   }
 
+  Widget _inlineActiveLyricPreview(
+    BuildContext context, {
+    required Color accent,
+  }) {
+    final lyrics = controller.currentLyrics;
+    if (lyrics == null ||
+        lyrics.lines.isEmpty ||
+        _showLyrics ||
+        _mobileLyricsOpen) {
+      return const SizedBox.shrink();
+    }
+    final colors = context.theme.colors;
+    return ValueListenableBuilder<PlaybackSnapshot>(
+      valueListenable: controller.playbackListenable,
+      builder: (context, snapshot, _) {
+        final effectivePos = snapshot.position + controller.lyricOffset;
+        final activeIdx = lyrics.lines.lastIndexWhere(
+          (l) => l.start <= effectivePos,
+        );
+        if (activeIdx < 0 || activeIdx >= lyrics.lines.length) {
+          return const SizedBox.shrink();
+        }
+        final text = lyrics.lines[activeIdx].text.trim();
+        if (text.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: GestureDetector(
+            key: const Key('np_inline_active_lyric'),
+            onTap: () => _toggleLyricsMode(isDesktopDual: false),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFF13151A).withValues(alpha: 0.78),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: accent.withValues(alpha: 0.35)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(FLucideIcons.micVocal, size: 12, color: accent),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      child: Text(
+                        text,
+                        key: ValueKey(text),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: colors.foreground.withValues(alpha: 0.9),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _panelToggleBar(BuildContext context, {required bool isDesktopDual}) {
     final colors = context.theme.colors;
     final accent = NowPlayingPalette.resolveTint(
@@ -1728,34 +1808,43 @@ class _NowPlayingViewState extends State<NowPlayingView>
       return KeyedSubtree(key: aliasKey, child: pill);
     }
 
-    return Wrap(
-      alignment: WrapAlignment.center,
-      spacing: 8,
-      runSpacing: 6,
-      children: [
-        buildPill(
-          aliasKey: const Key('open_lyrics_sheet'),
-          pillKey: const Key('np_toggle_lyrics'),
-          icon: FLucideIcons.micVocal,
-          label: 'Lyrics',
-          active: _showLyrics || _mobileLyricsOpen,
-          onPress: () => _toggleLyricsMode(isDesktopDual: isDesktopDual),
-        ),
-        buildPill(
-          pillKey: const Key('np_toggle_queue'),
-          icon: FLucideIcons.listMusic,
-          label: 'Queue',
-          active: _showQueue,
-          onPress: () => _toggleQueueMode(isDesktopDual: isDesktopDual),
-        ),
-        buildPill(
-          pillKey: const Key('np_toggle_info'),
-          icon: FLucideIcons.disc3,
-          label: 'Info',
-          active: _showInfo,
-          onPress: () => _toggleInfoMode(isDesktopDual: isDesktopDual),
-        ),
-      ],
+    return Container(
+      key: const Key('np_connected_bar'),
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: const Color(0xFF13151A).withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: const Color(0xFF242832)),
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 4,
+        runSpacing: 4,
+        children: [
+          buildPill(
+            aliasKey: const Key('open_lyrics_sheet'),
+            pillKey: const Key('np_toggle_lyrics'),
+            icon: FLucideIcons.micVocal,
+            label: 'Lyrics',
+            active: _showLyrics || _mobileLyricsOpen,
+            onPress: () => _toggleLyricsMode(isDesktopDual: isDesktopDual),
+          ),
+          buildPill(
+            pillKey: const Key('np_toggle_queue'),
+            icon: FLucideIcons.listMusic,
+            label: 'Queue',
+            active: _showQueue,
+            onPress: () => _toggleQueueMode(isDesktopDual: isDesktopDual),
+          ),
+          buildPill(
+            pillKey: const Key('np_toggle_info'),
+            icon: FLucideIcons.disc3,
+            label: 'Info',
+            active: _showInfo,
+            onPress: () => _toggleInfoMode(isDesktopDual: isDesktopDual),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1828,6 +1917,43 @@ class _NowPlayingViewState extends State<NowPlayingView>
                                   setSheetState(() => parametricMode = v),
                               onParametricBandChanged: (v) =>
                                   setSheetState(() => selectedBand = v),
+                            ),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                FButton(
+                                  key: const Key('eq_profiles_sheet_btn'),
+                                  size: FButtonSizeVariant.xs,
+                                  mainAxisSize: MainAxisSize.min,
+                                  variant: FButtonVariant.secondary,
+                                  prefix: const Icon(
+                                    FLucideIcons.slidersHorizontal,
+                                    size: 14,
+                                  ),
+                                  onPress: () => EqProfileDialog.show(
+                                    sheetCtx,
+                                    controller,
+                                  ),
+                                  child: const Text('EQ Profiles'),
+                                ),
+                                FButton(
+                                  key: const Key('device_connect_sheet_btn'),
+                                  size: FButtonSizeVariant.xs,
+                                  mainAxisSize: MainAxisSize.min,
+                                  variant: FButtonVariant.secondary,
+                                  prefix: const Icon(
+                                    FLucideIcons.speaker,
+                                    size: 14,
+                                  ),
+                                  onPress: () => DeviceConnectSheet.show(
+                                    sheetCtx,
+                                    controller,
+                                  ),
+                                  child: const Text('Output Device'),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 12),
                             _utilityPills(sheetCtx),
@@ -1955,11 +2081,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
       builder: (context, isLoadingSnapshot) {
         final isLoading = isLoadingSnapshot.data ?? false;
         return ListenableBuilder(
-          listenable: Listenable.merge([
-            controller,
-            controller.playbackListenable,
-            _seekPreview,
-          ]),
+          listenable: controller,
           builder: (context, _) => Column(
             children: [
               Expanded(

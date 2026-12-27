@@ -19,4 +19,5 @@ export 'src/sandbox_external_plugin.dart';
 export 'src/sandbox_http_bridge.dart';
 export 'src/somafm_plugin.dart';
 export 'src/webdav_plugin.dart';
+export 'src/youtube_cipher_solver.dart';
 export 'src/yt_music_plugin.dart';

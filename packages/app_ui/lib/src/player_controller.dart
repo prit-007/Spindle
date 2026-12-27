@@ -33,6 +33,26 @@ enum HomeShowFilter {
   final String label;
 }
 
+/// Named EQ preset/profile stored in [PlayerController].
+final class EqProfileEntry {
+  const EqProfileEntry({
+    required this.id,
+    required this.name,
+    required this.profile,
+  });
+
+  final String id;
+  final String name;
+  final DspProfile profile;
+
+  EqProfileEntry copyWith({String? name, DspProfile? profile}) =>
+      EqProfileEntry(
+        id: id,
+        name: name ?? this.name,
+        profile: profile ?? this.profile,
+      );
+}
+
 final class PlayerController extends ChangeNotifier {
   /// App-wide activity + error logger. Every user-facing action and every
   /// caught exception is routed here so the Logs page shows one feed.
@@ -108,6 +128,7 @@ final class PlayerController extends ChangeNotifier {
     List<SmartPlaylist>? initialSmartPlaylists,
     this.onSaveSmartPlaylist,
     this.onDeleteSmartPlaylist,
+    this.onDownloadTrack,
     ArtworkPalette? artworkPalette,
     AppLogger? logger,
   }) : logger = logger ?? AppLogger(),
@@ -366,6 +387,14 @@ final class PlayerController extends ChangeNotifier {
   onSaveUiPrefs;
   final Future<void> Function(SmartPlaylist playlist)? onSaveSmartPlaylist;
   final Future<void> Function(String id)? onDeleteSmartPlaylist;
+  final Future<Track?> Function(
+    Track track,
+    void Function(double progress) onProgress,
+  )?
+  onDownloadTrack;
+  final Map<String, double> _downloadProgress = <String, double>{};
+  final Map<String, String> _failedDownloads = <String, String>{};
+  final Set<String> _downloadedTrackIds = <String>{};
   bool _isBackfillingLyrics = false;
   ({int done, int total, int found})? _lyricsBackfillProgress;
   LyricsPayload? _manualLyricsOverride;
@@ -396,6 +425,65 @@ final class PlayerController extends ChangeNotifier {
   bool isFavorite(String trackId) => _favoriteTrackIds.contains(trackId);
 
   bool isDisliked(String trackId) => _dislikedTrackIds.contains(trackId);
+
+  double? downloadProgressFor(String trackId) => _downloadProgress[trackId];
+
+  String? downloadErrorFor(String trackId) => _failedDownloads[trackId];
+
+  int get activeDownloadsCount => _downloadProgress.length;
+
+  int get failedDownloadsCount => _failedDownloads.length;
+
+  bool isTrackDownloaded(String trackId) =>
+      _downloadedTrackIds.contains(trackId) ||
+      _libraryTracks.any((t) => t.id == trackId && t.sourceId == 'local');
+
+  int get downloadedTrackCount =>
+      _libraryTracks.where((t) => t.sourceId == 'local').length;
+
+  /// Downloads a remote/plugin [track] for offline playback using [onDownloadTrack].
+  Future<Track?> downloadTrack(Track track) async {
+    if (onDownloadTrack == null || _downloadProgress.containsKey(track.id)) {
+      return null;
+    }
+    _downloadProgress[track.id] = 0.0;
+    _failedDownloads.remove(track.id);
+    _notify();
+    try {
+      final saved = await onDownloadTrack!(track, (progress) {
+        _downloadProgress[track.id] = progress.clamp(0.0, 1.0);
+        _notify();
+      });
+      _downloadProgress.remove(track.id);
+      if (saved != null) {
+        _downloadedTrackIds.add(track.id);
+        _failedDownloads.remove(track.id);
+        final idx = _libraryTracks.indexWhere((t) => t.id == track.id);
+        if (idx >= 0) {
+          _libraryTracks[idx] = saved;
+        } else {
+          _libraryTracks.insert(0, saved);
+        }
+        logger.info('Download: saved "${track.title}" for offline playback');
+        recoveryToastListenable.value = (
+          id: ++_recoveryToastSeq,
+          message: 'Saved "${track.title}" offline',
+        );
+      }
+      _notify();
+      return saved;
+    } catch (error) {
+      _downloadProgress.remove(track.id);
+      _failedDownloads[track.id] = '$error';
+      logger.error('Download failed for "${track.title}": $error');
+      recoveryToastListenable.value = (
+        id: ++_recoveryToastSeq,
+        message: 'Download failed: $error',
+      );
+      _notify();
+      return null;
+    }
+  }
 
   List<Track> get likedTracks => _libraryTracks
       .where((t) => _favoriteTrackIds.contains(t.id))
@@ -741,8 +829,16 @@ final class PlayerController extends ChangeNotifier {
   final List<Track> _recentlyPlayed = <Track>[];
   final List<PlayHistoryEntry> _recentHistoryEntries = <PlayHistoryEntry>[];
   final Map<String, int> _playCounts = <String, int>{};
+  final Map<String, EqProfileEntry> _eqProfiles = <String, EqProfileEntry>{};
+  int _eqProfileSeq = 0;
   Duration _lyricOffset = Duration.zero;
   bool _disposed = false;
+
+  List<PlayHistoryEntry> get recentHistoryEntries =>
+      List<PlayHistoryEntry>.unmodifiable(_recentHistoryEntries);
+
+  List<EqProfileEntry> get eqProfiles =>
+      List<EqProfileEntry>.unmodifiable(_eqProfiles.values);
 
   final PlaylistRepository? _playlistRepository;
   final List<Playlist> _playlists;
@@ -1664,10 +1760,16 @@ final class PlayerController extends ChangeNotifier {
         seed.id,
         for (final t in _snapshot.tracks) t.id,
       };
-      final picks = await _recommendAiTracks(
+      final localPicks = await _recommendAiTracks(
         seed: seed,
         excludeTrackIds: excludeIds,
         limit: 5,
+      );
+      final picks = await _blendOnlineRadioTracks(
+        seed: seed,
+        existing: localPicks,
+        extraExcludeIds: excludeIds,
+        maxOnline: 3,
       );
       if (_disposed || picks.isEmpty) return;
       for (final track in picks) {
@@ -3016,11 +3118,16 @@ final class PlayerController extends ChangeNotifier {
   Future<List<Track>> _blendOnlineRadioTracks({
     required Track seed,
     required List<Track> existing,
+    Set<String> extraExcludeIds = const <String>{},
     int maxOnline = 6,
   }) async {
     final result = List<Track>.from(existing);
-    if (onSearchPlugins == null) return result;
-    final seenIds = <String>{seed.id, for (final t in result) t.id};
+    if (_isOffline || onSearchPlugins == null) return result;
+    final seenIds = <String>{
+      seed.id,
+      ...extraExcludeIds,
+      for (final t in result) t.id,
+    };
     final seenTitles = <String>{
       '${seed.title.toLowerCase()}::${MultiArtistParser.canonicalKey(seed.artist)}',
       for (final t in result)
@@ -3129,6 +3236,48 @@ final class PlayerController extends ChangeNotifier {
     );
     _notify();
     await _coordinator?.setDspProfile(_dspProfile);
+  }
+
+  /// Saves the active DSP profile under [name].
+  Future<void> saveEqProfile(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    final id = 'eq_${DateTime.now().microsecondsSinceEpoch}_${++_eqProfileSeq}';
+    _eqProfiles[id] = EqProfileEntry(
+      id: id,
+      name: trimmed,
+      profile: _dspProfile,
+    );
+    _notify();
+    logger.info('EQ: saved profile "$trimmed"');
+  }
+
+  /// Loads a saved EQ profile by [id], making it the active DSP profile.
+  Future<void> loadEqProfile(String id) async {
+    final entry = _eqProfiles[id];
+    if (entry == null) return;
+    _selectedPreset = null;
+    _dspProfile = entry.profile;
+    _notify();
+    logger.info('EQ: loaded profile "${entry.name}"');
+    await _coordinator?.setDspProfile(_dspProfile);
+  }
+
+  /// Deletes a saved EQ profile by [id].
+  Future<void> deleteEqProfile(String id) async {
+    final entry = _eqProfiles.remove(id);
+    if (entry == null) return;
+    _notify();
+    logger.info('EQ: deleted profile "${entry.name}"');
+  }
+
+  /// Renames a saved EQ profile.
+  Future<void> renameEqProfile(String id, String newName) async {
+    final trimmed = newName.trim();
+    if (trimmed.isEmpty || !_eqProfiles.containsKey(id)) return;
+    _eqProfiles[id] = _eqProfiles[id]!.copyWith(name: trimmed);
+    _notify();
+    logger.info('EQ: renamed profile to "$trimmed"');
   }
 
   Future<void> setEqBandGain(int index, double gainDb) async {
@@ -3399,7 +3548,18 @@ final class PlayerController extends ChangeNotifier {
     _recordRecentlyPlayed(tracks[index]);
     if (_coordinator != null) {
       _coordinator.queue.setQueue(tracks, startIndex: index);
-      await _coordinator.playAt(index);
+      try {
+        await _coordinator.playAt(index);
+      } on Object catch (error) {
+        logger.warning(
+          'Playback: failed to start "${tracks[index].title}": $error',
+        );
+        recoveryToastListenable.value = (
+          id: ++_recoveryToastSeq,
+          message:
+              'Could not stream "${tracks[index].title}". Check connection or try another source.',
+        );
+      }
       return;
     }
     _queue.setQueue(tracks, startIndex: index);
@@ -3416,7 +3576,18 @@ final class PlayerController extends ChangeNotifier {
     _recordRecentlyPlayed(_libraryTracks[index]);
     if (_coordinator != null) {
       _coordinator.queue.setQueue(_libraryTracks, startIndex: index);
-      await _coordinator.playAt(index);
+      try {
+        await _coordinator.playAt(index);
+      } on Object catch (error) {
+        logger.warning(
+          'Playback: failed to start "${_libraryTracks[index].title}": $error',
+        );
+        recoveryToastListenable.value = (
+          id: ++_recoveryToastSeq,
+          message:
+              'Could not stream "${_libraryTracks[index].title}". Check connection or try another source.',
+        );
+      }
       return;
     }
     _queue.setQueue(_libraryTracks, startIndex: index);

@@ -6,7 +6,6 @@ import 'package:forui/forui.dart';
 
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/screens/artist_view.dart';
-import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/studio_skeleton.dart';
 import 'package:app_ui/src/widgets/track_action_sheet.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
@@ -283,42 +282,30 @@ class _SearchViewState extends State<SearchView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  GlassSurface(
+                  Padding(
                     key: const Key('search_hero_banner'),
-                    borderRadius: BorderRadius.circular(18),
-                    accentBorderColor: accent,
-                    opacity: 0.72,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    child: Row(
+                    padding: const EdgeInsets.only(top: 4, bottom: 2),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(FLucideIcons.sparkles, size: 18, color: accent),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'DISCOVER & QUERY',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 1.2,
-                                  color: accent,
-                                ),
-                              ),
-                              const Text(
-                                'Offline AI & Online Sources',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
+                        Text(
+                          'Search',
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.4,
+                            color: colors.foreground,
+                          ),
+                        ),
+                        Text(
+                          widget.controller.isOffline
+                              ? 'Local library only'
+                              : 'Local library, Mornye plugins & radio',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colors.mutedForeground,
                           ),
                         ),
                       ],
@@ -652,13 +639,74 @@ class _SearchViewState extends State<SearchView> {
                                           children: [
                                             if (track.sourceId != 'local') ...[
                                               FBadge(
+                                                key: Key(
+                                                  'search_source_badge_${track.id}',
+                                                ),
                                                 variant:
                                                     FBadgeVariant.secondary,
                                                 child: Text(
-                                                  track.sourceId.toUpperCase(),
+                                                  track.sourceId == 'yt_music'
+                                                      ? 'YT MUSIC'
+                                                      : track.sourceId
+                                                            .toUpperCase(),
                                                 ),
                                               ),
                                               const SizedBox(width: 6),
+                                            ],
+                                            if (track.sourceId != 'local' &&
+                                                !track.isLiveStream) ...[
+                                              Builder(
+                                                builder: (context) {
+                                                  final dlProg = widget
+                                                      .controller
+                                                      .downloadProgressFor(
+                                                        track.id,
+                                                      );
+                                                  final isDl = widget.controller
+                                                      .isTrackDownloaded(
+                                                        track.id,
+                                                      );
+                                                  if (dlProg != null) {
+                                                    return Padding(
+                                                      padding:
+                                                          const EdgeInsets.only(
+                                                            right: 4,
+                                                          ),
+                                                      child: Text(
+                                                        '${(dlProg * 100).round()}%',
+                                                        style: const TextStyle(
+                                                          fontSize: 11,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                        ),
+                                                      ),
+                                                    );
+                                                  }
+                                                  return FButton.icon(
+                                                    key: Key(
+                                                      'download_track_${track.id}',
+                                                    ),
+                                                    variant:
+                                                        FButtonVariant.ghost,
+                                                    size: FButtonSizeVariant.xs,
+                                                    onPress: isDl
+                                                        ? null
+                                                        : () => unawaited(
+                                                            widget.controller
+                                                                .downloadTrack(
+                                                                  track,
+                                                                ),
+                                                          ),
+                                                    child: Icon(
+                                                      isDl
+                                                          ? FLucideIcons.check
+                                                          : FLucideIcons
+                                                                .download,
+                                                      size: 15,
+                                                    ),
+                                                  );
+                                                },
+                                              ),
                                             ],
                                             Text(_format(track.duration)),
                                             const SizedBox(width: 4),
