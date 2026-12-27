@@ -34,10 +34,7 @@ class KeyboardShortcutsOverlay extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(
-                FLucideIcons.keyboard,
-                size: 20,
-              ),
+              const Icon(FLucideIcons.keyboard, size: 20),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -127,19 +124,13 @@ class KeyboardShortcutsOverlay extends StatelessWidget {
               item.label,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
             ),
             subtitle: Text(
               item.desc,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11,
-                color: colors.mutedForeground,
-              ),
+              style: TextStyle(fontSize: 11, color: colors.mutedForeground),
             ),
           ),
         ),
@@ -164,80 +155,60 @@ final class ShortcutItem {
 }
 
 final List<ShortcutGroup> _groups = [
-  ShortcutGroup(
-    'Playback',
-    [
-      ShortcutItem(
-        'Space',
-        'Play / Pause',
-        'Toggles playback when no text field is focused.',
-      ),
-      ShortcutItem(
-        'M',
-        'Mute / Unmute',
-        'Toggles the output mute state.',
-      ),
-      ShortcutItem(
-        'Shift + ← / →',
-        'Seek ±5 seconds',
-        'Jumps backward or forward within the current track.',
-      ),
-      ShortcutItem(
-        'Shift + ↑ / ↓',
-        'Volume up / down',
-        'Adjusts output volume in 5% steps.',
-      ),
-    ],
-  ),
-  ShortcutGroup(
-    'Navigation',
-    [
-      ShortcutItem(
-        'Ctrl + 1 / 2 / 3 / 4',
-        'Switch tabs',
-        'Jumps to Home / Library / Search / Settings.',
-      ),
-      ShortcutItem(
-        'Alt + ← / →',
-        'Back / Forward',
-        'Navigates the shell history stack.',
-      ),
-      ShortcutItem(
-        'Escape',
-        'Close sub-view / back',
-        'Closes albums, secondary views, or returns to the previous tab.',
-      ),
-    ],
-  ),
-  ShortcutGroup(
-    'Shell & commands',
-    [
-      ShortcutItem(
-        'Ctrl + K',
-        'Command palette',
-        'Opens search, radio, plugins, and folder management.',
-        isAccent: true,
-      ),
-      ShortcutItem(
-        'Ctrl + I',
-        'Toggle inspector',
-        'Shows/hides the lyrics + queue inspector panel (wide screens).',
-      ),
-      ShortcutItem(
-        'F1',
-        'Keyboard shortcuts',
-        'Opens this help overlay.',
-      ),
-    ],
-  ),
-  ShortcutGroup(
-    'Mouse',
-    [
-      ShortcutItem(
-        'Back / Forward button',
-        'Back / Forward',
-        'Uses the mouse side buttons to navigate history.',
-      ),
-    ],
-  ),
+  ShortcutGroup('Playback', [
+    ShortcutItem(
+      'Space',
+      'Play / Pause',
+      'Toggles playback when no text field is focused.',
+    ),
+    ShortcutItem('M', 'Mute / Unmute', 'Toggles the output mute state.'),
+    ShortcutItem(
+      'Shift + ← / →',
+      'Seek ±5 seconds',
+      'Jumps backward or forward within the current track.',
+    ),
+    ShortcutItem(
+      'Shift + ↑ / ↓',
+      'Volume up / down',
+      'Adjusts output volume in 5% steps.',
+    ),
+  ]),
+  ShortcutGroup('Navigation', [
+    ShortcutItem(
+      'Ctrl + 1 / 2 / 3 / 4',
+      'Switch tabs',
+      'Jumps to Home / Library / Search / Settings.',
+    ),
+    ShortcutItem(
+      'Alt + ← / →',
+      'Back / Forward',
+      'Navigates the shell history stack.',
+    ),
+    ShortcutItem(
+      'Escape',
+      'Close sub-view / back',
+      'Closes albums, secondary views, or returns to the previous tab.',
+    ),
+  ]),
+  ShortcutGroup('Shell & commands', [
+    ShortcutItem(
+      'Ctrl + K',
+      'Command palette',
+      'Opens search, radio, plugins, and folder management.',
+      isAccent: true,
+    ),
+    ShortcutItem(
+      'Ctrl + I',
+      'Toggle inspector',
+      'Shows/hides the lyrics + queue inspector panel (wide screens).',
+    ),
+    ShortcutItem('F1', 'Keyboard shortcuts', 'Opens this help overlay.'),
+  ]),
+  ShortcutGroup('Mouse', [
+    ShortcutItem(
+      'Back / Forward button',
+      'Back / Forward',
+      'Uses the mouse side buttons to navigate history.',
+    ),
+  ]),
 ];

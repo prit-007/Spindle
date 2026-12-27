@@ -16,7 +16,10 @@ class EqProfileDialog extends StatefulWidget {
 
   /// Shows the profile picker as a bottom sheet and returns the id of the
   /// profile the user chose to activate, or null if they cancelled.
-  static Future<String?> show(BuildContext context, PlayerController controller) {
+  static Future<String?> show(
+    BuildContext context,
+    PlayerController controller,
+  ) {
     return showFSheet<String?>(
       context: context,
       side: FLayout.btt,
@@ -208,10 +211,7 @@ class _EqProfileDialogState extends State<EqProfileDialog> {
                 Text(
                   'Save the current equalizer + preamp settings as a named '
                   'profile you can recall later.',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: colors.mutedForeground,
-                  ),
+                  style: TextStyle(fontSize: 11, color: colors.mutedForeground),
                 ),
               ],
             ),
@@ -262,10 +262,7 @@ class _EqProfileDialogState extends State<EqProfileDialog> {
                       ),
                 subtitle: Text(
                   '${entry.profile.eqBands.length} bands',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: colors.mutedForeground,
-                  ),
+                  style: TextStyle(fontSize: 11, color: colors.mutedForeground),
                 ),
                 suffix: isRenaming
                     ? Row(

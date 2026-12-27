@@ -103,12 +103,14 @@ class _PodcastViewState extends State<PodcastView> {
                         children: [
                           TrackArtwork(
                             uri: widget.episodes.isNotEmpty
-                                ? widget.controller
-                                    .resolvedArtworkUri(widget.episodes.first)
+                                ? widget.controller.resolvedArtworkUri(
+                                    widget.episodes.first,
+                                  )
                                 : null,
                             thumbnailUri: widget.episodes.isNotEmpty
-                                ? widget.controller
-                                    .resolvedThumbnailUri(widget.episodes.first)
+                                ? widget.controller.resolvedThumbnailUri(
+                                    widget.episodes.first,
+                                  )
                                 : null,
                             size: 96,
                             borderRadius: 16,
@@ -208,15 +210,16 @@ class _PodcastViewState extends State<PodcastView> {
                     separatorBuilder: (_, _) => const SizedBox(height: 6),
                     itemBuilder: (context, index) {
                       final episode = widget.episodes[index];
-                      final isCurrent = current != null && episode.id == current.id;
+                      final isCurrent =
+                          current != null && episode.id == current.id;
                       return RepaintBoundary(
                         child: FTile(
                           key: Key('podcast_episode_${episode.id}'),
                           selected: isCurrent,
                           prefix: TrackArtwork(
                             uri: widget.controller.resolvedArtworkUri(episode),
-                            thumbnailUri:
-                                widget.controller.resolvedThumbnailUri(episode),
+                            thumbnailUri: widget.controller
+                                .resolvedThumbnailUri(episode),
                             size: 42,
                             borderRadius: 6,
                           ),

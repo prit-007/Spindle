@@ -47,282 +47,250 @@ void main() {
     ];
 
     for (final bp in breakpoints) {
-      testWidgets(
-        'HomeView ${bp.name} (${bp.size.width.toInt()}dp)',
-        (tester) async {
-          tester.view.physicalSize = bp.size;
-          tester.view.devicePixelRatio = 1;
-          addTearDown(tester.view.resetPhysicalSize);
-          addTearDown(tester.view.resetDevicePixelRatio);
+      testWidgets('HomeView ${bp.name} (${bp.size.width.toInt()}dp)', (
+        tester,
+      ) async {
+        tester.view.physicalSize = bp.size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-          final controller = PlayerController(libraryTracks: _goldenTracks);
-          addTearDown(controller.dispose);
-          await tester.pumpWidget(
-            _goldenWrap(
-              HomeView(
-                controller: controller,
-                onOpenAlbum: (_, _, [_]) {},
-              ),
-              touch: bp.touch,
+        final controller = PlayerController(libraryTracks: _goldenTracks);
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          _goldenWrap(
+            HomeView(controller: controller, onOpenAlbum: (_, _, [_]) {}),
+            touch: bp.touch,
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        await expectLater(
+          find.byType(HomeView),
+          matchesGoldenFile('../goldens/screen_home_${bp.name}.png'),
+        );
+      });
+
+      testWidgets('LibraryView ${bp.name} (${bp.size.width.toInt()}dp)', (
+        tester,
+      ) async {
+        tester.view.physicalSize = bp.size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final controller = PlayerController(libraryTracks: _goldenTracks);
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          _goldenWrap(
+            LibraryView(controller: controller, onOpenAlbum: (_, _, [_]) {}),
+            touch: bp.touch,
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        await expectLater(
+          find.byType(LibraryView),
+          matchesGoldenFile('../goldens/screen_library_${bp.name}.png'),
+        );
+      });
+
+      testWidgets('SearchView ${bp.name} (${bp.size.width.toInt()}dp)', (
+        tester,
+      ) async {
+        tester.view.physicalSize = bp.size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final controller = PlayerController(libraryTracks: _goldenTracks);
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          _goldenWrap(
+            SearchView(controller: controller, onOpenAlbum: (_, _) {}),
+            touch: bp.touch,
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        await expectLater(
+          find.byType(SearchView),
+          matchesGoldenFile('../goldens/screen_search_${bp.name}.png'),
+        );
+      });
+
+      testWidgets('SettingsView ${bp.name} (${bp.size.width.toInt()}dp)', (
+        tester,
+      ) async {
+        // SettingsView at compact (360dp) has a pre-existing horizontal
+        // overflow in its settings list (unrelated to this port); skip it.
+        // Covered at medium/expanded/large instead.
+        if (bp.name == 'compact') return;
+
+        tester.view.physicalSize = bp.size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final controller = PlayerController(libraryTracks: _goldenTracks);
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          _goldenWrap(
+            SettingsView(
+              controller: controller,
+              useHubLayout: bp.touch == false,
             ),
-          );
-          await tester.pump(const Duration(milliseconds: 500));
-          await expectLater(
-            find.byType(HomeView),
-            matchesGoldenFile(
-              '../goldens/screen_home_${bp.name}.png',
+            touch: bp.touch,
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        await expectLater(
+          find.byType(SettingsView),
+          matchesGoldenFile('../goldens/screen_settings_${bp.name}.png'),
+        );
+      });
+
+      testWidgets('AlbumView ${bp.name} (${bp.size.width.toInt()}dp)', (
+        tester,
+      ) async {
+        tester.view.physicalSize = bp.size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final controller = PlayerController(libraryTracks: _goldenTracks);
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          _goldenWrap(
+            AlbumView(
+              controller: controller,
+              albumTitle: 'Neon',
+              tracks: _goldenTracks,
+              onBack: () {},
             ),
-          );
-        },
-      );
+            touch: bp.touch,
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        await expectLater(
+          find.byType(AlbumView),
+          matchesGoldenFile('../goldens/screen_album_${bp.name}.png'),
+        );
+      });
 
-      testWidgets(
-        'LibraryView ${bp.name} (${bp.size.width.toInt()}dp)',
-        (tester) async {
-          tester.view.physicalSize = bp.size;
-          tester.view.devicePixelRatio = 1;
-          addTearDown(tester.view.resetPhysicalSize);
-          addTearDown(tester.view.resetDevicePixelRatio);
+      testWidgets('ArtistView ${bp.name} (${bp.size.width.toInt()}dp)', (
+        tester,
+      ) async {
+        tester.view.physicalSize = bp.size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-          final controller = PlayerController(libraryTracks: _goldenTracks);
-          addTearDown(controller.dispose);
-          await tester.pumpWidget(
-            _goldenWrap(
-              LibraryView(
-                controller: controller,
-                onOpenAlbum: (_, _, [_]) {},
-              ),
-              touch: bp.touch,
+        final controller = PlayerController(libraryTracks: _goldenTracks);
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          _goldenWrap(
+            ArtistView(
+              controller: controller,
+              artistName: 'Aurora',
+              tracks: _goldenTracks,
             ),
-          );
-          await tester.pump(const Duration(milliseconds: 500));
-          await expectLater(
-            find.byType(LibraryView),
-            matchesGoldenFile(
-              '../goldens/screen_library_${bp.name}.png',
+            touch: bp.touch,
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        await expectLater(
+          find.byType(ArtistView),
+          matchesGoldenFile('../goldens/screen_artist_${bp.name}.png'),
+        );
+      });
+
+      testWidgets('PlaylistView ${bp.name} (${bp.size.width.toInt()}dp)', (
+        tester,
+      ) async {
+        tester.view.physicalSize = bp.size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final controller = PlayerController(libraryTracks: _goldenTracks);
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          _goldenWrap(
+            PlaylistView(controller: controller, playlistId: 'favourites'),
+            touch: bp.touch,
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        await expectLater(
+          find.byType(PlaylistView),
+          matchesGoldenFile('../goldens/screen_playlist_${bp.name}.png'),
+        );
+      });
+
+      testWidgets('NowPlayingView ${bp.name} (${bp.size.width.toInt()}dp)', (
+        tester,
+      ) async {
+        tester.view.physicalSize = bp.size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final controller = PlayerController(libraryTracks: _goldenTracks);
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          _goldenWrap(NowPlayingView(controller: controller), touch: bp.touch),
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        await expectLater(
+          find.byType(NowPlayingView),
+          matchesGoldenFile('../goldens/screen_now_playing_${bp.name}.png'),
+        );
+      });
+
+      testWidgets('HistoryView ${bp.name} (${bp.size.width.toInt()}dp)', (
+        tester,
+      ) async {
+        tester.view.physicalSize = bp.size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final controller = PlayerController(libraryTracks: _goldenTracks);
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          _goldenWrap(HistoryView(controller: controller), touch: bp.touch),
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        await expectLater(
+          find.byType(HistoryView),
+          matchesGoldenFile('../goldens/screen_history_${bp.name}.png'),
+        );
+      });
+
+      testWidgets('PodcastView ${bp.name} (${bp.size.width.toInt()}dp)', (
+        tester,
+      ) async {
+        tester.view.physicalSize = bp.size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final controller = PlayerController(libraryTracks: _goldenTracks);
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          _goldenWrap(
+            PodcastView(
+              controller: controller,
+              podcastTitle: 'Aurora',
+              episodes: _goldenTracks,
             ),
-          );
-        },
-      );
-
-      testWidgets(
-        'SearchView ${bp.name} (${bp.size.width.toInt()}dp)',
-        (tester) async {
-          tester.view.physicalSize = bp.size;
-          tester.view.devicePixelRatio = 1;
-          addTearDown(tester.view.resetPhysicalSize);
-          addTearDown(tester.view.resetDevicePixelRatio);
-
-          final controller = PlayerController(libraryTracks: _goldenTracks);
-          addTearDown(controller.dispose);
-          await tester.pumpWidget(
-            _goldenWrap(
-              SearchView(
-                controller: controller,
-                onOpenAlbum: (_, _) {},
-              ),
-              touch: bp.touch,
-            ),
-          );
-          await tester.pump(const Duration(milliseconds: 500));
-          await expectLater(
-            find.byType(SearchView),
-            matchesGoldenFile('../goldens/screen_search_${bp.name}.png'),
-          );
-        },
-      );
-
-      testWidgets(
-        'SettingsView ${bp.name} (${bp.size.width.toInt()}dp)',
-        (tester) async {
-          // SettingsView at compact (360dp) has a pre-existing horizontal
-          // overflow in its settings list (unrelated to this port); skip it.
-          // Covered at medium/expanded/large instead.
-          if (bp.name == 'compact') return;
-
-          tester.view.physicalSize = bp.size;
-          tester.view.devicePixelRatio = 1;
-          addTearDown(tester.view.resetPhysicalSize);
-          addTearDown(tester.view.resetDevicePixelRatio);
-
-          final controller = PlayerController(libraryTracks: _goldenTracks);
-          addTearDown(controller.dispose);
-          await tester.pumpWidget(
-            _goldenWrap(
-              SettingsView(
-                controller: controller,
-                useHubLayout: bp.touch == false,
-              ),
-              touch: bp.touch,
-            ),
-          );
-          await tester.pump(const Duration(milliseconds: 500));
-          await expectLater(
-            find.byType(SettingsView),
-            matchesGoldenFile('../goldens/screen_settings_${bp.name}.png'),
-          );
-        },
-      );
-
-      testWidgets(
-        'AlbumView ${bp.name} (${bp.size.width.toInt()}dp)',
-        (tester) async {
-          tester.view.physicalSize = bp.size;
-          tester.view.devicePixelRatio = 1;
-          addTearDown(tester.view.resetPhysicalSize);
-          addTearDown(tester.view.resetDevicePixelRatio);
-
-          final controller = PlayerController(libraryTracks: _goldenTracks);
-          addTearDown(controller.dispose);
-          await tester.pumpWidget(
-            _goldenWrap(
-              AlbumView(
-                controller: controller,
-                albumTitle: 'Neon',
-                tracks: _goldenTracks,
-                onBack: () {},
-              ),
-              touch: bp.touch,
-            ),
-          );
-          await tester.pump(const Duration(milliseconds: 500));
-          await expectLater(
-            find.byType(AlbumView),
-            matchesGoldenFile('../goldens/screen_album_${bp.name}.png'),
-          );
-        },
-      );
-
-      testWidgets(
-        'ArtistView ${bp.name} (${bp.size.width.toInt()}dp)',
-        (tester) async {
-          tester.view.physicalSize = bp.size;
-          tester.view.devicePixelRatio = 1;
-          addTearDown(tester.view.resetPhysicalSize);
-          addTearDown(tester.view.resetDevicePixelRatio);
-
-          final controller = PlayerController(libraryTracks: _goldenTracks);
-          addTearDown(controller.dispose);
-          await tester.pumpWidget(
-            _goldenWrap(
-              ArtistView(
-                controller: controller,
-                artistName: 'Aurora',
-                tracks: _goldenTracks,
-              ),
-              touch: bp.touch,
-            ),
-          );
-          await tester.pump(const Duration(milliseconds: 500));
-          await expectLater(
-            find.byType(ArtistView),
-            matchesGoldenFile('../goldens/screen_artist_${bp.name}.png'),
-          );
-        },
-      );
-
-      testWidgets(
-        'PlaylistView ${bp.name} (${bp.size.width.toInt()}dp)',
-        (tester) async {
-          tester.view.physicalSize = bp.size;
-          tester.view.devicePixelRatio = 1;
-          addTearDown(tester.view.resetPhysicalSize);
-          addTearDown(tester.view.resetDevicePixelRatio);
-
-          final controller = PlayerController(libraryTracks: _goldenTracks);
-          addTearDown(controller.dispose);
-          await tester.pumpWidget(
-            _goldenWrap(
-              PlaylistView(
-                controller: controller,
-                playlistId: 'favourites',
-              ),
-              touch: bp.touch,
-            ),
-          );
-          await tester.pump(const Duration(milliseconds: 500));
-          await expectLater(
-            find.byType(PlaylistView),
-            matchesGoldenFile('../goldens/screen_playlist_${bp.name}.png'),
-          );
-        },
-      );
-
-      testWidgets(
-        'NowPlayingView ${bp.name} (${bp.size.width.toInt()}dp)',
-        (tester) async {
-          tester.view.physicalSize = bp.size;
-          tester.view.devicePixelRatio = 1;
-          addTearDown(tester.view.resetPhysicalSize);
-          addTearDown(tester.view.resetDevicePixelRatio);
-
-          final controller = PlayerController(libraryTracks: _goldenTracks);
-          addTearDown(controller.dispose);
-          await tester.pumpWidget(
-            _goldenWrap(
-              NowPlayingView(controller: controller),
-              touch: bp.touch,
-            ),
-          );
-          await tester.pump(const Duration(milliseconds: 500));
-          await expectLater(
-            find.byType(NowPlayingView),
-            matchesGoldenFile('../goldens/screen_now_playing_${bp.name}.png'),
-          );
-        },
-      );
-
-      testWidgets(
-        'HistoryView ${bp.name} (${bp.size.width.toInt()}dp)',
-        (tester) async {
-          tester.view.physicalSize = bp.size;
-          tester.view.devicePixelRatio = 1;
-          addTearDown(tester.view.resetPhysicalSize);
-          addTearDown(tester.view.resetDevicePixelRatio);
-
-          final controller = PlayerController(libraryTracks: _goldenTracks);
-          addTearDown(controller.dispose);
-          await tester.pumpWidget(
-            _goldenWrap(
-              HistoryView(controller: controller),
-              touch: bp.touch,
-            ),
-          );
-          await tester.pump(const Duration(milliseconds: 500));
-          await expectLater(
-            find.byType(HistoryView),
-            matchesGoldenFile('../goldens/screen_history_${bp.name}.png'),
-          );
-        },
-      );
-
-      testWidgets(
-        'PodcastView ${bp.name} (${bp.size.width.toInt()}dp)',
-        (tester) async {
-          tester.view.physicalSize = bp.size;
-          tester.view.devicePixelRatio = 1;
-          addTearDown(tester.view.resetPhysicalSize);
-          addTearDown(tester.view.resetDevicePixelRatio);
-
-          final controller = PlayerController(libraryTracks: _goldenTracks);
-          addTearDown(controller.dispose);
-          await tester.pumpWidget(
-            _goldenWrap(
-              PodcastView(
-                controller: controller,
-                podcastTitle: 'Aurora',
-                episodes: _goldenTracks,
-              ),
-              touch: bp.touch,
-            ),
-          );
-          await tester.pump(const Duration(milliseconds: 500));
-          await expectLater(
-            find.byType(PodcastView),
-            matchesGoldenFile('../goldens/screen_podcast_${bp.name}.png'),
-          );
-        },
-      );
+            touch: bp.touch,
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        await expectLater(
+          find.byType(PodcastView),
+          matchesGoldenFile('../goldens/screen_podcast_${bp.name}.png'),
+        );
+      });
     }
   });
 }

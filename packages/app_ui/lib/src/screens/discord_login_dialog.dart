@@ -30,10 +30,8 @@ class DiscordLoginDialog extends StatefulWidget {
     showFSheet<Uri?>(
       context: context,
       side: FLayout.btt,
-      builder: (context) => DiscordLoginDialog(
-        loginUrl: loginUrl,
-        completer: completer,
-      ),
+      builder: (context) =>
+          DiscordLoginDialog(loginUrl: loginUrl, completer: completer),
     );
     return completer.future;
   }
@@ -45,6 +43,9 @@ class DiscordLoginDialog extends StatefulWidget {
 class DiscordLoginDialogState extends State<DiscordLoginDialog> {
   @override
   Widget build(BuildContext context) {
-    return OAuthWebView(initialUrl: widget.loginUrl, completer: widget.completer);
+    return OAuthWebView(
+      initialUrl: widget.loginUrl,
+      completer: widget.completer,
+    );
   }
 }

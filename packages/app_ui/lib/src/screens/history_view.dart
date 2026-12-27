@@ -13,11 +13,7 @@ import 'package:app_ui/src/widgets/track_artwork.dart';
 /// Shows recent playback events grouped by month, with search, sort
 /// direction, single-entry play, and per-entry removal with undo.
 class HistoryView extends StatefulWidget {
-  const HistoryView({
-    required this.controller,
-    this.onOpenAlbum,
-    super.key,
-  });
+  const HistoryView({required this.controller, this.onOpenAlbum, super.key});
 
   final PlayerController controller;
   final void Function(String albumTitle, List<Track> tracks)? onOpenAlbum;
@@ -66,8 +62,9 @@ class _HistoryViewState extends State<HistoryView> {
       }
     });
     try {
-      final page = await widget.controller.playHistoryRepository
-          ?.recentPlays(limit: _pageSize);
+      final page = await widget.controller.playHistoryRepository?.recentPlays(
+        limit: _pageSize,
+      );
       if (!mounted) return;
       final fetched = page ?? const <PlayHistoryEntry>[];
       setState(() {
@@ -95,9 +92,12 @@ class _HistoryViewState extends State<HistoryView> {
     if (_query.isEmpty) return true;
     final track = _trackForEntry(entry);
     final needle = _query.toLowerCase();
-    return [entry.trackId, if (track != null) track.title, if (track != null) track.artist, if (track != null) track.album ?? ''].any(
-      (s) => s.toLowerCase().contains(needle),
-    );
+    return [
+      entry.trackId,
+      if (track != null) track.title,
+      if (track != null) track.artist,
+      if (track != null) track.album ?? '',
+    ].any((s) => s.toLowerCase().contains(needle));
   }
 
   List<PlayHistoryEntry> _sortedEntries(List<PlayHistoryEntry> entries) {
@@ -134,29 +134,29 @@ class _HistoryViewState extends State<HistoryView> {
   }
 
   String _weekday(int w) => switch (w) {
-        1 => 'Monday',
-        2 => 'Tuesday',
-        3 => 'Wednesday',
-        4 => 'Thursday',
-        5 => 'Friday',
-        6 => 'Saturday',
-        _ => 'Sunday',
-      };
+    1 => 'Monday',
+    2 => 'Tuesday',
+    3 => 'Wednesday',
+    4 => 'Thursday',
+    5 => 'Friday',
+    6 => 'Saturday',
+    _ => 'Sunday',
+  };
 
   String _monthName(int m, int y) => switch (m) {
-        1 => 'January $y',
-        2 => 'February $y',
-        3 => 'March $y',
-        4 => 'April $y',
-        5 => 'May $y',
-        6 => 'June $y',
-        7 => 'July $y',
-        8 => 'August $y',
-        9 => 'September $y',
-        10 => 'October $y',
-        11 => 'November $y',
-        _ => 'December $y',
-      };
+    1 => 'January $y',
+    2 => 'February $y',
+    3 => 'March $y',
+    4 => 'April $y',
+    5 => 'May $y',
+    6 => 'June $y',
+    7 => 'July $y',
+    8 => 'August $y',
+    9 => 'September $y',
+    10 => 'October $y',
+    11 => 'November $y',
+    _ => 'December $y',
+  };
 
   Track? _trackForEntry(PlayHistoryEntry entry) {
     for (final t in widget.controller.libraryTracks) {
@@ -234,10 +234,7 @@ class _HistoryViewState extends State<HistoryView> {
                     children: [
                       Row(
                         children: [
-                          const Icon(
-                            FLucideIcons.clock,
-                            size: 20,
-                          ),
+                          const Icon(FLucideIcons.clock, size: 20),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Column(
@@ -276,7 +273,9 @@ class _HistoryViewState extends State<HistoryView> {
                                     child: const Text('Select all'),
                                   ),
                                   FButton(
-                                    key: const Key('history_clear_selection_btn'),
+                                    key: const Key(
+                                      'history_clear_selection_btn',
+                                    ),
                                     variant: FButtonVariant.outline,
                                     size: FButtonSizeVariant.xs,
                                     onPress: _clearSelection,
@@ -303,21 +302,17 @@ class _HistoryViewState extends State<HistoryView> {
                             hint: 'Search history',
                             prefixBuilder: (context, style, variants) =>
                                 FTextField.prefixIconBuilder(
-                              context,
-                              style,
-                              variants,
-                              const Icon(FLucideIcons.search, size: 16),
-                            ),
+                                  context,
+                                  style,
+                                  variants,
+                                  const Icon(FLucideIcons.search, size: 16),
+                                ),
                           ),
                           const SizedBox(width: 10),
                           Wrap(
                             spacing: 4,
                             children: [
-                              _sortChip(
-                                'Recent',
-                                _HistorySort.recent,
-                                accent,
-                              ),
+                              _sortChip('Recent', _HistorySort.recent, accent),
                               _sortChip(
                                 'Played most',
                                 _HistorySort.count,
@@ -474,10 +469,7 @@ class _HistoryViewState extends State<HistoryView> {
           '${track?.artist ?? 'Unknown artist'} • ${_playedAtLabel(entry.playedAt)}',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 12,
-            color: colors.mutedForeground,
-          ),
+          style: TextStyle(fontSize: 12, color: colors.mutedForeground),
         ),
         suffix: _selectionMode
             ? null
@@ -506,9 +498,7 @@ class _HistoryViewState extends State<HistoryView> {
                   ),
                 ],
               ),
-        onLongPress: track != null
-            ? () => _toggleSelect(entry.trackId)
-            : null,
+        onLongPress: track != null ? () => _toggleSelect(entry.trackId) : null,
       ),
     );
   }
@@ -550,10 +540,7 @@ class _HistoryViewState extends State<HistoryView> {
             Text(
               subtitle,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
-                color: colors.mutedForeground,
-              ),
+              style: TextStyle(fontSize: 13, color: colors.mutedForeground),
             ),
           ],
         ),

@@ -257,10 +257,7 @@ void main() {
     expect(find.text('Track B'), findsOneWidget);
 
     // Swipe the Track A row right-to-left to remove it.
-    await tester.drag(
-      find.byKey(const Key('playlist_row_a')),
-      Offset(-500, 0),
-    );
+    await tester.drag(find.byKey(const Key('playlist_row_a')), Offset(-500, 0));
     await tester.pumpAndSettle();
 
     expect(find.text('Track A'), findsNothing);

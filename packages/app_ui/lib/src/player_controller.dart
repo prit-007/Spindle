@@ -3216,7 +3216,11 @@ final class PlayerController extends ChangeNotifier {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return;
     final id = 'eq_${DateTime.now().millisecondsSinceEpoch}';
-    _eqProfiles[id] = EqProfileEntry(id: id, name: trimmed, profile: _dspProfile);
+    _eqProfiles[id] = EqProfileEntry(
+      id: id,
+      name: trimmed,
+      profile: _dspProfile,
+    );
     _notify();
     logger.info('EQ: saved profile "$trimmed"');
   }

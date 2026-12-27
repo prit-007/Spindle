@@ -93,9 +93,7 @@ class _DeviceConnectSheetState extends State<DeviceConnectSheet> {
           FTile(
             key: const Key('device_connect_device_tile'),
             prefix: Icon(
-              device == null
-                  ? FLucideIcons.speaker
-                  : FLucideIcons.headphones,
+              device == null ? FLucideIcons.speaker : FLucideIcons.headphones,
               size: 18,
               color: device == null ? colors.mutedForeground : colors.primary,
             ),
@@ -125,10 +123,7 @@ class _DeviceConnectSheetState extends State<DeviceConnectSheet> {
           Text(
             'Changing the output device applies to the next track. Device '
             'enumeration is provided by the audio engine backend.',
-            style: TextStyle(
-              fontSize: 12,
-              color: colors.mutedForeground,
-            ),
+            style: TextStyle(fontSize: 12, color: colors.mutedForeground),
           ),
           const SizedBox(height: 16),
         ],

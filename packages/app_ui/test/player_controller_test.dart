@@ -883,148 +883,169 @@ void main() {
     });
   });
 
-group('EQ profiles', () {
-  test('saveEqProfile stores a named snapshot of the current DSP profile', () async {
-    final controller = PlayerController();
-    addTearDown(controller.dispose);
+  group('EQ profiles', () {
+    test(
+      'saveEqProfile stores a named snapshot of the current DSP profile',
+      () async {
+        final controller = PlayerController();
+        addTearDown(controller.dispose);
 
-    await controller.setEqBandGain(0, 5.0);
+        await controller.setEqBandGain(0, 5.0);
 
-    await controller.saveEqProfile('My Rock Profile');
-    expect(controller.eqProfiles.length, 1);
-    final entry = controller.eqProfiles.single;
-    expect(entry.name, 'My Rock Profile');
-    expect(entry.profile.eqBands[0].gainDb, 5.0);
-  });
-
-  test('saveEqProfile with blank name is a no-op', () async {
-    final controller = PlayerController();
-    addTearDown(controller.dispose);
-
-    await controller.saveEqProfile('');
-    await controller.saveEqProfile('   ');
-    expect(controller.eqProfiles.isEmpty, isTrue);
-  });
-
-  test('loadEqProfile applies a saved profile as the active DSP profile', () async {
-    final controller = PlayerController();
-    addTearDown(controller.dispose);
-
-    await controller.saveEqProfile('Bassy');
-    await controller.setEqBandGain(0, 9.0);
-    await controller.saveEqProfile('Treble');
-
-    await controller.loadEqProfile(controller.eqProfiles.first.id);
-    expect(controller.selectedPreset, isNull);
-    expect(controller.dspProfile.eqBands[0].gainDb, 9.0);
-  });
-
-  test('loadEqProfile with unknown id is a no-op', () async {
-    final controller = PlayerController();
-    addTearDown(controller.dispose);
-
-    await controller.saveEqProfile('Only');
-    await controller.loadEqProfile('nonexistent_id');
-    expect(controller.eqProfiles.length, 1);
-  });
-
-  test('deleteEqProfile removes a saved profile', () async {
-    final controller = PlayerController();
-    addTearDown(controller.dispose);
-
-    await controller.saveEqProfile('A');
-    await controller.saveEqProfile('B');
-    expect(controller.eqProfiles.length, 2);
-
-    // eqProfiles sorts descending by name, so last is 'A'.
-    await controller.deleteEqProfile(controller.eqProfiles.last.id);
-    expect(controller.eqProfiles.length, 1);
-    expect(controller.eqProfiles.single.name, 'B');
-  });
-
-  test('renameEqProfile changes a saved profile name', () async {
-    final controller = PlayerController();
-    addTearDown(controller.dispose);
-
-    await controller.saveEqProfile('Old Name');
-    final id = controller.eqProfiles.single.id;
-
-    await controller.renameEqProfile(id, 'New Name');
-    expect(controller.eqProfiles.single.name, 'New Name');
-  });
-
-  test('renameEqProfile with blank name or unknown id is a no-op', () async {
-    final controller = PlayerController();
-    addTearDown(controller.dispose);
-
-    await controller.saveEqProfile('Only');
-    final id = controller.eqProfiles.single.id;
-
-    await controller.renameEqProfile(id, '');
-    await controller.renameEqProfile('unknown', 'X');
-    expect(controller.eqProfiles.single.name, 'Only');
-  });
-});
-
-group('Sidebar layout', () {
-  test('sidebarLayoutConfig defaults to 4 visible items in order', () {
-    final controller = PlayerController();
-    addTearDown(controller.dispose);
-
-    final config = controller.sidebarLayoutConfig;
-    final visible = config.visibleSidebarSections;
-    expect(visible.length, 4);
-    expect(visible.map((s) => s.id), ['home', 'library', 'search', 'settings']);
-  });
-
-  test('setSidebarSectionVisible toggles visibility and persists', () async {
-    final controller = PlayerController();
-    addTearDown(controller.dispose);
-
-    await controller.setSidebarSectionVisible('search', false);
-    expect(
-      controller.sidebarLayoutConfig.sidebarSections['search']?.visible,
-      isFalse,
+        await controller.saveEqProfile('My Rock Profile');
+        expect(controller.eqProfiles.length, 1);
+        final entry = controller.eqProfiles.single;
+        expect(entry.name, 'My Rock Profile');
+        expect(entry.profile.eqBands[0].gainDb, 5.0);
+      },
     );
-    expect(controller.sidebarLayoutConfig.visibleSidebarSections.length, 3);
 
-    await controller.setSidebarSectionVisible('search', true);
-    expect(
-      controller.sidebarLayoutConfig.sidebarSections['search']?.visible,
-      isTrue,
+    test('saveEqProfile with blank name is a no-op', () async {
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
+
+      await controller.saveEqProfile('');
+      await controller.saveEqProfile('   ');
+      expect(controller.eqProfiles.isEmpty, isTrue);
+    });
+
+    test(
+      'loadEqProfile applies a saved profile as the active DSP profile',
+      () async {
+        final controller = PlayerController();
+        addTearDown(controller.dispose);
+
+        await controller.saveEqProfile('Bassy');
+        await controller.setEqBandGain(0, 9.0);
+        await controller.saveEqProfile('Treble');
+
+        await controller.loadEqProfile(controller.eqProfiles.first.id);
+        expect(controller.selectedPreset, isNull);
+        expect(controller.dspProfile.eqBands[0].gainDb, 9.0);
+      },
     );
-    expect(controller.sidebarLayoutConfig.visibleSidebarSections.length, 4);
+
+    test('loadEqProfile with unknown id is a no-op', () async {
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
+
+      await controller.saveEqProfile('Only');
+      await controller.loadEqProfile('nonexistent_id');
+      expect(controller.eqProfiles.length, 1);
+    });
+
+    test('deleteEqProfile removes a saved profile', () async {
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
+
+      await controller.saveEqProfile('A');
+      await controller.saveEqProfile('B');
+      expect(controller.eqProfiles.length, 2);
+
+      // eqProfiles sorts descending by name, so last is 'A'.
+      await controller.deleteEqProfile(controller.eqProfiles.last.id);
+      expect(controller.eqProfiles.length, 1);
+      expect(controller.eqProfiles.single.name, 'B');
+    });
+
+    test('renameEqProfile changes a saved profile name', () async {
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
+
+      await controller.saveEqProfile('Old Name');
+      final id = controller.eqProfiles.single.id;
+
+      await controller.renameEqProfile(id, 'New Name');
+      expect(controller.eqProfiles.single.name, 'New Name');
+    });
+
+    test('renameEqProfile with blank name or unknown id is a no-op', () async {
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
+
+      await controller.saveEqProfile('Only');
+      final id = controller.eqProfiles.single.id;
+
+      await controller.renameEqProfile(id, '');
+      await controller.renameEqProfile('unknown', 'X');
+      expect(controller.eqProfiles.single.name, 'Only');
+    });
   });
 
-  test('setSidebarSectionOrder reorders visible sidebar items', () async {
-    final controller = PlayerController();
-    addTearDown(controller.dispose);
+  group('Sidebar layout', () {
+    test('sidebarLayoutConfig defaults to 4 visible items in order', () {
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
 
-    await controller.setSidebarSectionOrder([
-      'settings',
-      'home',
-      'library',
-      'search',
-    ]);
-    final ordered = controller.sidebarLayoutConfig.visibleSidebarSections;
-    expect(ordered.map((s) => s.id), ['settings', 'home', 'library', 'search']);
-    expect(ordered.map((s) => s.order), [0, 1, 2, 3]);
+      final config = controller.sidebarLayoutConfig;
+      final visible = config.visibleSidebarSections;
+      expect(visible.length, 4);
+      expect(visible.map((s) => s.id), [
+        'home',
+        'library',
+        'search',
+        'settings',
+      ]);
+    });
+
+    test('setSidebarSectionVisible toggles visibility and persists', () async {
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
+
+      await controller.setSidebarSectionVisible('search', false);
+      expect(
+        controller.sidebarLayoutConfig.sidebarSections['search']?.visible,
+        isFalse,
+      );
+      expect(controller.sidebarLayoutConfig.visibleSidebarSections.length, 3);
+
+      await controller.setSidebarSectionVisible('search', true);
+      expect(
+        controller.sidebarLayoutConfig.sidebarSections['search']?.visible,
+        isTrue,
+      );
+      expect(controller.sidebarLayoutConfig.visibleSidebarSections.length, 4);
+    });
+
+    test('setSidebarSectionOrder reorders visible sidebar items', () async {
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
+
+      await controller.setSidebarSectionOrder([
+        'settings',
+        'home',
+        'library',
+        'search',
+      ]);
+      final ordered = controller.sidebarLayoutConfig.visibleSidebarSections;
+      expect(ordered.map((s) => s.id), [
+        'settings',
+        'home',
+        'library',
+        'search',
+      ]);
+      expect(ordered.map((s) => s.order), [0, 1, 2, 3]);
+    });
+
+    test('setSidebarSectionOrder with unknown id is a no-op', () async {
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
+
+      await controller.setSidebarSectionOrder([
+        'settings',
+        'home',
+        'library',
+        'nope',
+      ]);
+      final ordered = controller.sidebarLayoutConfig.visibleSidebarSections;
+      expect(ordered.map((s) => s.id), [
+        'home',
+        'library',
+        'search',
+        'settings',
+      ]);
+    });
   });
-
-  test('setSidebarSectionOrder with unknown id is a no-op', () async {
-    final controller = PlayerController();
-    addTearDown(controller.dispose);
-
-    await controller.setSidebarSectionOrder([
-      'settings',
-      'home',
-      'library',
-      'nope',
-    ]);
-    final ordered = controller.sidebarLayoutConfig.visibleSidebarSections;
-    expect(ordered.map((s) => s.id), ['home', 'library', 'search', 'settings']);
-  });
-});
 }
 
 final class _MemoryEmbeddingRepo implements EmbeddingRepository {

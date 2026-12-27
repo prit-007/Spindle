@@ -24,8 +24,7 @@ void main() {
 
     test('returns url with access_token query param', () {
       final url = 'https://example.com/callback?access_token=tok';
-      expect(resolveOAuthRedirect(url)?.queryParameters['access_token'],
-          'tok');
+      expect(resolveOAuthRedirect(url)?.queryParameters['access_token'], 'tok');
     });
 
     test('returns url with error query param', () {
@@ -39,13 +38,14 @@ void main() {
       final completer = Completer<Uri?>();
 
       final widget = OAuthWebView(
-        initialUrl:
-            Uri.parse('https://accounts.youtube.com/o/oauth2/v2/auth'),
+        initialUrl: Uri.parse('https://accounts.youtube.com/o/oauth2/v2/auth'),
         completer: completer,
       );
 
-      expect(widget.initialUrl,
-          Uri.parse('https://accounts.youtube.com/o/oauth2/v2/auth'));
+      expect(
+        widget.initialUrl,
+        Uri.parse('https://accounts.youtube.com/o/oauth2/v2/auth'),
+      );
       expect(widget.completer, completer);
     });
   });

@@ -398,51 +398,51 @@ class _PlaylistViewState extends State<PlaylistView> {
           onDismissed: (_) => _removeTrackWithUndo(index, track),
           child: RepaintBoundary(
             child: FTile(
-            title: Text(
-              track.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: isCurrent
-                  ? TextStyle(color: accent, fontWeight: FontWeight.w600)
-                  : null,
-            ),
-            subtitle: Text(
-              track.album == null
-                  ? track.artist
-                  : '${track.artist} • ${track.album}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: colors.mutedForeground),
-            ),
-            prefix: TrackArtwork(
-              uri: controller.resolvedArtworkUri(track),
-              thumbnailUri: controller.resolvedThumbnailUri(track),
-              size: 42,
-              borderRadius: 6,
-              icon: isCurrent ? FLucideIcons.volume2 : FLucideIcons.music,
-              active: isCurrent,
-              colorSeed: track.album ?? track.artist,
-            ),
-            details: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(_format(track.duration)),
-                const SizedBox(width: 4),
-                if (_editMode) ...[
-                  FButton.icon(
-                    key: Key('playlist_remove_$index'),
-                    variant: FButtonVariant.ghost,
-                    size: FButtonSizeVariant.xs,
-                    onPress: () => _removeTrackWithUndo(index, track),
-                    child: const Icon(FLucideIcons.x, size: 14),
-                  ),
-                ],
-              ],
-            ),
-            onPress: () => controller.playTracks(tracks, startIndex: index),
+              title: Text(
+                track.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: isCurrent
+                    ? TextStyle(color: accent, fontWeight: FontWeight.w600)
+                    : null,
               ),
+              subtitle: Text(
+                track.album == null
+                    ? track.artist
+                    : '${track.artist} • ${track.album}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: colors.mutedForeground),
+              ),
+              prefix: TrackArtwork(
+                uri: controller.resolvedArtworkUri(track),
+                thumbnailUri: controller.resolvedThumbnailUri(track),
+                size: 42,
+                borderRadius: 6,
+                icon: isCurrent ? FLucideIcons.volume2 : FLucideIcons.music,
+                active: isCurrent,
+                colorSeed: track.album ?? track.artist,
+              ),
+              details: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(_format(track.duration)),
+                  const SizedBox(width: 4),
+                  if (_editMode) ...[
+                    FButton.icon(
+                      key: Key('playlist_remove_$index'),
+                      variant: FButtonVariant.ghost,
+                      size: FButtonSizeVariant.xs,
+                      onPress: () => _removeTrackWithUndo(index, track),
+                      child: const Icon(FLucideIcons.x, size: 14),
+                    ),
+                  ],
+                ],
+              ),
+              onPress: () => controller.playTracks(tracks, startIndex: index),
             ),
-          );
+          ),
+        );
       },
     );
   }

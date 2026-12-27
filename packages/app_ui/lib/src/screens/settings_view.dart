@@ -532,10 +532,7 @@ class _SettingsViewState extends State<SettingsView> {
                         ),
                       FTile(
                         key: const Key('device_connect_tile'),
-                        prefix: const Icon(
-                          FLucideIcons.slashSquare,
-                          size: 17,
-                        ),
+                        prefix: const Icon(FLucideIcons.slashSquare, size: 17),
                         title: const Text('Device Connect'),
                         subtitle: const Text(
                           'Select the audio output device and view the active '
@@ -1071,53 +1068,53 @@ class _SettingsViewState extends State<SettingsView> {
                       ),
                     ),
                   ],
-              FTile(
-                prefix: const Icon(FLucideIcons.link, size: 17),
-                title: const Text('Connect YouTube Music'),
-                subtitle: const Text('Sign in to your YouTube Music account'),
-                onPress: () async {
-                  final uri = await LoginDialog.show(
-                    context,
-                    Uri.parse(
-                      'https://accounts.youtube.com/o/oauth2/v2/auth',
+                  FTile(
+                    prefix: const Icon(FLucideIcons.link, size: 17),
+                    title: const Text('Connect YouTube Music'),
+                    subtitle: const Text(
+                      'Sign in to your YouTube Music account',
                     ),
-                  );
-                  if (!context.mounted) return;
-                  if (uri != null) {
-                    final code = uri.queryParameters['code'];
-                    if (code != null) {
-                      showFToast(
-                        context: context,
-                        title: Text('Code: $code'),
+                    onPress: () async {
+                      final uri = await LoginDialog.show(
+                        context,
+                        Uri.parse(
+                          'https://accounts.youtube.com/o/oauth2/v2/auth',
+                        ),
                       );
-                    }
-                  }
-                },
-              ),
-              FTile(
-                prefix: const Icon(FLucideIcons.link, size: 17),
-                title: const Text('Connect Discord'),
-                subtitle: const Text('Sign in to your Discord account'),
-                onPress: () async {
-                  final uri = await DiscordLoginDialog.show(
-                    context,
-                    Uri.parse(
-                      'https://discord.com/api/oauth2/authorize',
-                    ),
-                  );
-                  if (!context.mounted) return;
-                  if (uri != null) {
-                    final code = uri.queryParameters['code'];
-                    if (code != null) {
-                      showFToast(
-                        context: context,
-                        title: Text('Code: $code'),
+                      if (!context.mounted) return;
+                      if (uri != null) {
+                        final code = uri.queryParameters['code'];
+                        if (code != null) {
+                          showFToast(
+                            context: context,
+                            title: Text('Code: $code'),
+                          );
+                        }
+                      }
+                    },
+                  ),
+                  FTile(
+                    prefix: const Icon(FLucideIcons.link, size: 17),
+                    title: const Text('Connect Discord'),
+                    subtitle: const Text('Sign in to your Discord account'),
+                    onPress: () async {
+                      final uri = await DiscordLoginDialog.show(
+                        context,
+                        Uri.parse('https://discord.com/api/oauth2/authorize'),
                       );
-                    }
-                  }
-                },
-              ),
-              ],
+                      if (!context.mounted) return;
+                      if (uri != null) {
+                        final code = uri.queryParameters['code'];
+                        if (code != null) {
+                          showFToast(
+                            context: context,
+                            title: Text('Code: $code'),
+                          );
+                        }
+                      }
+                    },
+                  ),
+                ],
                 if (_matchesSection(
                   '10-band equalizer eq preset parametric',
                 )) ...[

@@ -57,26 +57,29 @@ class _AdaptiveShellState extends State<AdaptiveShell>
   /// Sidebar nav item definitions, mirroring [_destinations] with stable ids
   /// so the sidebar can be reordered and its items shown/hidden via
   /// [sidebarLayoutConfig].
-  static const _sidebarItemDefs = <({
-    String id,
-    String label,
-    IconData icon,
-    int tabIndex,
-  })>[
-    (id: 'home', label: 'Home', icon: FLucideIcons.house, tabIndex: 0),
-    (id: 'library', label: 'Library', icon: FLucideIcons.libraryBig, tabIndex: 1),
-    (id: 'search', label: 'Search', icon: FLucideIcons.search, tabIndex: 2),
-    (id: 'settings', label: 'Settings', icon: FLucideIcons.settings, tabIndex: 3),
-  ];
+  static const _sidebarItemDefs =
+      <({String id, String label, IconData icon, int tabIndex})>[
+        (id: 'home', label: 'Home', icon: FLucideIcons.house, tabIndex: 0),
+        (
+          id: 'library',
+          label: 'Library',
+          icon: FLucideIcons.libraryBig,
+          tabIndex: 1,
+        ),
+        (id: 'search', label: 'Search', icon: FLucideIcons.search, tabIndex: 2),
+        (
+          id: 'settings',
+          label: 'Settings',
+          icon: FLucideIcons.settings,
+          tabIndex: 3,
+        ),
+      ];
 
   /// Sidebar nav items filtered to visible and sorted by saved order.
   List<({String id, String label, IconData icon, int tabIndex})>
-      get _visibleSidebarItems {
-    final byId = {
-      for (final d in _sidebarItemDefs) d.id: d
-    };
-    return widget.controller
-        .sidebarLayoutConfig.visibleSidebarSections
+  get _visibleSidebarItems {
+    final byId = {for (final d in _sidebarItemDefs) d.id: d};
+    return widget.controller.sidebarLayoutConfig.visibleSidebarSections
         .where((s) => byId.containsKey(s.id))
         .map((s) => byId[s.id]!)
         .toList();
@@ -323,8 +326,7 @@ class _AdaptiveShellState extends State<AdaptiveShell>
       _goBack();
       return true;
     }
-    if (event.logicalKey == LogicalKeyboardKey.f1 &&
-        !_commandPaletteOpen) {
+    if (event.logicalKey == LogicalKeyboardKey.f1 && !_commandPaletteOpen) {
       widget.controller.logger.info('Navigation: opened keyboard shortcuts');
       unawaited(KeyboardShortcutsOverlay.show(context));
       return true;

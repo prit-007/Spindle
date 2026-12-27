@@ -46,8 +46,7 @@ class OAuthWebViewState extends State<OAuthWebView> {
       final parsed = Uri.tryParse(url);
       if (parsed == null) return;
       final hasCode = parsed.queryParameters.containsKey('code');
-      final hasToken =
-          parsed.queryParameters.containsKey('access_token');
+      final hasToken = parsed.queryParameters.containsKey('access_token');
       final hasError = parsed.queryParameters.containsKey('error');
       if (hasCode || hasToken || hasError) {
         widget.completer.complete(parsed);

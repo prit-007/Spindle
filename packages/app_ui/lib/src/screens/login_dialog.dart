@@ -29,10 +29,8 @@ class LoginDialog extends StatefulWidget {
     showFSheet<Uri?>(
       context: context,
       side: FLayout.btt,
-      builder: (context) => OAuthWebView(
-        initialUrl: loginUrl,
-        completer: completer,
-      ),
+      builder: (context) =>
+          OAuthWebView(initialUrl: loginUrl, completer: completer),
     );
     return completer.future;
   }
@@ -44,6 +42,9 @@ class LoginDialog extends StatefulWidget {
 class LoginDialogState extends State<LoginDialog> {
   @override
   Widget build(BuildContext context) {
-    return OAuthWebView(initialUrl: widget.loginUrl, completer: widget.completer);
+    return OAuthWebView(
+      initialUrl: widget.loginUrl,
+      completer: widget.completer,
+    );
   }
 }
