@@ -1,5 +1,4 @@
 import 'package:app_ui/app_ui.dart';
-import 'package:app_ui/src/widgets/picture_disc_stage.dart';
 import 'package:app_ui/src/widgets/signal_path_graph.dart';
 import 'package:app_ui/src/widgets/spectrum_analyzer.dart';
 import 'package:core_domain/core_domain.dart';
@@ -60,8 +59,8 @@ void main() {
       await tester.pumpWidget(_wrap(NowPlayingView(controller: controller)));
       await tester.pumpAndSettle();
 
-      // Main stage is permanently locked to PictureDiscStage with no switcher clutter
-      expect(find.byType(PictureDiscStage), findsOneWidget);
+      // Main stage is permanently locked to JewelCaseDiscStage with no switcher clutter
+      expect(find.byType(JewelCaseDiscStage), findsOneWidget);
       expect(find.byKey(const Key('artwork_visualizer_toggle')), findsNothing);
       expect(find.byType(SpectrumVisualizer), findsNothing);
       expect(find.byType(RetroDeckWidget), findsNothing);
