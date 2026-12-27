@@ -9,6 +9,8 @@ export 'src/screens/about_view.dart';
 export 'src/screens/artist_view.dart';
 export 'src/screens/for_you_view.dart';
 export 'src/screens/history_view.dart';
+export 'src/screens/login_dialog.dart';
+export 'src/screens/discord_login_dialog.dart';
 export 'src/screens/library_view.dart';
 export 'src/screens/logs_view.dart';
 export 'src/screens/now_playing_view.dart';

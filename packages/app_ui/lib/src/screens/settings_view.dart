@@ -10,9 +10,8 @@ import 'package:app_ui/src/screens/backup_restore_view.dart';
 import 'package:app_ui/src/screens/cache_management_view.dart';
 import 'package:app_ui/src/screens/duplicate_review_view.dart';
 import 'package:app_ui/src/screens/fix_tags_review_view.dart';
-import 'package:app_ui/src/screens/privacy_dashboard_view.dart';
-import 'package:app_ui/src/screens/settings_subpages.dart';
-import 'package:app_ui/src/screens/smart_playlists_view.dart';
+import 'package:app_ui/src/screens/discord_login_dialog.dart';
+import 'package:app_ui/src/screens/login_dialog.dart';
 import 'package:app_ui/src/theme/studio_dark_theme.dart';
 import 'package:app_ui/src/widgets/device_connect_sheet.dart';
 import 'package:app_ui/src/widgets/eq_panel.dart';
@@ -1069,7 +1068,51 @@ class _SettingsViewState extends State<SettingsView> {
                       ),
                     ),
                   ],
-                ],
+              FTile(
+                prefix: const Icon(FLucideIcons.link, size: 17),
+                title: const Text('Connect YouTube Music'),
+                subtitle: const Text('Sign in to your YouTube Music account'),
+                onPress: () async {
+                  final uri = await LoginDialog.show(
+                    context,
+                    Uri.parse(
+                      'https://accounts.youtube.com/o/oauth2/v2/auth',
+                    ),
+                  );
+                  if (mounted && uri != null) {
+                    final code = uri.queryParameters['code'];
+                    if (code != null) {
+                      showFToast(
+                        context: context,
+                        title: Text('Code: $code'),
+                      );
+                    }
+                  }
+                },
+              ),
+              FTile(
+                prefix: const Icon(FLucideIcons.link, size: 17),
+                title: const Text('Connect Discord'),
+                subtitle: const Text('Sign in to your Discord account'),
+                onPress: () async {
+                  final uri = await DiscordLoginDialog.show(
+                    context,
+                    Uri.parse(
+                      'https://discord.com/api/oauth2/authorize',
+                    ),
+                  );
+                  if (mounted && uri != null) {
+                    final code = uri.queryParameters['code'];
+                    if (code != null) {
+                      showFToast(
+                        context: context,
+                        title: Text('Code: $code'),
+                      );
+                    }
+                  }
+                },
+              ),
+              ],
                 if (_matchesSection(
                   '10-band equalizer eq preset parametric',
                 )) ...[
