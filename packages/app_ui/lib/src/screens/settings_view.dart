@@ -8,10 +8,13 @@ import 'package:app_ui/src/plugins/capability_labels.dart';
 import 'package:app_ui/src/screens/about_view.dart';
 import 'package:app_ui/src/screens/backup_restore_view.dart';
 import 'package:app_ui/src/screens/cache_management_view.dart';
+import 'package:app_ui/src/screens/discord_login_dialog.dart';
 import 'package:app_ui/src/screens/duplicate_review_view.dart';
 import 'package:app_ui/src/screens/fix_tags_review_view.dart';
-import 'package:app_ui/src/screens/discord_login_dialog.dart';
 import 'package:app_ui/src/screens/login_dialog.dart';
+import 'package:app_ui/src/screens/privacy_dashboard_view.dart';
+import 'package:app_ui/src/screens/settings_subpages.dart';
+import 'package:app_ui/src/screens/smart_playlists_view.dart';
 import 'package:app_ui/src/theme/studio_dark_theme.dart';
 import 'package:app_ui/src/widgets/device_connect_sheet.dart';
 import 'package:app_ui/src/widgets/eq_panel.dart';
@@ -1079,7 +1082,8 @@ class _SettingsViewState extends State<SettingsView> {
                       'https://accounts.youtube.com/o/oauth2/v2/auth',
                     ),
                   );
-                  if (mounted && uri != null) {
+                  if (!context.mounted) return;
+                  if (uri != null) {
                     final code = uri.queryParameters['code'];
                     if (code != null) {
                       showFToast(
@@ -1101,7 +1105,8 @@ class _SettingsViewState extends State<SettingsView> {
                       'https://discord.com/api/oauth2/authorize',
                     ),
                   );
-                  if (mounted && uri != null) {
+                  if (!context.mounted) return;
+                  if (uri != null) {
                     final code = uri.queryParameters['code'];
                     if (code != null) {
                       showFToast(
