@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.5-metro] - 2026-12-25
+
+### Added
+- **Metrolist UI port**: Full adaptive UI port from the Metrolist reference implementation across four breakpoints (compact <600dp, medium 600–840dp, expanded 840–1200dp, large ≥1200dp) with golden regression tests for every screen at every breakpoint
+- **HistoryView**: Listening history grouped by month (Today/Yesterday/weekday/month) with search, recent/played-most sort, direction toggle, per-entry play, removal with undo, and multi-select
+- **PodcastView**: Podcast/creator hero with artwork, episode count/duration, Play All / Shuffle / Save, and per-episode play / open-album actions
+- **EQ Profile Manager**: Bottom-sheet dialog to save, load, rename, and delete DSP profiles (parity with Metrolist's `MetroEqProfilePicker`), wired into Settings
+- **DeviceConnectSheet**: Audio backend/driver + current output device display with reset-to-default, wired into Settings as "Device Connect"
+- **ItemContextMenu**: Cursor-positioned right-click context menu on track rows with Play / Play Next / Add to Queue / Start Radio / Go to Album / Go to Artist / Sleep Timer / Don't Recommend / Remove from Queue
+- **Keyboard Shortcuts Overlay**: F1 hotkey opening a grouped shortcuts help sheet (Playback / Navigation / Shell & commands / Mouse), dismissible with Escape or tap outside
+- **Sidebar reorder/edit**: Sidebar built from persisted `LayoutConfig.sidebarSections` (visible + order), with an Edit button in the sidebar header opening `LayoutEditorSheet(screenId: 'sidebar')` for show/hide, drag reorder, and reset-to-defaults
+- **Swipe-to-remove with undo**: Playlist track rows are now `Dismissible` (right-to-left swipe) with trash background, remove-with-undo banner, and 4s expiry
+
+### Changed
+- **PLAN.md**: All four roadmap phases (0–4) marked complete
+- Sidebar header now includes an "Edit" action opening the sidebar layout editor
+- Desktop sidebar navigation items driven from persisted layout config rather than hardcoded list
+
+### Fixed
+- Sidebar header horizontal overflow on compact widths (wrapped title text + `SizedBox` instead of `Spacer`)
+
+### Removed
+- None
+
 ## [1.3.0] - 2026-12-24
 
 ### Added
