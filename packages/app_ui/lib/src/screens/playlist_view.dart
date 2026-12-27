@@ -382,8 +382,22 @@ class _PlaylistViewState extends State<PlaylistView> {
       itemBuilder: (context, index) {
         final track = tracks[index];
         final isCurrent = track.id == currentId;
-        return RepaintBoundary(
-          child: FTile(
+        return Dismissible(
+          key: Key('playlist_row_${track.id}'),
+          direction: DismissDirection.endToStart,
+          background: Container(
+            alignment: Alignment.centerRight,
+            padding: const EdgeInsets.only(right: 16),
+            color: colors.destructive,
+            child: const Icon(
+              FLucideIcons.trash2,
+              color: Color(0xFFFFFFFF),
+              size: 20,
+            ),
+          ),
+          onDismissed: (_) => _removeTrackWithUndo(index, track),
+          child: RepaintBoundary(
+            child: FTile(
             title: Text(
               track.title,
               maxLines: 1,
@@ -426,8 +440,9 @@ class _PlaylistViewState extends State<PlaylistView> {
               ],
             ),
             onPress: () => controller.playTracks(tracks, startIndex: index),
-          ),
-        );
+              ),
+            ),
+          );
       },
     );
   }

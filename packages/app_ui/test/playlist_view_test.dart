@@ -237,6 +237,45 @@ void main() {
     expect(find.text('Undo'), findsNothing);
   });
 
+  testWidgets('swiping a track row removes it with undo', (tester) async {
+    final controller = PlayerController(
+      playlistRepository: FakePlaylistRepository(),
+    );
+    addTearDown(controller.dispose);
+    await controller.createPlaylist('My Mix');
+    await controller.addTracksToPlaylist('My Mix', [
+      _track('a', title: 'Track A'),
+      _track('b', title: 'Track B'),
+    ]);
+
+    await tester.pumpWidget(
+      _wrap(PlaylistView(controller: controller, playlistId: 'My Mix')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Track A'), findsOneWidget);
+    expect(find.text('Track B'), findsOneWidget);
+
+    // Swipe the Track A row right-to-left to remove it.
+    await tester.drag(
+      find.byKey(const Key('playlist_row_a')),
+      Offset(-500, 0),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Track A'), findsNothing);
+    expect(find.text('Track B'), findsOneWidget);
+    expect(find.text('Removed Track A'), findsOneWidget);
+    expect(find.text('Undo'), findsOneWidget);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Track A'), findsOneWidget);
+    expect(find.text('Track B'), findsOneWidget);
+    expect(find.text('Removed Track A'), findsNothing);
+  });
+
   testWidgets('playlist not found shows loading indicator', (tester) async {
     final controller = PlayerController(
       playlistRepository: FakePlaylistRepository(),
