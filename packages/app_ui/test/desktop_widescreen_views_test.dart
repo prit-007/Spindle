@@ -39,15 +39,18 @@ void main() {
       await tester.pumpWidget(_wrap(NowPlayingView(controller: controller)));
       await tester.pumpAndSettle();
 
-      final bar = find.byKey(const Key('desktop_now_playing_transport_bar'));
-      expect(bar, findsOneWidget);
-      final barRect = tester.getRect(bar);
-      expect(barRect.width, greaterThanOrEqualTo(1200));
-
-      final panel = find.byKey(const Key('desktop_now_playing_side_panel'));
-      expect(panel, findsOneWidget);
-      final panelRect = tester.getRect(panel);
-      expect(panelRect.bottom, lessThanOrEqualTo(barRect.top + 1));
+      // Full-bleed Director's Cut Poster: no bottom transport slab or permanent side panel.
+      expect(
+        find.byKey(const Key('desktop_now_playing_transport_bar')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('desktop_now_playing_side_panel')),
+        findsNothing,
+      );
+      expect(find.byType(CinemaLyricStage), findsOneWidget);
+      expect(find.byType(JewelCaseDiscStage), findsOneWidget);
+      expect(find.byKey(const Key('cinema_chrome_overlay')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

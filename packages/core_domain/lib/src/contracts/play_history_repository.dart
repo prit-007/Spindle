@@ -23,4 +23,7 @@ abstract interface class PlayHistoryRepository {
 
   /// Returns total play counts keyed by `trackId`.
   Future<Map<String, int>> playCounts();
+
+  /// Returns the earliest recorded play timestamp keyed by `trackId`.
+  Future<Map<String, DateTime>> firstPlayedAt();
 }

@@ -821,13 +821,16 @@ class _SettingsViewState extends State<SettingsView> {
                           ),
                         ),
                       if (_matchesTile(
-                        'open source stack libmpv symphonia tract-onnx Drift FTS5 license',
+                        'open source stack libmpv symphonia tract-onnx Drift FTS5 license typography OFL fonts',
                       ))
                         FTile(
+                          key: const Key('settings_open_source_licenses_tile'),
                           prefix: const Icon(FLucideIcons.fileCode2, size: 17),
-                          title: const Text('Open-Source Audio & ML Stack'),
+                          title: const Text(
+                            'Open Source Licenses & Special Thanks',
+                          ),
                           subtitle: const Text(
-                            'libmpv (LGPL-3.0+) • symphonia • tract-onnx (Apache-2.0/MIT) • Drift FTS5',
+                            'libmpv (LGPL-3.0+) • symphonia • tract-onnx (Apache-2.0/MIT) • Drift FTS5 • Playfair Display, Cormorant Garamond & Montserrat (SIL OFL 1.1)',
                           ),
                         ),
                     ],

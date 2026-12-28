@@ -9,6 +9,7 @@ import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/screens/now_playing_view.dart';
 import 'package:app_ui/src/theme/studio_dark_theme.dart';
 import 'package:app_ui/src/widgets/ambient_backdrop.dart';
+import 'package:app_ui/src/widgets/cinema_lyric_stage.dart';
 import 'package:app_ui/src/widgets/lyrics_view.dart';
 import 'package:app_ui/src/widgets/waveform_seekbar.dart';
 
@@ -59,15 +60,16 @@ void main() {
     await tester.pumpWidget(_wrap(NowPlayingView(controller: controller)));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const Key('np_toggle_queue')));
+    await tester.pump(const Duration(milliseconds: 250));
+
     expect(
       find.byKey(const Key('desktop_now_playing_queue_panel')),
       findsOneWidget,
     );
-    expect(
-      find.byKey(const Key('desktop_now_playing_side_panel')),
-      findsOneWidget,
-    );
-    expect(find.byType(FTabs), findsOneWidget);
+    await tester.tap(find.byKey(const Key('np_toggle_lyrics')));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byKey(const Key('cinema_full_lyrics_drawer')), findsOneWidget);
     expect(find.text('Lyrics'), findsOneWidget);
     expect(find.text('Queue'), findsOneWidget);
     expect(find.text('Afterimage'), findsOneWidget);
@@ -294,13 +296,45 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('np_connected_bar')), findsOneWidget);
-      final inlineLyric = find.byKey(const Key('np_inline_active_lyric'));
-      expect(inlineLyric, findsOneWidget);
-      expect(find.text('First glowing line'), findsOneWidget);
+      expect(find.byType(CinemaLyricStage), findsOneWidget);
 
-      await tester.tap(inlineLyric);
+      await tester.tap(find.byKey(const Key('open_lyrics_sheet')));
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.byType(LyricsView), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'compactLandscape Karaoke mode shows Cinema Lyrical Stage instead of cramped full list',
+    (tester) async {
+      tester.view.physicalSize = const Size(844, 390);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const syncedLyrics = LyricsPayload(
+        source: 'lrclib',
+        lines: [
+          LyricLine(start: Duration.zero, text: 'Prev line'),
+          LyricLine(start: Duration(seconds: 2), text: 'Cinema active line'),
+          LyricLine(start: Duration(seconds: 8), text: 'Next ghost line'),
+        ],
+      );
+
+      final controller = PlayerController(
+        onSearchLyricsOnline: (_, _, _) async => syncedLyrics,
+      );
+      addTearDown(controller.dispose);
+      await controller.playLibraryTrack(0);
+      await controller.searchLyricsOnline('Night Drive');
+      await controller.seek(const Duration(seconds: 3));
+
+      await tester.pumpWidget(_wrap(NowPlayingView(controller: controller)));
+      await tester.pump(const Duration(milliseconds: 150));
+
+      expect(find.byType(CinemaLyricStage), findsOneWidget);
+      expect(find.textContaining('Cinema active line'), findsOneWidget);
+      expect(find.textContaining('Next ghost line'), findsOneWidget);
     },
   );
 }

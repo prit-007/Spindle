@@ -36,6 +36,7 @@ export 'src/widgets/listening_sparkline.dart';
 export 'src/widgets/lyrics_share_dialog.dart';
 export 'src/widgets/back_inlay_card.dart';
 export 'src/widgets/cd_spine_queue_panel.dart';
+export 'src/widgets/cinema_lyric_stage.dart';
 export 'src/widgets/device_connect_sheet.dart';
 export 'src/widgets/editorial_color_backdrop.dart';
 export 'src/widgets/eq_profile_dialog.dart';

@@ -27,9 +27,9 @@ void main() {
     expect(foreignKeys.data.values.single, 1);
   });
 
-  test('schema version is 14 (compact FTS5 without trigram bloat)', () async {
+  test('schema version is 15 (compact FTS5 + track_archive_meta)', () async {
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.data.values.single, 14);
+    expect(version.data.values.single, 15);
   });
 
   test('tracks store dominantColor as nullable ARGB int', () async {

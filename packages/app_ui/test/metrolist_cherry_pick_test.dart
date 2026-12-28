@@ -21,6 +21,8 @@ class _FakeHistoryRepo implements PlayHistoryRepository {
     for (final e in entries)
       e.trackId: entries.where((x) => x.trackId == e.trackId).length,
   };
+  @override
+  Future<Map<String, DateTime>> firstPlayedAt() async => const {};
 }
 
 void main() {

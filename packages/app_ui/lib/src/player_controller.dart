@@ -65,6 +65,7 @@ final class PlayerController extends ChangeNotifier {
     this._playlistRepository,
     this.libraryRepository,
     this.playHistoryRepository,
+    this.trackArchiveRepository,
     this.embeddingRepository,
     RadioRecommender? radioRecommender,
     this.onRescanLibrary,
@@ -129,6 +130,13 @@ final class PlayerController extends ChangeNotifier {
     this.onSaveSmartPlaylist,
     this.onDeleteSmartPlaylist,
     this.onDownloadTrack,
+    this.onSavePersonalNote,
+    this.onSaveGoldenLine,
+    this.onSaveFramePng,
+    Map<String, String>? initialPersonalNotes,
+    Map<String, int>? initialGoldenLines,
+    Map<String, int>? initialPlayCounts,
+    Map<String, DateTime>? initialFirstHeardAt,
     ArtworkPalette? artworkPalette,
     AppLogger? logger,
   }) : logger = logger ?? AppLogger(),
@@ -165,6 +173,18 @@ final class PlayerController extends ChangeNotifier {
          excludedFolders ?? const <String>[],
        ),
        _listenerName = listenerName.trim() {
+    if (initialPersonalNotes != null) {
+      _personalNotes.addAll(initialPersonalNotes);
+    }
+    if (initialGoldenLines != null) {
+      _goldenLines.addAll(initialGoldenLines);
+    }
+    if (initialPlayCounts != null) {
+      _trackPlayCounts.addAll(initialPlayCounts);
+    }
+    if (initialFirstHeardAt != null) {
+      _trackFirstHeardAt.addAll(initialFirstHeardAt);
+    }
     _smartPlaylists
       ..clear()
       ..addAll(initialSmartPlaylists ?? const <SmartPlaylist>[]);
@@ -237,6 +257,9 @@ final class PlayerController extends ChangeNotifier {
     if (playHistoryRepository != null) {
       unawaited(_hydratePlayHistory());
     }
+    if (trackArchiveRepository != null) {
+      unawaited(_hydrateTrackArchive());
+    }
     if (onLoadLayoutConfig != null) {
       unawaited(_loadLayoutConfigs());
     }
@@ -297,6 +320,7 @@ final class PlayerController extends ChangeNotifier {
   final PlaybackCoordinator? _coordinator;
   final LibraryRepository? libraryRepository;
   final PlayHistoryRepository? playHistoryRepository;
+  final TrackArchiveRepository? trackArchiveRepository;
   final EmbeddingRepository? embeddingRepository;
   final Future<LayoutConfig> Function(String screenId)? onLoadLayoutConfig;
   final Future<void> Function(String screenId, LayoutConfig config)?
@@ -392,9 +416,19 @@ final class PlayerController extends ChangeNotifier {
     void Function(double progress) onProgress,
   )?
   onDownloadTrack;
+  final Future<void> Function(String trackId, String? note)? onSavePersonalNote;
+  final Future<void> Function(String trackId, int? lineIndex)? onSaveGoldenLine;
+  final Future<String?> Function(Uint8List pngBytes, Track track)?
+  onSaveFramePng;
   final Map<String, double> _downloadProgress = <String, double>{};
   final Map<String, String> _failedDownloads = <String, String>{};
   final Set<String> _downloadedTrackIds = <String>{};
+  final Map<String, String> _personalNotes = <String, String>{};
+  final Map<String, int> _goldenLines = <String, int>{};
+  final Map<String, int> _trackPlayCounts = <String, int>{};
+  final Map<String, DateTime> _trackFirstHeardAt = <String, DateTime>{};
+  final Map<String, LyricVideoMood> _lyricVideoMoodOverrides =
+      <String, LyricVideoMood>{};
   bool _isBackfillingLyrics = false;
   ({int done, int total, int found})? _lyricsBackfillProgress;
   LyricsPayload? _manualLyricsOverride;
@@ -429,6 +463,188 @@ final class PlayerController extends ChangeNotifier {
   double? downloadProgressFor(String trackId) => _downloadProgress[trackId];
 
   String? downloadErrorFor(String trackId) => _failedDownloads[trackId];
+
+  String? personalNoteFor(String trackId) => _personalNotes[trackId];
+
+  Future<String?> saveFramePng(Uint8List pngBytes, Track track) async {
+    if (onSaveFramePng == null) {
+      logger.info(
+        'Cinema frame exported: ${track.title} (${pngBytes.length} bytes)',
+      );
+      return 'Frame captured (${(pngBytes.length / 1024).round()} KB)';
+    }
+    try {
+      return await onSaveFramePng!(pngBytes, track);
+    } catch (e, st) {
+      logger.warning('Cinema frame save failed for "${track.title}": $e');
+      logger.debug('$st');
+      return 'Could not save frame: $e';
+    }
+  }
+
+  Future<void> setPersonalNote(String trackId, String? note) async {
+    final prev = _personalNotes[trackId];
+    final trimmed = note?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      _personalNotes.remove(trackId);
+    } else {
+      _personalNotes[trackId] = trimmed;
+    }
+    _notify();
+    if (onSavePersonalNote != null) {
+      await onSavePersonalNote!(trackId, trimmed);
+    }
+    await _persistArchiveMeta(
+      trackId,
+      rollback: () {
+        if (prev == null) {
+          _personalNotes.remove(trackId);
+        } else {
+          _personalNotes[trackId] = prev;
+        }
+      },
+    );
+  }
+
+  int? goldenLineIndexFor(String trackId) => _goldenLines[trackId];
+
+  Future<void> toggleGoldenLine(String trackId, int lineIndex) async {
+    final prev = _goldenLines[trackId];
+    final next = prev == lineIndex ? null : lineIndex;
+    if (next == null) {
+      _goldenLines.remove(trackId);
+    } else {
+      _goldenLines[trackId] = next;
+    }
+    _notify();
+    if (onSaveGoldenLine != null) {
+      await onSaveGoldenLine!(trackId, next);
+    }
+    await _persistArchiveMeta(
+      trackId,
+      rollback: () {
+        if (prev == null) {
+          _goldenLines.remove(trackId);
+        } else {
+          _goldenLines[trackId] = prev;
+        }
+      },
+    );
+  }
+
+  int playCountFor(String trackId) =>
+      _trackPlayCounts[trackId] ?? _playCounts[trackId] ?? 1;
+
+  DateTime? firstHeardAtFor(String trackId) => _trackFirstHeardAt[trackId];
+
+  LyricVideoMoodSpec lyricVideoMoodFor(Track track) {
+    final override = _lyricVideoMoodOverrides[track.id];
+    if (override != null) {
+      return LyricVideoMoodSpec.forMood(override);
+    }
+    final genre = track.genre?.toLowerCase() ?? '';
+    if (genre.contains('ballad') || genre.contains('acoustic')) {
+      return LyricVideoMoodSpec.monsoonBallad;
+    }
+    if (genre.contains('ambient') ||
+        genre.contains('lofi') ||
+        genre.contains('lo-fi')) {
+      return LyricVideoMoodSpec.midnightArchive;
+    }
+    if (genre.contains('electronic') ||
+        genre.contains('rock') ||
+        genre.contains('hip')) {
+      return LyricVideoMoodSpec.kineticCut;
+    }
+    return LyricVideoMoodSpec.selectForTrack();
+  }
+
+  /// Sets an in-memory lyrics payload for widget tests without a backend repository.
+  void setLyricsForTest(LyricsPayload? payload) {
+    _manualLyricsOverride = payload;
+    _notify();
+  }
+
+  Future<void> setLyricVideoMoodOverride(
+    String trackId,
+    LyricVideoMood? mood,
+  ) async {
+    final prev = _lyricVideoMoodOverrides[trackId];
+    if (mood == null) {
+      _lyricVideoMoodOverrides.remove(trackId);
+    } else {
+      _lyricVideoMoodOverrides[trackId] = mood;
+    }
+    _notify();
+    await _persistArchiveMeta(
+      trackId,
+      rollback: () {
+        if (prev == null) {
+          _lyricVideoMoodOverrides.remove(trackId);
+        } else {
+          _lyricVideoMoodOverrides[trackId] = prev;
+        }
+      },
+    );
+  }
+
+  /// Re-hydrates personal archive metadata and play history from repositories
+  /// (e.g., immediately after importing a `.mplaybackup` archive).
+  Future<void> reloadArchiveAndHistory() async {
+    await Future.wait([_hydrateTrackArchive(), _hydratePlayHistory()]);
+  }
+
+  Future<void> _hydrateTrackArchive() async {
+    final repo = trackArchiveRepository;
+    if (repo == null) return;
+    try {
+      final all = await repo.loadAll();
+      if (_disposed) return;
+      for (final entry in all.entries) {
+        final meta = entry.value;
+        if (meta.personalNote != null && meta.personalNote!.isNotEmpty) {
+          _personalNotes[entry.key] = meta.personalNote!;
+        }
+        if (meta.goldenLineIndex != null) {
+          _goldenLines[entry.key] = meta.goldenLineIndex!;
+        }
+        if (meta.lyricVideoMoodOverride != null) {
+          _lyricVideoMoodOverrides[entry.key] = meta.lyricVideoMoodOverride!;
+        }
+      }
+      _notify();
+    } catch (e, st) {
+      logger.warning('Archive: failed to load track archive metadata: $e');
+      logger.debug('$st');
+    }
+  }
+
+  Future<void> _persistArchiveMeta(
+    String trackId, {
+    required VoidCallback rollback,
+  }) async {
+    final repo = trackArchiveRepository;
+    if (repo == null) return;
+    final meta = TrackArchiveMeta(
+      trackId: trackId,
+      personalNote: _personalNotes[trackId],
+      goldenLineIndex: _goldenLines[trackId],
+      lyricVideoMoodOverride: _lyricVideoMoodOverrides[trackId],
+      updatedAt: DateTime.now().toUtc(),
+    );
+    try {
+      if (meta.isEmpty) {
+        await repo.deleteForTrack(trackId);
+      } else {
+        await repo.upsert(meta);
+      }
+    } catch (e, st) {
+      rollback();
+      _notify();
+      logger.warning('Archive: failed to persist metadata for $trackId: $e');
+      logger.debug('$st');
+    }
+  }
 
   int get activeDownloadsCount => _downloadProgress.length;
 
@@ -2463,11 +2679,14 @@ final class PlayerController extends ChangeNotifier {
     if (repo == null) return;
     try {
       final counts = await repo.playCounts();
+      final firstPlayed = await repo.firstPlayedAt();
       final recent = await repo.recentPlays(limit: 50);
       if (_disposed) return;
       _playCounts
         ..clear()
         ..addAll(counts);
+      _trackPlayCounts.addAll(counts);
+      _trackFirstHeardAt.addAll(firstPlayed);
       _recentHistoryEntries
         ..clear()
         ..addAll(recent);

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-28
+
+### Added
+- **Lyrical Music Video Poster (`NowPlayingView` & `CinemaLyricStage`)**: Full-bleed poster stage across all breakpoints (`compactPortrait`, `compactLandscape`, `tablet`, and `desktop`) with auto-hiding cinema chrome, per-track mood presets (`LyricVideoMood`), living cardstock backdrop (`EditorialColorBackdrop`), `JewelCaseDiscStage`, 3D `BackInlayCard`, `CdSpineQueuePanel`, and explicit `Lyrics` · `Queue` · `Info` toggles
+- **Bundled SIL OFL 1.1 Editorial Typography**: Bundled `Playfair Display`, `Cormorant Garamond`, and `Montserrat` variable-weight fonts (`packages/app_ui/assets/fonts/`) with explicit `wght` `FontVariation` mapping, Indic/CJK fallback support, and in-app OFL license notices
+- **Personal Listening Archive (Drift v15 + `.mplaybackup`)**: Added `TrackArchiveMeta` (`track_archive_meta` table, Drift `schemaVersion => 15`) and `PlayHistoryRepository.firstPlayedAt()` to persist personal liner notes, golden lyric highlights, and lyric video mood overrides across app restarts and `.mplaybackup` export/import with immediate `PlayerController.reloadArchiveAndHistory()` re-hydration
+- **Poster Frame PNG Export (`Save Frame PNG`)**: Exports the clean lyrical poster stage (excluding chrome) to Android `Pictures/Spindle/` via `MediaStore` or the desktop `Pictures/Spindle/` directory
+
 ## [1.4.0] - 2026-12-27
 
 ### Added

@@ -65,7 +65,6 @@ class JewelCaseDiscStage extends StatefulWidget {
 class _JewelCaseDiscStageState extends State<JewelCaseDiscStage>
     with TickerProviderStateMixin {
   late final AnimationController _spinController;
-  late final AnimationController _tonearmController;
   late final AnimationController _flipController;
   late final AnimationController _swapController;
   late final AnimationController _detentController;
@@ -83,11 +82,6 @@ class _JewelCaseDiscStageState extends State<JewelCaseDiscStage>
     _spinController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 12),
-    );
-    _tonearmController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 480),
-      value: widget.isPlaying && !widget.isFlippedToInfo ? 1.0 : 0.0,
     );
     _flipController = AnimationController(
       vsync: this,
@@ -135,12 +129,6 @@ class _JewelCaseDiscStageState extends State<JewelCaseDiscStage>
     if (widget.isPlaying != oldWidget.isPlaying ||
         widget.isFlippedToInfo != oldWidget.isFlippedToInfo) {
       _syncSpin();
-      final engaged = widget.isPlaying && !widget.isFlippedToInfo;
-      if (engaged) {
-        unawaited(_tonearmController.forward());
-      } else {
-        unawaited(_tonearmController.reverse());
-      }
     }
   }
 
@@ -172,7 +160,6 @@ class _JewelCaseDiscStageState extends State<JewelCaseDiscStage>
   @override
   void dispose() {
     _spinController.dispose();
-    _tonearmController.dispose();
     _flipController.dispose();
     _swapController.dispose();
     _detentController.dispose();
@@ -438,24 +425,6 @@ class _JewelCaseDiscStageState extends State<JewelCaseDiscStage>
                                     spineWidth: spineWidth,
                                     discSize: discSize,
                                     parallax: effectiveParallax,
-                                  ),
-                                ),
-                              ),
-                            ),
-
-                            // Layer 4: Animated turntable tonearm pin
-                            Positioned(
-                              left: spineWidth,
-                              top: 0,
-                              width: caseWidth - spineWidth,
-                              height: caseHeight,
-                              child: IgnorePointer(
-                                child: CustomPaint(
-                                  key: const Key('jewel_case_tonearm_pin'),
-                                  painter: _TonearmPinPainter(
-                                    armAnimation: _tonearmController,
-                                    accentColor: widget.accentColor,
-                                    disableAnimations: disableAnim,
                                   ),
                                 ),
                               ),
@@ -817,71 +786,4 @@ class _FavoriteRingRipplePainter extends CustomPainter {
   bool shouldRepaint(covariant _FavoriteRingRipplePainter oldDelegate) =>
       oldDelegate.progress != progress ||
       oldDelegate.accentColor != accentColor;
-}
-
-class _TonearmPinPainter extends CustomPainter {
-  _TonearmPinPainter({
-    required this.armAnimation,
-    required this.accentColor,
-    required this.disableAnimations,
-  }) : super(repaint: armAnimation);
-
-  final Animation<double> armAnimation;
-  final Color accentColor;
-  final bool disableAnimations;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final t = disableAnimations
-        ? armAnimation.value
-        : Curves.easeOutCubic.transform(armAnimation.value);
-    final pivot = Offset(size.width * 0.90, size.height * 0.10);
-    // Swings from parked (near right edge) onto the outer disc groove.
-    final angle = 0.08 + t * 0.44;
-    final armLength = size.height * 0.44;
-    final tip = Offset(
-      pivot.dx - math.sin(angle) * armLength,
-      pivot.dy + math.cos(angle) * armLength,
-    );
-
-    // Subtle shadow
-    canvas.drawLine(
-      pivot + const Offset(1.5, 2.5),
-      tip + const Offset(1.5, 2.5),
-      Paint()
-        ..color = const Color(0xFF000000).withValues(alpha: 0.38)
-        ..strokeWidth = 3.2
-        ..strokeCap = StrokeCap.round,
-    );
-
-    // Tonearm shaft
-    canvas.drawLine(
-      pivot,
-      tip,
-      Paint()
-        ..color = const Color(0xFFDCE4F0).withValues(alpha: 0.90)
-        ..strokeWidth = 2.4
-        ..strokeCap = StrokeCap.round,
-    );
-
-    // Pivot base housing
-    canvas.drawCircle(pivot, 7.5, Paint()..color = const Color(0xFF1B1E26));
-    canvas.drawCircle(
-      pivot,
-      7.5,
-      Paint()
-        ..color = const Color(0xFFFFFFFF).withValues(alpha: 0.25)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2,
-    );
-    canvas.drawCircle(pivot, 3.0, Paint()..color = accentColor);
-
-    // Cartridge head & stylus tip
-    canvas.drawCircle(tip, 3.2, Paint()..color = accentColor);
-  }
-
-  @override
-  bool shouldRepaint(covariant _TonearmPinPainter oldDelegate) =>
-      oldDelegate.accentColor != accentColor ||
-      oldDelegate.disableAnimations != disableAnimations;
 }

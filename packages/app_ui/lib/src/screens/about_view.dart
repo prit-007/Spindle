@@ -11,7 +11,7 @@ import 'package:app_ui/src/player_controller.dart';
 class AboutView extends StatelessWidget {
   const AboutView({
     required this.controller,
-    this.appVersion = '1.4.0',
+    this.appVersion = '1.5.0',
     super.key,
   });
 
@@ -68,8 +68,9 @@ class AboutView extends StatelessWidget {
                     const Text(
                       'Audio playback is powered by dynamically linked libmpv '
                       '(LGPL-3.0+), FFmpeg, SQLite FTS5, and Flutter/Rust '
-                      'open-source packages. Complete license notices are '
-                      'bundled with this release.',
+                      'open-source packages. Editorial typography bundles '
+                      'Playfair Display, Cormorant Garamond, and Montserrat '
+                      'under SIL OFL 1.1 (assets/fonts/licenses/).',
                     ),
                     const SizedBox(height: 16),
                     FButton(

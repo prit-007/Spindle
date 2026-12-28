@@ -18,6 +18,10 @@ Just your music, wherever you are.
   gapless mode for live albums and concept albums.
 - **10-band EQ & DSP** — Shape your sound with a parametric equalizer,
   loudness normalization, limiter, and playback speed controls.
+- **Lyrical Music Video Stage & Personal Archive** — Full-bleed `NowPlayingView`
+  poster stage with a spinning jewel-case disc, editorial typography (`Playfair Display`,
+  `Cormorant Garamond`, `Montserrat`), per-track liner notes, golden lyric highlights,
+  mood presets, and `Save Frame PNG` export (persisted in Drift SQLite and `.mplaybackup`).
 - **Lyrics** — Synced lyrics with word-level highlighting, fetched from
   embedded tags, sidecar files, or LRCLIB (with your consent).
 - **Sources & plugins** — Connect YouTube Music, OpenSubsonic/Navidrome, WebDAV/Nextcloud,

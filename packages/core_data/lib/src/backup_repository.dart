@@ -35,6 +35,7 @@ final class BackupRepository {
     'layout_configs',
     'installed_plugins',
     'plugin_repositories',
+    'track_archive_meta',
   ];
 
   Future<BackupResult> exportToFile(String path) async {

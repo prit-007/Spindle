@@ -6363,6 +6363,418 @@ class SmartPlaylistsCompanion extends UpdateCompanion<SmartPlaylist> {
   }
 }
 
+class $TrackArchiveMetaTableTable extends TrackArchiveMetaTable
+    with TableInfo<$TrackArchiveMetaTableTable, TrackArchiveMetaRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TrackArchiveMetaTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _trackIdMeta = const VerificationMeta(
+    'trackId',
+  );
+  @override
+  late final GeneratedColumn<String> trackId = GeneratedColumn<String>(
+    'track_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _personalNoteMeta = const VerificationMeta(
+    'personalNote',
+  );
+  @override
+  late final GeneratedColumn<String> personalNote = GeneratedColumn<String>(
+    'personal_note',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _goldenLineIndexMeta = const VerificationMeta(
+    'goldenLineIndex',
+  );
+  @override
+  late final GeneratedColumn<int> goldenLineIndex = GeneratedColumn<int>(
+    'golden_line_index',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lyricVideoMoodOverrideMeta =
+      const VerificationMeta('lyricVideoMoodOverride');
+  @override
+  late final GeneratedColumn<String> lyricVideoMoodOverride =
+      GeneratedColumn<String>(
+        'lyric_video_mood_override',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _updatedAtMsMeta = const VerificationMeta(
+    'updatedAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAtMs = GeneratedColumn<int>(
+    'updated_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    trackId,
+    personalNote,
+    goldenLineIndex,
+    lyricVideoMoodOverride,
+    updatedAtMs,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'track_archive_meta';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TrackArchiveMetaRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('track_id')) {
+      context.handle(
+        _trackIdMeta,
+        trackId.isAcceptableOrUnknown(data['track_id']!, _trackIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_trackIdMeta);
+    }
+    if (data.containsKey('personal_note')) {
+      context.handle(
+        _personalNoteMeta,
+        personalNote.isAcceptableOrUnknown(
+          data['personal_note']!,
+          _personalNoteMeta,
+        ),
+      );
+    }
+    if (data.containsKey('golden_line_index')) {
+      context.handle(
+        _goldenLineIndexMeta,
+        goldenLineIndex.isAcceptableOrUnknown(
+          data['golden_line_index']!,
+          _goldenLineIndexMeta,
+        ),
+      );
+    }
+    if (data.containsKey('lyric_video_mood_override')) {
+      context.handle(
+        _lyricVideoMoodOverrideMeta,
+        lyricVideoMoodOverride.isAcceptableOrUnknown(
+          data['lyric_video_mood_override']!,
+          _lyricVideoMoodOverrideMeta,
+        ),
+      );
+    }
+    if (data.containsKey('updated_at_ms')) {
+      context.handle(
+        _updatedAtMsMeta,
+        updatedAtMs.isAcceptableOrUnknown(
+          data['updated_at_ms']!,
+          _updatedAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMsMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {trackId};
+  @override
+  TrackArchiveMetaRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TrackArchiveMetaRow(
+      trackId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}track_id'],
+      )!,
+      personalNote: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}personal_note'],
+      ),
+      goldenLineIndex: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}golden_line_index'],
+      ),
+      lyricVideoMoodOverride: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}lyric_video_mood_override'],
+      ),
+      updatedAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at_ms'],
+      )!,
+    );
+  }
+
+  @override
+  $TrackArchiveMetaTableTable createAlias(String alias) {
+    return $TrackArchiveMetaTableTable(attachedDatabase, alias);
+  }
+}
+
+class TrackArchiveMetaRow extends DataClass
+    implements Insertable<TrackArchiveMetaRow> {
+  final String trackId;
+  final String? personalNote;
+  final int? goldenLineIndex;
+  final String? lyricVideoMoodOverride;
+  final int updatedAtMs;
+  const TrackArchiveMetaRow({
+    required this.trackId,
+    this.personalNote,
+    this.goldenLineIndex,
+    this.lyricVideoMoodOverride,
+    required this.updatedAtMs,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['track_id'] = Variable<String>(trackId);
+    if (!nullToAbsent || personalNote != null) {
+      map['personal_note'] = Variable<String>(personalNote);
+    }
+    if (!nullToAbsent || goldenLineIndex != null) {
+      map['golden_line_index'] = Variable<int>(goldenLineIndex);
+    }
+    if (!nullToAbsent || lyricVideoMoodOverride != null) {
+      map['lyric_video_mood_override'] = Variable<String>(
+        lyricVideoMoodOverride,
+      );
+    }
+    map['updated_at_ms'] = Variable<int>(updatedAtMs);
+    return map;
+  }
+
+  TrackArchiveMetaTableCompanion toCompanion(bool nullToAbsent) {
+    return TrackArchiveMetaTableCompanion(
+      trackId: Value(trackId),
+      personalNote: personalNote == null && nullToAbsent
+          ? const Value.absent()
+          : Value(personalNote),
+      goldenLineIndex: goldenLineIndex == null && nullToAbsent
+          ? const Value.absent()
+          : Value(goldenLineIndex),
+      lyricVideoMoodOverride: lyricVideoMoodOverride == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lyricVideoMoodOverride),
+      updatedAtMs: Value(updatedAtMs),
+    );
+  }
+
+  factory TrackArchiveMetaRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TrackArchiveMetaRow(
+      trackId: serializer.fromJson<String>(json['trackId']),
+      personalNote: serializer.fromJson<String?>(json['personalNote']),
+      goldenLineIndex: serializer.fromJson<int?>(json['goldenLineIndex']),
+      lyricVideoMoodOverride: serializer.fromJson<String?>(
+        json['lyricVideoMoodOverride'],
+      ),
+      updatedAtMs: serializer.fromJson<int>(json['updatedAtMs']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'trackId': serializer.toJson<String>(trackId),
+      'personalNote': serializer.toJson<String?>(personalNote),
+      'goldenLineIndex': serializer.toJson<int?>(goldenLineIndex),
+      'lyricVideoMoodOverride': serializer.toJson<String?>(
+        lyricVideoMoodOverride,
+      ),
+      'updatedAtMs': serializer.toJson<int>(updatedAtMs),
+    };
+  }
+
+  TrackArchiveMetaRow copyWith({
+    String? trackId,
+    Value<String?> personalNote = const Value.absent(),
+    Value<int?> goldenLineIndex = const Value.absent(),
+    Value<String?> lyricVideoMoodOverride = const Value.absent(),
+    int? updatedAtMs,
+  }) => TrackArchiveMetaRow(
+    trackId: trackId ?? this.trackId,
+    personalNote: personalNote.present ? personalNote.value : this.personalNote,
+    goldenLineIndex: goldenLineIndex.present
+        ? goldenLineIndex.value
+        : this.goldenLineIndex,
+    lyricVideoMoodOverride: lyricVideoMoodOverride.present
+        ? lyricVideoMoodOverride.value
+        : this.lyricVideoMoodOverride,
+    updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+  );
+  TrackArchiveMetaRow copyWithCompanion(TrackArchiveMetaTableCompanion data) {
+    return TrackArchiveMetaRow(
+      trackId: data.trackId.present ? data.trackId.value : this.trackId,
+      personalNote: data.personalNote.present
+          ? data.personalNote.value
+          : this.personalNote,
+      goldenLineIndex: data.goldenLineIndex.present
+          ? data.goldenLineIndex.value
+          : this.goldenLineIndex,
+      lyricVideoMoodOverride: data.lyricVideoMoodOverride.present
+          ? data.lyricVideoMoodOverride.value
+          : this.lyricVideoMoodOverride,
+      updatedAtMs: data.updatedAtMs.present
+          ? data.updatedAtMs.value
+          : this.updatedAtMs,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TrackArchiveMetaRow(')
+          ..write('trackId: $trackId, ')
+          ..write('personalNote: $personalNote, ')
+          ..write('goldenLineIndex: $goldenLineIndex, ')
+          ..write('lyricVideoMoodOverride: $lyricVideoMoodOverride, ')
+          ..write('updatedAtMs: $updatedAtMs')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    trackId,
+    personalNote,
+    goldenLineIndex,
+    lyricVideoMoodOverride,
+    updatedAtMs,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TrackArchiveMetaRow &&
+          other.trackId == this.trackId &&
+          other.personalNote == this.personalNote &&
+          other.goldenLineIndex == this.goldenLineIndex &&
+          other.lyricVideoMoodOverride == this.lyricVideoMoodOverride &&
+          other.updatedAtMs == this.updatedAtMs);
+}
+
+class TrackArchiveMetaTableCompanion
+    extends UpdateCompanion<TrackArchiveMetaRow> {
+  final Value<String> trackId;
+  final Value<String?> personalNote;
+  final Value<int?> goldenLineIndex;
+  final Value<String?> lyricVideoMoodOverride;
+  final Value<int> updatedAtMs;
+  final Value<int> rowid;
+  const TrackArchiveMetaTableCompanion({
+    this.trackId = const Value.absent(),
+    this.personalNote = const Value.absent(),
+    this.goldenLineIndex = const Value.absent(),
+    this.lyricVideoMoodOverride = const Value.absent(),
+    this.updatedAtMs = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  TrackArchiveMetaTableCompanion.insert({
+    required String trackId,
+    this.personalNote = const Value.absent(),
+    this.goldenLineIndex = const Value.absent(),
+    this.lyricVideoMoodOverride = const Value.absent(),
+    required int updatedAtMs,
+    this.rowid = const Value.absent(),
+  }) : trackId = Value(trackId),
+       updatedAtMs = Value(updatedAtMs);
+  static Insertable<TrackArchiveMetaRow> custom({
+    Expression<String>? trackId,
+    Expression<String>? personalNote,
+    Expression<int>? goldenLineIndex,
+    Expression<String>? lyricVideoMoodOverride,
+    Expression<int>? updatedAtMs,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (trackId != null) 'track_id': trackId,
+      if (personalNote != null) 'personal_note': personalNote,
+      if (goldenLineIndex != null) 'golden_line_index': goldenLineIndex,
+      if (lyricVideoMoodOverride != null)
+        'lyric_video_mood_override': lyricVideoMoodOverride,
+      if (updatedAtMs != null) 'updated_at_ms': updatedAtMs,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  TrackArchiveMetaTableCompanion copyWith({
+    Value<String>? trackId,
+    Value<String?>? personalNote,
+    Value<int?>? goldenLineIndex,
+    Value<String?>? lyricVideoMoodOverride,
+    Value<int>? updatedAtMs,
+    Value<int>? rowid,
+  }) {
+    return TrackArchiveMetaTableCompanion(
+      trackId: trackId ?? this.trackId,
+      personalNote: personalNote ?? this.personalNote,
+      goldenLineIndex: goldenLineIndex ?? this.goldenLineIndex,
+      lyricVideoMoodOverride:
+          lyricVideoMoodOverride ?? this.lyricVideoMoodOverride,
+      updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (trackId.present) {
+      map['track_id'] = Variable<String>(trackId.value);
+    }
+    if (personalNote.present) {
+      map['personal_note'] = Variable<String>(personalNote.value);
+    }
+    if (goldenLineIndex.present) {
+      map['golden_line_index'] = Variable<int>(goldenLineIndex.value);
+    }
+    if (lyricVideoMoodOverride.present) {
+      map['lyric_video_mood_override'] = Variable<String>(
+        lyricVideoMoodOverride.value,
+      );
+    }
+    if (updatedAtMs.present) {
+      map['updated_at_ms'] = Variable<int>(updatedAtMs.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TrackArchiveMetaTableCompanion(')
+          ..write('trackId: $trackId, ')
+          ..write('personalNote: $personalNote, ')
+          ..write('goldenLineIndex: $goldenLineIndex, ')
+          ..write('lyricVideoMoodOverride: $lyricVideoMoodOverride, ')
+          ..write('updatedAtMs: $updatedAtMs, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -6392,6 +6804,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $PluginRepositoriesTable pluginRepositories =
       $PluginRepositoriesTable(this);
   late final $SmartPlaylistsTable smartPlaylists = $SmartPlaylistsTable(this);
+  late final $TrackArchiveMetaTableTable trackArchiveMetaTable =
+      $TrackArchiveMetaTableTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -6412,6 +6826,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     installedPlugins,
     pluginRepositories,
     smartPlaylists,
+    trackArchiveMetaTable,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -10294,6 +10709,233 @@ typedef $$SmartPlaylistsTableProcessedTableManager =
       SmartPlaylist,
       PrefetchHooks Function()
     >;
+typedef $$TrackArchiveMetaTableTableCreateCompanionBuilder =
+    TrackArchiveMetaTableCompanion Function({
+      required String trackId,
+      Value<String?> personalNote,
+      Value<int?> goldenLineIndex,
+      Value<String?> lyricVideoMoodOverride,
+      required int updatedAtMs,
+      Value<int> rowid,
+    });
+typedef $$TrackArchiveMetaTableTableUpdateCompanionBuilder =
+    TrackArchiveMetaTableCompanion Function({
+      Value<String> trackId,
+      Value<String?> personalNote,
+      Value<int?> goldenLineIndex,
+      Value<String?> lyricVideoMoodOverride,
+      Value<int> updatedAtMs,
+      Value<int> rowid,
+    });
+
+class $$TrackArchiveMetaTableTableFilterComposer
+    extends Composer<_$AppDatabase, $TrackArchiveMetaTableTable> {
+  $$TrackArchiveMetaTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get trackId => $composableBuilder(
+    column: $table.trackId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get personalNote => $composableBuilder(
+    column: $table.personalNote,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get goldenLineIndex => $composableBuilder(
+    column: $table.goldenLineIndex,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lyricVideoMoodOverride => $composableBuilder(
+    column: $table.lyricVideoMoodOverride,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$TrackArchiveMetaTableTableOrderingComposer
+    extends Composer<_$AppDatabase, $TrackArchiveMetaTableTable> {
+  $$TrackArchiveMetaTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get trackId => $composableBuilder(
+    column: $table.trackId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get personalNote => $composableBuilder(
+    column: $table.personalNote,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get goldenLineIndex => $composableBuilder(
+    column: $table.goldenLineIndex,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lyricVideoMoodOverride => $composableBuilder(
+    column: $table.lyricVideoMoodOverride,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$TrackArchiveMetaTableTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TrackArchiveMetaTableTable> {
+  $$TrackArchiveMetaTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get trackId =>
+      $composableBuilder(column: $table.trackId, builder: (column) => column);
+
+  GeneratedColumn<String> get personalNote => $composableBuilder(
+    column: $table.personalNote,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get goldenLineIndex => $composableBuilder(
+    column: $table.goldenLineIndex,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lyricVideoMoodOverride => $composableBuilder(
+    column: $table.lyricVideoMoodOverride,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => column,
+  );
+}
+
+class $$TrackArchiveMetaTableTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $TrackArchiveMetaTableTable,
+          TrackArchiveMetaRow,
+          $$TrackArchiveMetaTableTableFilterComposer,
+          $$TrackArchiveMetaTableTableOrderingComposer,
+          $$TrackArchiveMetaTableTableAnnotationComposer,
+          $$TrackArchiveMetaTableTableCreateCompanionBuilder,
+          $$TrackArchiveMetaTableTableUpdateCompanionBuilder,
+          (
+            TrackArchiveMetaRow,
+            BaseReferences<
+              _$AppDatabase,
+              $TrackArchiveMetaTableTable,
+              TrackArchiveMetaRow
+            >,
+          ),
+          TrackArchiveMetaRow,
+          PrefetchHooks Function()
+        > {
+  $$TrackArchiveMetaTableTableTableManager(
+    _$AppDatabase db,
+    $TrackArchiveMetaTableTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TrackArchiveMetaTableTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$TrackArchiveMetaTableTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$TrackArchiveMetaTableTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> trackId = const Value.absent(),
+                Value<String?> personalNote = const Value.absent(),
+                Value<int?> goldenLineIndex = const Value.absent(),
+                Value<String?> lyricVideoMoodOverride = const Value.absent(),
+                Value<int> updatedAtMs = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TrackArchiveMetaTableCompanion(
+                trackId: trackId,
+                personalNote: personalNote,
+                goldenLineIndex: goldenLineIndex,
+                lyricVideoMoodOverride: lyricVideoMoodOverride,
+                updatedAtMs: updatedAtMs,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String trackId,
+                Value<String?> personalNote = const Value.absent(),
+                Value<int?> goldenLineIndex = const Value.absent(),
+                Value<String?> lyricVideoMoodOverride = const Value.absent(),
+                required int updatedAtMs,
+                Value<int> rowid = const Value.absent(),
+              }) => TrackArchiveMetaTableCompanion.insert(
+                trackId: trackId,
+                personalNote: personalNote,
+                goldenLineIndex: goldenLineIndex,
+                lyricVideoMoodOverride: lyricVideoMoodOverride,
+                updatedAtMs: updatedAtMs,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$TrackArchiveMetaTableTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $TrackArchiveMetaTableTable,
+      TrackArchiveMetaRow,
+      $$TrackArchiveMetaTableTableFilterComposer,
+      $$TrackArchiveMetaTableTableOrderingComposer,
+      $$TrackArchiveMetaTableTableAnnotationComposer,
+      $$TrackArchiveMetaTableTableCreateCompanionBuilder,
+      $$TrackArchiveMetaTableTableUpdateCompanionBuilder,
+      (
+        TrackArchiveMetaRow,
+        BaseReferences<
+          _$AppDatabase,
+          $TrackArchiveMetaTableTable,
+          TrackArchiveMetaRow
+        >,
+      ),
+      TrackArchiveMetaRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -10328,4 +10970,6 @@ class $AppDatabaseManager {
       $$PluginRepositoriesTableTableManager(_db, _db.pluginRepositories);
   $$SmartPlaylistsTableTableManager get smartPlaylists =>
       $$SmartPlaylistsTableTableManager(_db, _db.smartPlaylists);
+  $$TrackArchiveMetaTableTableTableManager get trackArchiveMetaTable =>
+      $$TrackArchiveMetaTableTableTableManager(_db, _db.trackArchiveMetaTable);
 }

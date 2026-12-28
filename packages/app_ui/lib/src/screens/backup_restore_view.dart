@@ -172,6 +172,9 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
     });
     try {
       final result = await widget.controller.onBackupImport!(path);
+      if (result.success) {
+        await widget.controller.reloadArchiveAndHistory();
+      }
       if (mounted) {
         setState(() {
           _loading = false;

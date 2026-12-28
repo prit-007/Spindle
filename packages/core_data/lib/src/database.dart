@@ -235,6 +235,21 @@ class SmartPlaylists extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
+@DataClassName('TrackArchiveMetaRow')
+class TrackArchiveMetaTable extends Table {
+  TextColumn get trackId => text()();
+  TextColumn get personalNote => text().nullable()();
+  IntColumn get goldenLineIndex => integer().nullable()();
+  TextColumn get lyricVideoMoodOverride => text().nullable()();
+  IntColumn get updatedAtMs => integer()();
+
+  @override
+  String get tableName => 'track_archive_meta';
+
+  @override
+  Set<Column<Object>> get primaryKey => {trackId};
+}
+
 @DriftDatabase(
   tables: [
     Tracks,
@@ -252,13 +267,14 @@ class SmartPlaylists extends Table {
     InstalledPlugins,
     PluginRepositories,
     SmartPlaylists,
+    TrackArchiveMetaTable,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 14;
+  int get schemaVersion => 15;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -312,6 +328,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 14) {
         await _dropTrigramFts();
+      }
+      if (from < 15) {
+        await m.createTable(trackArchiveMetaTable);
       }
     },
     beforeOpen: (details) async {

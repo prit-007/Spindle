@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:app_ui/app_ui.dart';
 import 'package:audio_engine/audio_engine.dart';
@@ -9,7 +10,8 @@ import 'package:audio_service/audio_service.dart';
 import 'package:core_data/core_data.dart';
 import 'package:core_domain/core_domain.dart';
 import 'package:drift/native.dart';
-import 'package:flutter/services.dart' show MethodChannel, rootBundle;
+import 'package:flutter/services.dart'
+    show MethodChannel, MissingPluginException, PlatformException, rootBundle;
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:player_app/platform_media_bridge.dart';
@@ -228,6 +230,7 @@ Future<void> main() async {
   final libraryRepository = DriftLibraryRepository(database);
   final lyricsRepository = DriftLyricsRepository(database);
   final playHistoryRepository = DriftPlayHistoryRepository(database);
+  final trackArchiveRepository = DriftTrackArchiveRepository(database);
   final embeddingRepository = DriftEmbeddingRepository(database);
   final playlistRepository = DriftPlaylistRepository(database);
   final aiStateRepository = DriftAiStateRepository(database);
@@ -446,12 +449,15 @@ Future<void> main() async {
     libraryTracks: PlayerController.demoLibrary,
     libraryRepository: libraryRepository,
     playHistoryRepository: playHistoryRepository,
+    trackArchiveRepository: trackArchiveRepository,
     embeddingRepository: embeddingRepository,
     onSaveDeviceDsp: deviceDspRepository.saveForDevice,
     onLoadDeviceDsp: deviceDspRepository.loadForDevice,
     onSaveSmartPlaylist: (playlist) async {
       await smartPlaylistRepository.save(playlist);
     },
+    onSaveFramePng: (pngBytes, track) =>
+        _saveCinemaFramePng(pngBytes, track, logger: logger),
     onDeleteSmartPlaylist: (id) async {
       await smartPlaylistRepository.delete(id);
     },
@@ -1432,4 +1438,93 @@ Future<void> _scanDeviceAndSync({
 Future<Directory> _thumbnailCacheDir() async {
   final supportDir = await getApplicationSupportDirectory();
   return Directory('${supportDir.path}/cache/artwork');
+}
+
+String _sanitizeFileName(String raw) {
+  final cleaned = raw.replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), '_').trim();
+  return cleaned.isEmpty ? 'Poster' : cleaned;
+}
+
+Future<String?> _saveCinemaFramePng(
+  Uint8List pngBytes,
+  Track track, {
+  required AppLogger logger,
+}) async {
+  try {
+    final artist = _sanitizeFileName(MetadataCleaner.clean(track.artist));
+    final title = _sanitizeFileName(MetadataCleaner.clean(track.title));
+    final fileName = '$artist - $title.png';
+
+    if (Platform.isAndroid) {
+      try {
+        final saved = await _mediaScannerChannel.invokeMethod<String>(
+          'savePosterPng',
+          <String, dynamic>{'bytes': pngBytes, 'fileName': fileName},
+        );
+        if (saved != null && saved.isNotEmpty) {
+          logger.info('Cinema frame saved via MediaStore: $saved');
+          return 'Saved to $saved';
+        }
+      } on MissingPluginException {
+        // Fallback below when running in headless test environments.
+      } on PlatformException catch (e) {
+        logger.warning('MediaStore savePosterPng failed: ${e.message}');
+        return 'Could not save frame: ${e.message ?? e.code}';
+      }
+    }
+
+    Directory targetDir;
+    if (Platform.isAndroid) {
+      final externalPics = await getExternalStorageDirectories(
+        type: StorageDirectory.pictures,
+      );
+      if (externalPics != null && externalPics.isNotEmpty) {
+        targetDir = Directory(
+          '${externalPics.first.path}${Platform.pathSeparator}Spindle',
+        );
+      } else {
+        final docs = await getApplicationDocumentsDirectory();
+        targetDir = Directory(
+          '${docs.path}${Platform.pathSeparator}Pictures${Platform.pathSeparator}Spindle',
+        );
+      }
+    } else if (Platform.isWindows) {
+      final userProfile = Platform.environment['USERPROFILE'];
+      if (userProfile != null && userProfile.isNotEmpty) {
+        targetDir = Directory('$userProfile\\Pictures\\Spindle');
+      } else {
+        final downloads = await getDownloadsDirectory();
+        final base = downloads ?? await getApplicationDocumentsDirectory();
+        targetDir = Directory('${base.path}\\Spindle');
+      }
+    } else {
+      final xdgPics = Platform.environment['XDG_PICTURES_DIR'];
+      final home = Platform.environment['HOME'];
+      if (xdgPics != null && xdgPics.isNotEmpty) {
+        targetDir = Directory('$xdgPics/Spindle');
+      } else if (home != null && home.isNotEmpty) {
+        targetDir = Directory('$home/Pictures/Spindle');
+      } else {
+        final downloads = await getDownloadsDirectory();
+        final base = downloads ?? await getApplicationDocumentsDirectory();
+        targetDir = Directory('${base.path}/Spindle');
+      }
+    }
+
+    if (!await targetDir.exists()) {
+      await targetDir.create(recursive: true);
+    }
+
+    final filePath = '${targetDir.path}${Platform.pathSeparator}$fileName';
+    await File(filePath).writeAsBytes(pngBytes, flush: true);
+    logger.info('Cinema frame saved to $filePath (${pngBytes.length} bytes)');
+    return 'Saved to ${targetDir.path.split(Platform.pathSeparator).last}/$fileName';
+  } on FileSystemException catch (e) {
+    logger.warning('Cinema frame save denied/failed: ${e.message}');
+    return 'Could not save frame: ${e.message}';
+  } catch (e, st) {
+    logger.warning('Cinema frame save failed: $e');
+    logger.debug('$st');
+    return 'Could not save frame: $e';
+  }
 }
