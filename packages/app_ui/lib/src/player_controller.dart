@@ -102,6 +102,7 @@ final class PlayerController extends ChangeNotifier {
     this.onBackupExport,
     this.onShareBackupFile,
     this.onBackupImport,
+    this.onPickBackupFile,
     this.audioBackendName = 'libmpv (dynamic)',
     this.audioDriverName = 'AAudio / PipeWire / WASAPI',
     this.onAnalyzeStorage,
@@ -328,6 +329,7 @@ final class PlayerController extends ChangeNotifier {
   final Future<BackupResult> Function()? onBackupExport;
   final Future<void> Function(String path)? onShareBackupFile;
   final Future<RestoreResult> Function(String path)? onBackupImport;
+  final Future<String?> Function()? onPickBackupFile;
   final String audioBackendName;
   final String audioDriverName;
   final Future<CacheStats> Function()? onAnalyzeStorage;
@@ -588,10 +590,101 @@ final class PlayerController extends ChangeNotifier {
     );
   }
 
-  /// Re-hydrates personal archive metadata and play history from repositories
-  /// (e.g., immediately after importing a `.mplaybackup` archive).
+  /// Re-hydrates personal archive metadata, play history, playlists, and
+  /// library tracks from repositories (e.g., immediately after importing a
+  /// `.mplaybackup` archive).
   Future<void> reloadArchiveAndHistory() async {
-    await Future.wait([_hydrateTrackArchive(), _hydratePlayHistory()]);
+    await Future.wait([
+      _hydrateTrackArchive(),
+      _hydratePlayHistory(),
+      _loadPlaylists(),
+      if (libraryRepository != null)
+        libraryRepository!.allTracks().then((tracks) {
+          final playable = tracks
+              .where((t) => t.uri != null && !t.uri!.path.startsWith('/demo/'))
+              .toList(growable: false);
+          if (playable.isNotEmpty && !_disposed) {
+            setLibraryTracks(playable);
+          }
+        }),
+    ]);
+  }
+
+  /// Exports portable UI settings, EQ/DSP presets, Smart Replace priority,
+  /// and custom radio URLs into a JSON-serializable map for `.mplaybackup`.
+  Map<String, dynamic> exportPortableSettingsSnapshot() => <String, dynamic>{
+    'themePreset': _themePreset.name,
+    'blurBackdrop': _blurAmbientBackdrop,
+    'autoQueueEnabled': _autoQueueEnabled,
+    'smartReplaceEnabled': _smartReplaceEnabled,
+    'smartReplacePriorityIds': List<String>.of(_smartReplacePriorityIds),
+    if (_selectedPreset != null) 'selectedPreset': _selectedPreset!.name,
+    'dspProfile': _dspProfile.toJson(),
+    'customRadioScanUrls': [for (final u in _customRadioScanUrls) u.toString()],
+    'libraryFolders': List<String>.of(_libraryFolders),
+    'excludedFolders': List<String>.of(_excludedFolders),
+  };
+
+  /// Applies a portable settings snapshot restored from a `.mplaybackup`
+  /// archive without requiring an app restart.
+  Future<void> applyPortableSettingsSnapshot(
+    Map<String, dynamic> snapshot,
+  ) async {
+    final presetName = snapshot['themePreset']?.toString();
+    final themePreset = PlayerThemePreset.values
+        .where((p) => p.name == presetName)
+        .firstOrNull;
+    final blur = snapshot['blurBackdrop'] as bool?;
+    restoreUiPrefs(preset: themePreset, blurBackdrop: blur);
+    if (themePreset != null || blur != null) {
+      unawaited(onSaveUiPrefs?.call(_themePreset, _blurAmbientBackdrop));
+    }
+
+    final autoQueue = snapshot['autoQueueEnabled'] as bool?;
+    if (autoQueue != null) {
+      _autoQueueEnabled = autoQueue;
+    }
+
+    final smartReplace = snapshot['smartReplaceEnabled'] as bool?;
+    if (smartReplace != null && _smartReplaceEnabled != smartReplace) {
+      _smartReplaceEnabled = smartReplace;
+      onToggleSmartReplace?.call(smartReplace);
+    }
+
+    final priority = snapshot['smartReplacePriorityIds'];
+    if (priority is List) {
+      _smartReplacePriorityIds
+        ..clear()
+        ..addAll(priority.map((e) => e.toString()));
+    }
+
+    final eqName = snapshot['selectedPreset']?.toString();
+    final eqPreset = EqPreset.values.where((p) => p.name == eqName).firstOrNull;
+    if (eqPreset != null) {
+      _selectedPreset = eqPreset;
+    }
+
+    final rawDsp = snapshot['dspProfile'];
+    if (rawDsp is Map) {
+      _dspProfile = DspProfile.fromJson(Map<String, dynamic>.from(rawDsp));
+      await _coordinator?.setDspProfile(_dspProfile);
+    } else if (eqPreset != null) {
+      await applyEqPreset(eqPreset);
+    }
+
+    final rawRadioUrls = snapshot['customRadioScanUrls'];
+    if (rawRadioUrls is List) {
+      for (final raw in rawRadioUrls) {
+        final uri = Uri.tryParse(raw.toString());
+        if (uri != null &&
+            uri.hasScheme &&
+            !_customRadioScanUrls.contains(uri)) {
+          _customRadioScanUrls.add(uri);
+        }
+      }
+    }
+
+    _notify();
   }
 
   Future<void> _hydrateTrackArchive() async {

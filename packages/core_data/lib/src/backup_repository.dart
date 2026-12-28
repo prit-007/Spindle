@@ -16,7 +16,7 @@ final class BackupRepository {
 
   final AppDatabase _db;
 
-  static const int formatVersion = 2;
+  static const int formatVersion = 3;
   static const String extension = '.mplaybackup';
   static const String _magic = 'MORNYE_BACKUP_V1';
 
@@ -35,10 +35,15 @@ final class BackupRepository {
     'layout_configs',
     'installed_plugins',
     'plugin_repositories',
+    'smart_playlists',
     'track_archive_meta',
   ];
 
-  Future<BackupResult> exportToFile(String path) async {
+  Future<BackupResult> exportToFile(
+    String path, {
+    Map<String, dynamic>? appSettings,
+    Directory? pluginsRootDir,
+  }) async {
     try {
       final tables = <String, dynamic>{};
 
@@ -54,6 +59,14 @@ final class BackupRepository {
       final playlistCount = (tables['playlists'] as List).length;
       final playCount = (tables['scrobble_outbox'] as List).length;
       final deviceCount = (tables['device_dsp_profiles'] as List).length;
+      final installedPluginRows = (tables['installed_plugins'] as List)
+          .cast<Map<String, dynamic>>();
+      final pluginCount = installedPluginRows.length;
+
+      final pluginBundles = await _packPluginBundles(
+        installedPluginRows,
+        pluginsRootDir: pluginsRootDir,
+      );
 
       final tablesJson = jsonEncode(tables);
       final checksum = sha256.convert(utf8.encode(tablesJson)).toString();
@@ -69,6 +82,8 @@ final class BackupRepository {
         includesLyrics: false,
         includesWaveforms: true,
         deviceCount: deviceCount,
+        pluginCount: pluginCount,
+        includesSettings: appSettings != null && appSettings.isNotEmpty,
         checksum: checksum,
       );
 
@@ -76,6 +91,9 @@ final class BackupRepository {
         'magic': _magic,
         'metadata': metadata.toJson(),
         'tables': tables,
+        if (appSettings != null && appSettings.isNotEmpty)
+          'appSettings': appSettings,
+        if (pluginBundles.isNotEmpty) 'pluginBundles': pluginBundles,
       };
 
       final json = jsonEncode(archive);
@@ -126,7 +144,10 @@ final class BackupRepository {
     await File(m3uPath).writeAsString(buf.toString(), flush: true);
   }
 
-  Future<RestoreResult> importFromFile(String path) async {
+  Future<RestoreResult> importFromFile(
+    String path, {
+    Directory? targetPluginsRootDir,
+  }) async {
     try {
       final file = File(path);
       if (!await file.exists()) {
@@ -167,22 +188,137 @@ final class BackupRepository {
         }
       }
 
+      final extractedPluginDirs = await _unpackPluginBundles(
+        archive['pluginBundles'],
+        targetPluginsRootDir: targetPluginsRootDir,
+      );
+
       await _db.transaction(() async {
         for (final tableName in _allTables) {
           final rows = (tables[tableName] as List? ?? []);
           for (final row in rows) {
-            await _upsertRow(
-              tableName,
-              Map<String, dynamic>.from(row as Map<String, dynamic>),
+            final rowMap = Map<String, dynamic>.from(
+              row as Map<String, dynamic>,
             );
+            if (tableName == 'installed_plugins') {
+              final pluginId = rowMap['plugin_id']?.toString();
+              final newDir = pluginId != null
+                  ? extractedPluginDirs[pluginId]
+                  : null;
+              if (newDir != null) {
+                rowMap['install_dir_path'] = newDir;
+              }
+            }
+            await _upsertRow(tableName, rowMap);
           }
         }
       });
 
-      return RestoreResult(success: true, metadata: metadata);
+      final rawSettings = archive['appSettings'];
+      final appSettings = rawSettings is Map
+          ? Map<String, dynamic>.from(rawSettings)
+          : null;
+
+      return RestoreResult(
+        success: true,
+        metadata: metadata,
+        appSettings: appSettings,
+      );
     } catch (e) {
       return RestoreResult(success: false, error: e.toString());
     }
+  }
+
+  Future<Map<String, Map<String, String>>> _packPluginBundles(
+    List<Map<String, dynamic>> installedRows, {
+    Directory? pluginsRootDir,
+  }) async {
+    final bundles = <String, Map<String, String>>{};
+    for (final row in installedRows) {
+      final pluginId = row['plugin_id']?.toString();
+      if (pluginId == null || pluginId.isEmpty) continue;
+      final recordedPath = row['install_dir_path']?.toString();
+      Directory? dir;
+      if (recordedPath != null &&
+          recordedPath.isNotEmpty &&
+          await Directory(recordedPath).exists()) {
+        dir = Directory(recordedPath);
+      } else if (pluginsRootDir != null) {
+        final candidate = Directory(
+          '${pluginsRootDir.path}${Platform.pathSeparator}$pluginId',
+        );
+        if (await candidate.exists()) {
+          dir = candidate;
+        }
+      }
+      if (dir == null) continue;
+      final filesMap = <String, String>{};
+      final basePath = dir.path;
+      await for (final entity in dir.list(
+        recursive: true,
+        followLinks: false,
+      )) {
+        if (entity is! File) continue;
+        final full = entity.path;
+        if (!full.startsWith(basePath)) continue;
+        var rel = full.substring(basePath.length);
+        while (rel.startsWith('/') || rel.startsWith('\\')) {
+          rel = rel.substring(1);
+        }
+        final normalizedRel = rel.replaceAll('\\', '/');
+        if (normalizedRel.isEmpty || normalizedRel.contains('..')) continue;
+        final content = await entity.readAsBytes();
+        filesMap[normalizedRel] = base64Encode(content);
+      }
+      if (filesMap.isNotEmpty) {
+        bundles[pluginId] = filesMap;
+      }
+    }
+    return bundles;
+  }
+
+  Future<Map<String, String>> _unpackPluginBundles(
+    Object? rawBundles, {
+    Directory? targetPluginsRootDir,
+  }) async {
+    if (rawBundles is! Map || targetPluginsRootDir == null) {
+      return const {};
+    }
+    if (!await targetPluginsRootDir.exists()) {
+      await targetPluginsRootDir.create(recursive: true);
+    }
+    final restoredDirs = <String, String>{};
+    for (final entry in rawBundles.entries) {
+      final pluginId = entry.key.toString();
+      if (pluginId.isEmpty ||
+          pluginId.contains('..') ||
+          pluginId.contains('/') ||
+          pluginId.contains('\\')) {
+        continue;
+      }
+      final files = entry.value;
+      if (files is! Map) continue;
+      final targetDir = Directory(
+        '${targetPluginsRootDir.path}${Platform.pathSeparator}$pluginId',
+      );
+      if (!await targetDir.exists()) {
+        await targetDir.create(recursive: true);
+      }
+      for (final fileEntry in files.entries) {
+        final rel = fileEntry.key.toString().replaceAll('\\', '/');
+        if (rel.isEmpty || rel.startsWith('/') || rel.contains('..')) continue;
+        final encoded = fileEntry.value?.toString();
+        if (encoded == null) continue;
+        final outFile = File(
+          '${targetDir.path}${Platform.pathSeparator}'
+          '${rel.replaceAll('/', Platform.pathSeparator)}',
+        );
+        await outFile.parent.create(recursive: true);
+        await outFile.writeAsBytes(base64Decode(encoded), flush: true);
+      }
+      restoredDirs[pluginId] = targetDir.path;
+    }
+    return restoredDirs;
   }
 
   Future<List<File>> listBackups(Directory directory) async {

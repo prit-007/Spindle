@@ -26,8 +26,10 @@ class MainActivity : AudioServiceFragmentActivity() {
     private val channelName = "com.devparadise.spindle/media_scanner"
     private val permissionRequestCode = 4102
     private val folderPickerRequestCode = 4103
+    private val backupPickerRequestCode = 4104
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingFolderResult: MethodChannel.Result? = null
+    private var pendingBackupPickerResult: MethodChannel.Result? = null
     private val ioExecutor = Executors.newSingleThreadExecutor()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -38,6 +40,7 @@ class MainActivity : AudioServiceFragmentActivity() {
                     "requestAudioPermission" -> handleRequestPermission(result)
                     "queryMediaStoreAudio" -> handleQueryMediaStore(result)
                     "pickMusicFolder" -> handlePickMusicFolder(result)
+                    "pickBackupFile" -> handlePickBackupFile(result)
                     "savePosterPng" -> {
                         val bytes = call.argument<ByteArray>("bytes")
                         val fileName = call.argument<String>("fileName") ?: "Spindle_Poster.png"
@@ -125,10 +128,51 @@ class MainActivity : AudioServiceFragmentActivity() {
         startActivityForResult(intent, folderPickerRequestCode)
     }
 
+    private fun handlePickBackupFile(result: MethodChannel.Result) {
+        if (pendingBackupPickerResult != null) {
+            result.success(null)
+            return
+        }
+        pendingBackupPickerResult = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, backupPickerRequestCode)
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == backupPickerRequestCode) {
+            val result = pendingBackupPickerResult
+            pendingBackupPickerResult = null
+            if (result == null) return
+            val docUri = data?.data
+            if (resultCode != Activity.RESULT_OK || docUri == null) {
+                result.success(null)
+                return
+            }
+            ioExecutor.execute {
+                try {
+                    val destFile = File(cacheDir, "import_backup.mplaybackup")
+                    contentResolver.openInputStream(docUri)?.use { input ->
+                        destFile.outputStream().use { output ->
+                            input.copyTo(output)
+                        }
+                    } ?: run {
+                        runOnUiThread { result.success(null) }
+                        return@execute
+                    }
+                    runOnUiThread { result.success(destFile.absolutePath) }
+                } catch (_: Exception) {
+                    runOnUiThread { result.success(null) }
+                }
+            }
+            return
+        }
         if (requestCode != folderPickerRequestCode) return
         val result = pendingFolderResult
         pendingFolderResult = null

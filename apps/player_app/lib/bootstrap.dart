@@ -119,6 +119,74 @@ Future<String?> _browseNativeMusicFolder() async {
   return null;
 }
 
+Future<String?> _browseNativeBackupFile() async {
+  try {
+    if (Platform.isLinux) {
+      for (final cmd in [
+        (
+          'zenity',
+          [
+            '--file-selection',
+            '--title=Choose Backup File (.mplaybackup)',
+            '--file-filter=Spindle Backup (*.mplaybackup) | *.mplaybackup',
+            '--file-filter=All files | *',
+          ],
+        ),
+        (
+          'kdialog',
+          [
+            '--getopenfilename',
+            Platform.environment['HOME'] ?? '/',
+            '*.mplaybackup|Spindle Backup (*.mplaybackup)',
+          ],
+        ),
+      ]) {
+        try {
+          final result = await Process.run(cmd.$1, cmd.$2);
+          if (result.exitCode == 0) {
+            final path = (result.stdout as String).trim();
+            if (path.isNotEmpty) return path;
+          }
+          return null;
+        } on ProcessException {
+          continue;
+        }
+      }
+      return null;
+    }
+    if (Platform.isMacOS) {
+      final result = await Process.run('osascript', [
+        '-e',
+        'POSIX path of (choose file with prompt "Choose Backup File (.mplaybackup)")',
+      ]);
+      if (result.exitCode == 0) {
+        final path = (result.stdout as String).trim();
+        if (path.isNotEmpty) return path;
+      }
+      return null;
+    }
+    if (Platform.isWindows) {
+      final result = await Process.run('powershell', [
+        '-NoProfile',
+        '-Command',
+        'Add-Type -AssemblyName System.Windows.Forms; '
+            r'$f = New-Object System.Windows.Forms.OpenFileDialog; '
+            r'$f.Title = "Choose Backup File (.mplaybackup)"; '
+            r'$f.Filter = "Spindle Backup (*.mplaybackup)|*.mplaybackup|All files (*.*)|*.*"; '
+            r'if ($f.ShowDialog() -eq "OK") { Write-Output $f.FileName }',
+      ]);
+      if (result.exitCode == 0) {
+        final path = (result.stdout as String).trim();
+        if (path.isNotEmpty) return path;
+      }
+      return null;
+    }
+  } on Object {
+    return null;
+  }
+  return null;
+}
+
 /// Re-parses a persisted installed-plugin record into a [PluginManifest].
 PluginManifest? _manifestFromRecord(InstalledPluginRecord record) {
   try {
@@ -462,6 +530,11 @@ Future<void> main() async {
       await smartPlaylistRepository.delete(id);
     },
     onRecordAiInteraction: aiStateRepository.recordEvent,
+    onPickBackupFile: Platform.isLinux || Platform.isMacOS || Platform.isWindows
+        ? _browseNativeBackupFile
+        : Platform.isAndroid
+        ? () => _mediaScannerChannel.invokeMethod<String>('pickBackupFile')
+        : null,
     onBackupExport: () async {
       final backupsDir = Directory(
         '${supportDir.path}${Platform.pathSeparator}backups',
@@ -469,10 +542,32 @@ Future<void> main() async {
       if (!await backupsDir.exists()) {
         await backupsDir.create(recursive: true);
       }
+      final pluginsDir = Directory(
+        '${supportDir.path}${Platform.pathSeparator}plugins',
+      );
+      final settingsSnapshot = controller.exportPortableSettingsSnapshot();
+      settingsSnapshot['pluginStates'] = <String, dynamic>{
+        for (final entry in pluginHost.registeredPlugins)
+          entry.manifest.id: <String, dynamic>{'enabled': entry.enabled},
+      };
+      settingsSnapshot['pluginPriority'] = [
+        for (final entry in pluginHost.registeredPlugins) entry.manifest.id,
+      ];
+      final openSubCreds = await credentialStore.loadOpenSubsonic();
+      if (openSubCreds != null) {
+        settingsSnapshot['openSubsonicCredentials'] = <String, dynamic>{
+          'baseUrl': openSubCreds.baseUrl,
+          'username': openSubCreds.username,
+          'token': openSubCreds.token,
+          'salt': openSubCreds.salt,
+        };
+      }
       final stamp = DateTime.now().toUtc().millisecondsSinceEpoch;
       return backupRepository.exportToFile(
         '${backupsDir.path}'
         '${Platform.pathSeparator}backup_$stamp${BackupRepository.extension}',
+        appSettings: settingsSnapshot,
+        pluginsRootDir: pluginsDir,
       );
     },
     audioDriverName: Platform.isAndroid
@@ -480,7 +575,93 @@ Future<void> main() async {
         : (Platform.isLinux
               ? 'PipeWire / PulseAudio'
               : (Platform.isWindows ? 'WASAPI' : 'CoreAudio')),
-    onBackupImport: backupRepository.importFromFile,
+    onBackupImport: (path) async {
+      final pluginsDir = Directory(
+        '${supportDir.path}${Platform.pathSeparator}plugins',
+      );
+      final result = await backupRepository.importFromFile(
+        path,
+        targetPluginsRootDir: pluginsDir,
+      );
+      if (result.success) {
+        final settings = result.appSettings;
+        if (settings != null) {
+          await controller.applyPortableSettingsSnapshot(settings);
+          final sr = settings['smartReplaceEnabled'] as bool?;
+          if (sr != null) {
+            smartReplaceEnabled = sr;
+          }
+          final rawPluginStates = settings['pluginStates'];
+          if (rawPluginStates is Map) {
+            for (final e in rawPluginStates.entries) {
+              if (e.value is Map) {
+                final enabled = (e.value as Map)['enabled'] as bool?;
+                if (enabled != null) {
+                  pluginHost.setEnabled(e.key.toString(), enabled);
+                }
+              }
+            }
+          }
+          final rawCreds = settings['openSubsonicCredentials'];
+          if (rawCreds is Map) {
+            final baseUrl = rawCreds['baseUrl']?.toString() ?? '';
+            final username = rawCreds['username']?.toString() ?? '';
+            final token = rawCreds['token']?.toString() ?? '';
+            final salt = rawCreds['salt']?.toString() ?? '';
+            final parsed = Uri.tryParse(baseUrl);
+            if (parsed != null && parsed.hasScheme && parsed.host.isNotEmpty) {
+              pluginHost.register(
+                OpenSubsonicPlugin(
+                  baseUrl: parsed,
+                  username: username,
+                  token: token,
+                  salt: salt,
+                ),
+              );
+              await credentialStore.saveOpenSubsonic(
+                OpenSubsonicCredentials(
+                  baseUrl: baseUrl,
+                  username: username,
+                  token: token,
+                  salt: salt,
+                ),
+              );
+            }
+          }
+        }
+        try {
+          final installedRecords = await pluginStore.allInstalled();
+          for (final record in installedRecords) {
+            final manifest = _manifestFromRecord(record);
+            if (manifest == null) continue;
+            final bundle = PluginArchiveInstaller.rehydrate(
+              manifest: manifest,
+              installDirPath: record.installDirPath,
+            );
+            if (bundle == null) continue;
+            pluginHost.register(await _pluginFromBundle(bundle));
+            pluginHost.setEnabled(record.pluginId, record.enabled);
+          }
+          final rawPriority = settings?['pluginPriority'];
+          if (rawPriority is List && rawPriority.isNotEmpty) {
+            pluginHost.setPriorityOrder(
+              rawPriority.map((e) => e.toString()).toList(growable: false),
+            );
+          }
+        } catch (e) {
+          logger.warning('Backup: plugin rehydration warning: $e');
+        }
+        try {
+          final savedAi = await aiStateRepository.loadModelState();
+          if (savedAi != null) {
+            controller.restoreAiState(savedAi);
+          }
+        } catch (e) {
+          logger.warning('Backup: AI state restore warning: $e');
+        }
+      }
+      return result;
+    },
     onSaveAiState: (stateJson) => aiStateRepository.saveModelState(
       stateJson,
       trainedEventCount: controller.trainedAiEvents,

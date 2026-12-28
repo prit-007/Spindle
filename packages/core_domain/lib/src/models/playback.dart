@@ -345,4 +345,53 @@ final class DspProfile {
     bitPerfect: bitPerfect ?? this.bitPerfect,
     silenceTrimmer: silenceTrimmer ?? this.silenceTrimmer,
   );
+
+  /// Serializes this DSP profile to portable JSON.
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'eqBands': [
+      for (final b in eqBands)
+        <String, dynamic>{
+          'frequencyHz': b.frequencyHz,
+          'gainDb': b.gainDb,
+          'q': b.q,
+        },
+    ],
+    'loudnessNormalization': loudnessNormalization,
+    'limiter': limiter,
+    'crossfadeMs': crossfade.inMilliseconds,
+    'playbackSpeed': playbackSpeed,
+    'replayGainMode': replayGainMode.name,
+    'bitPerfect': bitPerfect,
+    'silenceTrimmer': silenceTrimmer,
+  };
+
+  /// Deserializes a [DspProfile] from portable JSON.
+  factory DspProfile.fromJson(Map<String, dynamic> json) {
+    final rawBands = json['eqBands'] as List<dynamic>? ?? const [];
+    final bands = <EqBand>[
+      for (final item in rawBands)
+        if (item is Map)
+          EqBand(
+            frequencyHz: (item['frequencyHz'] as num?)?.toDouble() ?? 1000.0,
+            gainDb: (item['gainDb'] as num?)?.toDouble() ?? 0.0,
+            q: (item['q'] as num?)?.toDouble() ?? 1.4,
+          ),
+    ];
+    final rgName = json['replayGainMode']?.toString();
+    final rgMode = ReplayGainMode.values
+        .where((m) => m.name == rgName)
+        .firstOrNull;
+    return DspProfile(
+      eqBands: bands,
+      loudnessNormalization: json['loudnessNormalization'] as bool? ?? false,
+      limiter: json['limiter'] as bool? ?? true,
+      crossfade: Duration(
+        milliseconds: (json['crossfadeMs'] as num?)?.toInt() ?? 0,
+      ),
+      playbackSpeed: (json['playbackSpeed'] as num?)?.toDouble() ?? 1.0,
+      replayGainMode: rgMode ?? ReplayGainMode.smart,
+      bitPerfect: json['bitPerfect'] as bool? ?? false,
+      silenceTrimmer: json['silenceTrimmer'] as bool? ?? false,
+    );
+  }
 }
