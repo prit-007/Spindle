@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:app_ui/app_ui.dart';
 import 'package:audio_engine/audio_engine.dart';
@@ -9,7 +10,8 @@ import 'package:audio_service/audio_service.dart';
 import 'package:core_data/core_data.dart';
 import 'package:core_domain/core_domain.dart';
 import 'package:drift/native.dart';
-import 'package:flutter/services.dart' show MethodChannel, rootBundle;
+import 'package:flutter/services.dart'
+    show MethodChannel, MissingPluginException, PlatformException, rootBundle;
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:player_app/platform_media_bridge.dart';
@@ -104,6 +106,74 @@ Future<String?> _browseNativeMusicFolder() async {
             r'$f = New-Object System.Windows.Forms.FolderBrowserDialog; '
             r'$f.Description = "Choose Music Folder"; '
             r'if ($f.ShowDialog() -eq "OK") { Write-Output $f.SelectedPath }',
+      ]);
+      if (result.exitCode == 0) {
+        final path = (result.stdout as String).trim();
+        if (path.isNotEmpty) return path;
+      }
+      return null;
+    }
+  } on Object {
+    return null;
+  }
+  return null;
+}
+
+Future<String?> _browseNativeBackupFile() async {
+  try {
+    if (Platform.isLinux) {
+      for (final cmd in [
+        (
+          'zenity',
+          [
+            '--file-selection',
+            '--title=Choose Backup File (.mplaybackup)',
+            '--file-filter=Spindle Backup (*.mplaybackup) | *.mplaybackup',
+            '--file-filter=All files | *',
+          ],
+        ),
+        (
+          'kdialog',
+          [
+            '--getopenfilename',
+            Platform.environment['HOME'] ?? '/',
+            '*.mplaybackup|Spindle Backup (*.mplaybackup)',
+          ],
+        ),
+      ]) {
+        try {
+          final result = await Process.run(cmd.$1, cmd.$2);
+          if (result.exitCode == 0) {
+            final path = (result.stdout as String).trim();
+            if (path.isNotEmpty) return path;
+          }
+          return null;
+        } on ProcessException {
+          continue;
+        }
+      }
+      return null;
+    }
+    if (Platform.isMacOS) {
+      final result = await Process.run('osascript', [
+        '-e',
+        'POSIX path of (choose file with prompt "Choose Backup File (.mplaybackup)")',
+      ]);
+      if (result.exitCode == 0) {
+        final path = (result.stdout as String).trim();
+        if (path.isNotEmpty) return path;
+      }
+      return null;
+    }
+    if (Platform.isWindows) {
+      final result = await Process.run('powershell', [
+        '-NoProfile',
+        '-Command',
+        'Add-Type -AssemblyName System.Windows.Forms; '
+            r'$f = New-Object System.Windows.Forms.OpenFileDialog; '
+            r'$f.Title = "Choose Backup File (.mplaybackup)"; '
+            r'$f.Filter = "Spindle Backup (*.mplaybackup)|*.mplaybackup|All files (*.*)|*.*"; '
+            r'if ($f.ShowDialog() -eq "OK") { Write-Output $f.FileName }',
       ]);
       if (result.exitCode == 0) {
         final path = (result.stdout as String).trim();
@@ -228,6 +298,7 @@ Future<void> main() async {
   final libraryRepository = DriftLibraryRepository(database);
   final lyricsRepository = DriftLyricsRepository(database);
   final playHistoryRepository = DriftPlayHistoryRepository(database);
+  final trackArchiveRepository = DriftTrackArchiveRepository(database);
   final embeddingRepository = DriftEmbeddingRepository(database);
   final playlistRepository = DriftPlaylistRepository(database);
   final aiStateRepository = DriftAiStateRepository(database);
@@ -446,16 +517,24 @@ Future<void> main() async {
     libraryTracks: PlayerController.demoLibrary,
     libraryRepository: libraryRepository,
     playHistoryRepository: playHistoryRepository,
+    trackArchiveRepository: trackArchiveRepository,
     embeddingRepository: embeddingRepository,
     onSaveDeviceDsp: deviceDspRepository.saveForDevice,
     onLoadDeviceDsp: deviceDspRepository.loadForDevice,
     onSaveSmartPlaylist: (playlist) async {
       await smartPlaylistRepository.save(playlist);
     },
+    onSaveFramePng: (pngBytes, track) =>
+        _saveCinemaFramePng(pngBytes, track, logger: logger),
     onDeleteSmartPlaylist: (id) async {
       await smartPlaylistRepository.delete(id);
     },
     onRecordAiInteraction: aiStateRepository.recordEvent,
+    onPickBackupFile: Platform.isLinux || Platform.isMacOS || Platform.isWindows
+        ? _browseNativeBackupFile
+        : Platform.isAndroid
+        ? () => _mediaScannerChannel.invokeMethod<String>('pickBackupFile')
+        : null,
     onBackupExport: () async {
       final backupsDir = Directory(
         '${supportDir.path}${Platform.pathSeparator}backups',
@@ -463,10 +542,32 @@ Future<void> main() async {
       if (!await backupsDir.exists()) {
         await backupsDir.create(recursive: true);
       }
+      final pluginsDir = Directory(
+        '${supportDir.path}${Platform.pathSeparator}plugins',
+      );
+      final settingsSnapshot = controller.exportPortableSettingsSnapshot();
+      settingsSnapshot['pluginStates'] = <String, dynamic>{
+        for (final entry in pluginHost.registeredPlugins)
+          entry.manifest.id: <String, dynamic>{'enabled': entry.enabled},
+      };
+      settingsSnapshot['pluginPriority'] = [
+        for (final entry in pluginHost.registeredPlugins) entry.manifest.id,
+      ];
+      final openSubCreds = await credentialStore.loadOpenSubsonic();
+      if (openSubCreds != null) {
+        settingsSnapshot['openSubsonicCredentials'] = <String, dynamic>{
+          'baseUrl': openSubCreds.baseUrl,
+          'username': openSubCreds.username,
+          'token': openSubCreds.token,
+          'salt': openSubCreds.salt,
+        };
+      }
       final stamp = DateTime.now().toUtc().millisecondsSinceEpoch;
       return backupRepository.exportToFile(
         '${backupsDir.path}'
         '${Platform.pathSeparator}backup_$stamp${BackupRepository.extension}',
+        appSettings: settingsSnapshot,
+        pluginsRootDir: pluginsDir,
       );
     },
     audioDriverName: Platform.isAndroid
@@ -474,7 +575,93 @@ Future<void> main() async {
         : (Platform.isLinux
               ? 'PipeWire / PulseAudio'
               : (Platform.isWindows ? 'WASAPI' : 'CoreAudio')),
-    onBackupImport: backupRepository.importFromFile,
+    onBackupImport: (path) async {
+      final pluginsDir = Directory(
+        '${supportDir.path}${Platform.pathSeparator}plugins',
+      );
+      final result = await backupRepository.importFromFile(
+        path,
+        targetPluginsRootDir: pluginsDir,
+      );
+      if (result.success) {
+        final settings = result.appSettings;
+        if (settings != null) {
+          await controller.applyPortableSettingsSnapshot(settings);
+          final sr = settings['smartReplaceEnabled'] as bool?;
+          if (sr != null) {
+            smartReplaceEnabled = sr;
+          }
+          final rawPluginStates = settings['pluginStates'];
+          if (rawPluginStates is Map) {
+            for (final e in rawPluginStates.entries) {
+              if (e.value is Map) {
+                final enabled = (e.value as Map)['enabled'] as bool?;
+                if (enabled != null) {
+                  pluginHost.setEnabled(e.key.toString(), enabled);
+                }
+              }
+            }
+          }
+          final rawCreds = settings['openSubsonicCredentials'];
+          if (rawCreds is Map) {
+            final baseUrl = rawCreds['baseUrl']?.toString() ?? '';
+            final username = rawCreds['username']?.toString() ?? '';
+            final token = rawCreds['token']?.toString() ?? '';
+            final salt = rawCreds['salt']?.toString() ?? '';
+            final parsed = Uri.tryParse(baseUrl);
+            if (parsed != null && parsed.hasScheme && parsed.host.isNotEmpty) {
+              pluginHost.register(
+                OpenSubsonicPlugin(
+                  baseUrl: parsed,
+                  username: username,
+                  token: token,
+                  salt: salt,
+                ),
+              );
+              await credentialStore.saveOpenSubsonic(
+                OpenSubsonicCredentials(
+                  baseUrl: baseUrl,
+                  username: username,
+                  token: token,
+                  salt: salt,
+                ),
+              );
+            }
+          }
+        }
+        try {
+          final installedRecords = await pluginStore.allInstalled();
+          for (final record in installedRecords) {
+            final manifest = _manifestFromRecord(record);
+            if (manifest == null) continue;
+            final bundle = PluginArchiveInstaller.rehydrate(
+              manifest: manifest,
+              installDirPath: record.installDirPath,
+            );
+            if (bundle == null) continue;
+            pluginHost.register(await _pluginFromBundle(bundle));
+            pluginHost.setEnabled(record.pluginId, record.enabled);
+          }
+          final rawPriority = settings?['pluginPriority'];
+          if (rawPriority is List && rawPriority.isNotEmpty) {
+            pluginHost.setPriorityOrder(
+              rawPriority.map((e) => e.toString()).toList(growable: false),
+            );
+          }
+        } catch (e) {
+          logger.warning('Backup: plugin rehydration warning: $e');
+        }
+        try {
+          final savedAi = await aiStateRepository.loadModelState();
+          if (savedAi != null) {
+            controller.restoreAiState(savedAi);
+          }
+        } catch (e) {
+          logger.warning('Backup: AI state restore warning: $e');
+        }
+      }
+      return result;
+    },
     onSaveAiState: (stateJson) => aiStateRepository.saveModelState(
       stateJson,
       trainedEventCount: controller.trainedAiEvents,
@@ -1432,4 +1619,93 @@ Future<void> _scanDeviceAndSync({
 Future<Directory> _thumbnailCacheDir() async {
   final supportDir = await getApplicationSupportDirectory();
   return Directory('${supportDir.path}/cache/artwork');
+}
+
+String _sanitizeFileName(String raw) {
+  final cleaned = raw.replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), '_').trim();
+  return cleaned.isEmpty ? 'Poster' : cleaned;
+}
+
+Future<String?> _saveCinemaFramePng(
+  Uint8List pngBytes,
+  Track track, {
+  required AppLogger logger,
+}) async {
+  try {
+    final artist = _sanitizeFileName(MetadataCleaner.clean(track.artist));
+    final title = _sanitizeFileName(MetadataCleaner.clean(track.title));
+    final fileName = '$artist - $title.png';
+
+    if (Platform.isAndroid) {
+      try {
+        final saved = await _mediaScannerChannel.invokeMethod<String>(
+          'savePosterPng',
+          <String, dynamic>{'bytes': pngBytes, 'fileName': fileName},
+        );
+        if (saved != null && saved.isNotEmpty) {
+          logger.info('Cinema frame saved via MediaStore: $saved');
+          return 'Saved to $saved';
+        }
+      } on MissingPluginException {
+        // Fallback below when running in headless test environments.
+      } on PlatformException catch (e) {
+        logger.warning('MediaStore savePosterPng failed: ${e.message}');
+        return 'Could not save frame: ${e.message ?? e.code}';
+      }
+    }
+
+    Directory targetDir;
+    if (Platform.isAndroid) {
+      final externalPics = await getExternalStorageDirectories(
+        type: StorageDirectory.pictures,
+      );
+      if (externalPics != null && externalPics.isNotEmpty) {
+        targetDir = Directory(
+          '${externalPics.first.path}${Platform.pathSeparator}Spindle',
+        );
+      } else {
+        final docs = await getApplicationDocumentsDirectory();
+        targetDir = Directory(
+          '${docs.path}${Platform.pathSeparator}Pictures${Platform.pathSeparator}Spindle',
+        );
+      }
+    } else if (Platform.isWindows) {
+      final userProfile = Platform.environment['USERPROFILE'];
+      if (userProfile != null && userProfile.isNotEmpty) {
+        targetDir = Directory('$userProfile\\Pictures\\Spindle');
+      } else {
+        final downloads = await getDownloadsDirectory();
+        final base = downloads ?? await getApplicationDocumentsDirectory();
+        targetDir = Directory('${base.path}\\Spindle');
+      }
+    } else {
+      final xdgPics = Platform.environment['XDG_PICTURES_DIR'];
+      final home = Platform.environment['HOME'];
+      if (xdgPics != null && xdgPics.isNotEmpty) {
+        targetDir = Directory('$xdgPics/Spindle');
+      } else if (home != null && home.isNotEmpty) {
+        targetDir = Directory('$home/Pictures/Spindle');
+      } else {
+        final downloads = await getDownloadsDirectory();
+        final base = downloads ?? await getApplicationDocumentsDirectory();
+        targetDir = Directory('${base.path}/Spindle');
+      }
+    }
+
+    if (!await targetDir.exists()) {
+      await targetDir.create(recursive: true);
+    }
+
+    final filePath = '${targetDir.path}${Platform.pathSeparator}$fileName';
+    await File(filePath).writeAsBytes(pngBytes, flush: true);
+    logger.info('Cinema frame saved to $filePath (${pngBytes.length} bytes)');
+    return 'Saved to ${targetDir.path.split(Platform.pathSeparator).last}/$fileName';
+  } on FileSystemException catch (e) {
+    logger.warning('Cinema frame save denied/failed: ${e.message}');
+    return 'Could not save frame: ${e.message}';
+  } catch (e, st) {
+    logger.warning('Cinema frame save failed: $e');
+    logger.debug('$st');
+    return 'Could not save frame: $e';
+  }
 }

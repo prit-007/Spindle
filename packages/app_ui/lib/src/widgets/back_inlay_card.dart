@@ -12,6 +12,10 @@ class BackInlayCard extends StatelessWidget {
     this.composer,
     this.lyricist,
     this.signalPathSummary = 'Source -> libmpv -> EQ -> Output',
+    this.personalNote,
+    this.onEditPersonalNote,
+    this.onStartSimilarRadio,
+    this.signalPathWidget,
     this.onOpenEq,
     this.onOpenXRay,
     this.onOpenVersions,
@@ -26,6 +30,10 @@ class BackInlayCard extends StatelessWidget {
   final String? composer;
   final String? lyricist;
   final String signalPathSummary;
+  final String? personalNote;
+  final VoidCallback? onEditPersonalNote;
+  final VoidCallback? onStartSimilarRadio;
+  final Widget? signalPathWidget;
   final VoidCallback? onOpenEq;
   final VoidCallback? onOpenXRay;
   final VoidCallback? onOpenVersions;
@@ -69,24 +77,26 @@ class BackInlayCard extends StatelessWidget {
                     horizontal: 8,
                     vertical: 5,
                   ),
-                  child: Row(
-                    children: [
-                      Text(
-                        'DIGITAL MASTER',
-                        style: TextStyle(
-                          fontSize: 9,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.1,
-                          color: accentColor,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'DIGITAL MASTER',
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.1,
+                            color: accentColor,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
+                        const SizedBox(width: 8),
+                        Text(
                           '$formatLabel • $srLabel • STEREO',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.right,
                           style: TextStyle(
                             fontSize: 9,
                             fontWeight: FontWeight.w700,
@@ -94,8 +104,8 @@ class BackInlayCard extends StatelessWidget {
                             color: colors.foreground,
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -177,43 +187,128 @@ class BackInlayCard extends StatelessWidget {
                 runSpacing: 6,
                 children: [
                   if (onOpenEq != null)
-                    FButton(
-                      key: const Key('inlay_eq_btn'),
-                      size: FButtonSizeVariant.xs,
-                      mainAxisSize: MainAxisSize.min,
-                      variant: FButtonVariant.secondary,
-                      onPress: onOpenEq,
-                      child: const Text('EQ & DSP'),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: FButton(
+                        key: const Key('inlay_eq_btn'),
+                        size: FButtonSizeVariant.xs,
+                        mainAxisSize: MainAxisSize.min,
+                        variant: FButtonVariant.secondary,
+                        onPress: onOpenEq,
+                        child: const Text('EQ & DSP'),
+                      ),
                     ),
                   if (onOpenXRay != null)
-                    FButton(
-                      key: const Key('inlay_xray_btn'),
-                      size: FButtonSizeVariant.xs,
-                      mainAxisSize: MainAxisSize.min,
-                      variant: FButtonVariant.secondary,
-                      onPress: onOpenXRay,
-                      child: const Text('X-Ray'),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: FButton(
+                        key: const Key('inlay_xray_btn'),
+                        size: FButtonSizeVariant.xs,
+                        mainAxisSize: MainAxisSize.min,
+                        variant: FButtonVariant.secondary,
+                        onPress: onOpenXRay,
+                        child: const Text('X-Ray'),
+                      ),
                     ),
                   if (onOpenVersions != null)
-                    FButton(
-                      key: const Key('inlay_versions_btn'),
-                      size: FButtonSizeVariant.xs,
-                      mainAxisSize: MainAxisSize.min,
-                      variant: FButtonVariant.secondary,
-                      onPress: onOpenVersions,
-                      child: const Text('Versions'),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: FButton(
+                        key: const Key('inlay_versions_btn'),
+                        size: FButtonSizeVariant.xs,
+                        mainAxisSize: MainAxisSize.min,
+                        variant: FButtonVariant.secondary,
+                        onPress: onOpenVersions,
+                        child: const Text('Versions'),
+                      ),
                     ),
                   if (onShareCard != null)
-                    FButton(
-                      key: const Key('inlay_share_btn'),
-                      size: FButtonSizeVariant.xs,
-                      mainAxisSize: MainAxisSize.min,
-                      variant: FButtonVariant.outline,
-                      onPress: onShareCard,
-                      child: const Text('Share Card'),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: FButton(
+                        key: const Key('inlay_share_btn'),
+                        size: FButtonSizeVariant.xs,
+                        mainAxisSize: MainAxisSize.min,
+                        variant: FButtonVariant.outline,
+                        onPress: onShareCard,
+                        child: const Text('Share Card'),
+                      ),
                     ),
                 ],
               ),
+              if (personalNote != null || onEditPersonalNote != null) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        personalNote != null && personalNote!.isNotEmpty
+                            ? 'LINER NOTE: "$personalNote"'
+                            : 'LINER NOTE: None yet',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: colors.mutedForeground,
+                        ),
+                      ),
+                    ),
+                    if (onEditPersonalNote != null)
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: FButton(
+                            key: const Key('inlay_edit_note_btn'),
+                            size: FButtonSizeVariant.xs,
+                            mainAxisSize: MainAxisSize.min,
+                            variant: FButtonVariant.ghost,
+                            onPress: onEditPersonalNote,
+                            child: const Text('Edit Note'),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+              if (signalPathWidget != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'AI SONIC INTELLIGENCE',
+                  style: TextStyle(
+                    fontSize: 9,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.0,
+                    color: accentColor,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                LayoutBuilder(
+                  builder: (context, box) {
+                    if (box.maxWidth < 400) {
+                      return FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: SizedBox(width: 400, child: signalPathWidget!),
+                      );
+                    }
+                    return signalPathWidget!;
+                  },
+                ),
+                if (onStartSimilarRadio != null) ...[
+                  const SizedBox(height: 8),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: FButton(
+                      key: const Key('now_playing_similar_radio_button'),
+                      size: FButtonSizeVariant.xs,
+                      mainAxisSize: MainAxisSize.min,
+                      variant: FButtonVariant.outline,
+                      onPress: onStartSimilarRadio,
+                      child: const Text('Similar Radio'),
+                    ),
+                  ),
+                ],
+              ],
             ],
           ),
         ),

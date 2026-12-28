@@ -236,7 +236,7 @@ void main() {
   );
 
   testWidgets(
-    'JewelCaseDiscStage renders animated tonearm pin on the revolving disc',
+    'JewelCaseDiscStage uses pure CD jewel-case realism without vinyl tonearm pin',
     (tester) async {
       await tester.pumpWidget(
         _wrap(
@@ -254,7 +254,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.byKey(const Key('jewel_case_tonearm_pin')), findsOneWidget);
+      expect(find.byKey(const Key('jewel_case_tonearm_pin')), findsNothing);
     },
   );
 }

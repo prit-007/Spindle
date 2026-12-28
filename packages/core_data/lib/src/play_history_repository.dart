@@ -53,4 +53,26 @@ final class DriftPlayHistoryRepository implements PlayHistoryRepository {
     }
     return counts;
   }
+
+  @override
+  Future<Map<String, DateTime>> firstPlayedAt() async {
+    final rows = await _db
+        .customSelect(
+          'SELECT track_id, MIN(played_at_ms) AS first_ms '
+          'FROM scrobble_outbox GROUP BY track_id',
+        )
+        .get();
+    final result = <String, DateTime>{};
+    for (final row in rows) {
+      final trackId = row.read<String>('track_id');
+      final firstMs = row.readNullable<int>('first_ms');
+      if (firstMs != null) {
+        result[trackId] = DateTime.fromMillisecondsSinceEpoch(
+          firstMs,
+          isUtc: true,
+        );
+      }
+    }
+    return result;
+  }
 }

@@ -65,6 +65,7 @@ final class PlayerController extends ChangeNotifier {
     this._playlistRepository,
     this.libraryRepository,
     this.playHistoryRepository,
+    this.trackArchiveRepository,
     this.embeddingRepository,
     RadioRecommender? radioRecommender,
     this.onRescanLibrary,
@@ -101,6 +102,7 @@ final class PlayerController extends ChangeNotifier {
     this.onBackupExport,
     this.onShareBackupFile,
     this.onBackupImport,
+    this.onPickBackupFile,
     this.audioBackendName = 'libmpv (dynamic)',
     this.audioDriverName = 'AAudio / PipeWire / WASAPI',
     this.onAnalyzeStorage,
@@ -129,6 +131,13 @@ final class PlayerController extends ChangeNotifier {
     this.onSaveSmartPlaylist,
     this.onDeleteSmartPlaylist,
     this.onDownloadTrack,
+    this.onSavePersonalNote,
+    this.onSaveGoldenLine,
+    this.onSaveFramePng,
+    Map<String, String>? initialPersonalNotes,
+    Map<String, int>? initialGoldenLines,
+    Map<String, int>? initialPlayCounts,
+    Map<String, DateTime>? initialFirstHeardAt,
     ArtworkPalette? artworkPalette,
     AppLogger? logger,
   }) : logger = logger ?? AppLogger(),
@@ -165,6 +174,18 @@ final class PlayerController extends ChangeNotifier {
          excludedFolders ?? const <String>[],
        ),
        _listenerName = listenerName.trim() {
+    if (initialPersonalNotes != null) {
+      _personalNotes.addAll(initialPersonalNotes);
+    }
+    if (initialGoldenLines != null) {
+      _goldenLines.addAll(initialGoldenLines);
+    }
+    if (initialPlayCounts != null) {
+      _trackPlayCounts.addAll(initialPlayCounts);
+    }
+    if (initialFirstHeardAt != null) {
+      _trackFirstHeardAt.addAll(initialFirstHeardAt);
+    }
     _smartPlaylists
       ..clear()
       ..addAll(initialSmartPlaylists ?? const <SmartPlaylist>[]);
@@ -237,6 +258,9 @@ final class PlayerController extends ChangeNotifier {
     if (playHistoryRepository != null) {
       unawaited(_hydratePlayHistory());
     }
+    if (trackArchiveRepository != null) {
+      unawaited(_hydrateTrackArchive());
+    }
     if (onLoadLayoutConfig != null) {
       unawaited(_loadLayoutConfigs());
     }
@@ -297,6 +321,7 @@ final class PlayerController extends ChangeNotifier {
   final PlaybackCoordinator? _coordinator;
   final LibraryRepository? libraryRepository;
   final PlayHistoryRepository? playHistoryRepository;
+  final TrackArchiveRepository? trackArchiveRepository;
   final EmbeddingRepository? embeddingRepository;
   final Future<LayoutConfig> Function(String screenId)? onLoadLayoutConfig;
   final Future<void> Function(String screenId, LayoutConfig config)?
@@ -304,6 +329,7 @@ final class PlayerController extends ChangeNotifier {
   final Future<BackupResult> Function()? onBackupExport;
   final Future<void> Function(String path)? onShareBackupFile;
   final Future<RestoreResult> Function(String path)? onBackupImport;
+  final Future<String?> Function()? onPickBackupFile;
   final String audioBackendName;
   final String audioDriverName;
   final Future<CacheStats> Function()? onAnalyzeStorage;
@@ -392,9 +418,19 @@ final class PlayerController extends ChangeNotifier {
     void Function(double progress) onProgress,
   )?
   onDownloadTrack;
+  final Future<void> Function(String trackId, String? note)? onSavePersonalNote;
+  final Future<void> Function(String trackId, int? lineIndex)? onSaveGoldenLine;
+  final Future<String?> Function(Uint8List pngBytes, Track track)?
+  onSaveFramePng;
   final Map<String, double> _downloadProgress = <String, double>{};
   final Map<String, String> _failedDownloads = <String, String>{};
   final Set<String> _downloadedTrackIds = <String>{};
+  final Map<String, String> _personalNotes = <String, String>{};
+  final Map<String, int> _goldenLines = <String, int>{};
+  final Map<String, int> _trackPlayCounts = <String, int>{};
+  final Map<String, DateTime> _trackFirstHeardAt = <String, DateTime>{};
+  final Map<String, LyricVideoMood> _lyricVideoMoodOverrides =
+      <String, LyricVideoMood>{};
   bool _isBackfillingLyrics = false;
   ({int done, int total, int found})? _lyricsBackfillProgress;
   LyricsPayload? _manualLyricsOverride;
@@ -429,6 +465,279 @@ final class PlayerController extends ChangeNotifier {
   double? downloadProgressFor(String trackId) => _downloadProgress[trackId];
 
   String? downloadErrorFor(String trackId) => _failedDownloads[trackId];
+
+  String? personalNoteFor(String trackId) => _personalNotes[trackId];
+
+  Future<String?> saveFramePng(Uint8List pngBytes, Track track) async {
+    if (onSaveFramePng == null) {
+      logger.info(
+        'Cinema frame exported: ${track.title} (${pngBytes.length} bytes)',
+      );
+      return 'Frame captured (${(pngBytes.length / 1024).round()} KB)';
+    }
+    try {
+      return await onSaveFramePng!(pngBytes, track);
+    } catch (e, st) {
+      logger.warning('Cinema frame save failed for "${track.title}": $e');
+      logger.debug('$st');
+      return 'Could not save frame: $e';
+    }
+  }
+
+  Future<void> setPersonalNote(String trackId, String? note) async {
+    final prev = _personalNotes[trackId];
+    final trimmed = note?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      _personalNotes.remove(trackId);
+    } else {
+      _personalNotes[trackId] = trimmed;
+    }
+    _notify();
+    if (onSavePersonalNote != null) {
+      await onSavePersonalNote!(trackId, trimmed);
+    }
+    await _persistArchiveMeta(
+      trackId,
+      rollback: () {
+        if (prev == null) {
+          _personalNotes.remove(trackId);
+        } else {
+          _personalNotes[trackId] = prev;
+        }
+      },
+    );
+  }
+
+  int? goldenLineIndexFor(String trackId) => _goldenLines[trackId];
+
+  Future<void> toggleGoldenLine(String trackId, int lineIndex) async {
+    final prev = _goldenLines[trackId];
+    final next = prev == lineIndex ? null : lineIndex;
+    if (next == null) {
+      _goldenLines.remove(trackId);
+    } else {
+      _goldenLines[trackId] = next;
+    }
+    _notify();
+    if (onSaveGoldenLine != null) {
+      await onSaveGoldenLine!(trackId, next);
+    }
+    await _persistArchiveMeta(
+      trackId,
+      rollback: () {
+        if (prev == null) {
+          _goldenLines.remove(trackId);
+        } else {
+          _goldenLines[trackId] = prev;
+        }
+      },
+    );
+  }
+
+  int playCountFor(String trackId) =>
+      _trackPlayCounts[trackId] ?? _playCounts[trackId] ?? 1;
+
+  DateTime? firstHeardAtFor(String trackId) => _trackFirstHeardAt[trackId];
+
+  LyricVideoMoodSpec lyricVideoMoodFor(Track track) {
+    final override = _lyricVideoMoodOverrides[track.id];
+    if (override != null) {
+      return LyricVideoMoodSpec.forMood(override);
+    }
+    final genre = track.genre?.toLowerCase() ?? '';
+    if (genre.contains('ballad') || genre.contains('acoustic')) {
+      return LyricVideoMoodSpec.monsoonBallad;
+    }
+    if (genre.contains('ambient') ||
+        genre.contains('lofi') ||
+        genre.contains('lo-fi')) {
+      return LyricVideoMoodSpec.midnightArchive;
+    }
+    if (genre.contains('electronic') ||
+        genre.contains('rock') ||
+        genre.contains('hip')) {
+      return LyricVideoMoodSpec.kineticCut;
+    }
+    return LyricVideoMoodSpec.selectForTrack();
+  }
+
+  /// Sets an in-memory lyrics payload for widget tests without a backend repository.
+  void setLyricsForTest(LyricsPayload? payload) {
+    _manualLyricsOverride = payload;
+    _notify();
+  }
+
+  Future<void> setLyricVideoMoodOverride(
+    String trackId,
+    LyricVideoMood? mood,
+  ) async {
+    final prev = _lyricVideoMoodOverrides[trackId];
+    if (mood == null) {
+      _lyricVideoMoodOverrides.remove(trackId);
+    } else {
+      _lyricVideoMoodOverrides[trackId] = mood;
+    }
+    _notify();
+    await _persistArchiveMeta(
+      trackId,
+      rollback: () {
+        if (prev == null) {
+          _lyricVideoMoodOverrides.remove(trackId);
+        } else {
+          _lyricVideoMoodOverrides[trackId] = prev;
+        }
+      },
+    );
+  }
+
+  /// Re-hydrates personal archive metadata, play history, playlists, and
+  /// library tracks from repositories (e.g., immediately after importing a
+  /// `.mplaybackup` archive).
+  Future<void> reloadArchiveAndHistory() async {
+    await Future.wait([
+      _hydrateTrackArchive(),
+      _hydratePlayHistory(),
+      _loadPlaylists(),
+      if (libraryRepository != null)
+        libraryRepository!.allTracks().then((tracks) {
+          final playable = tracks
+              .where((t) => t.uri != null && !t.uri!.path.startsWith('/demo/'))
+              .toList(growable: false);
+          if (playable.isNotEmpty && !_disposed) {
+            setLibraryTracks(playable);
+          }
+        }),
+    ]);
+  }
+
+  /// Exports portable UI settings, EQ/DSP presets, Smart Replace priority,
+  /// and custom radio URLs into a JSON-serializable map for `.mplaybackup`.
+  Map<String, dynamic> exportPortableSettingsSnapshot() => <String, dynamic>{
+    'themePreset': _themePreset.name,
+    'blurBackdrop': _blurAmbientBackdrop,
+    'autoQueueEnabled': _autoQueueEnabled,
+    'smartReplaceEnabled': _smartReplaceEnabled,
+    'smartReplacePriorityIds': List<String>.of(_smartReplacePriorityIds),
+    if (_selectedPreset != null) 'selectedPreset': _selectedPreset!.name,
+    'dspProfile': _dspProfile.toJson(),
+    'customRadioScanUrls': [for (final u in _customRadioScanUrls) u.toString()],
+    'libraryFolders': List<String>.of(_libraryFolders),
+    'excludedFolders': List<String>.of(_excludedFolders),
+  };
+
+  /// Applies a portable settings snapshot restored from a `.mplaybackup`
+  /// archive without requiring an app restart.
+  Future<void> applyPortableSettingsSnapshot(
+    Map<String, dynamic> snapshot,
+  ) async {
+    final presetName = snapshot['themePreset']?.toString();
+    final themePreset = PlayerThemePreset.values
+        .where((p) => p.name == presetName)
+        .firstOrNull;
+    final blur = snapshot['blurBackdrop'] as bool?;
+    restoreUiPrefs(preset: themePreset, blurBackdrop: blur);
+    if (themePreset != null || blur != null) {
+      unawaited(onSaveUiPrefs?.call(_themePreset, _blurAmbientBackdrop));
+    }
+
+    final autoQueue = snapshot['autoQueueEnabled'] as bool?;
+    if (autoQueue != null) {
+      _autoQueueEnabled = autoQueue;
+    }
+
+    final smartReplace = snapshot['smartReplaceEnabled'] as bool?;
+    if (smartReplace != null && _smartReplaceEnabled != smartReplace) {
+      _smartReplaceEnabled = smartReplace;
+      onToggleSmartReplace?.call(smartReplace);
+    }
+
+    final priority = snapshot['smartReplacePriorityIds'];
+    if (priority is List) {
+      _smartReplacePriorityIds
+        ..clear()
+        ..addAll(priority.map((e) => e.toString()));
+    }
+
+    final eqName = snapshot['selectedPreset']?.toString();
+    final eqPreset = EqPreset.values.where((p) => p.name == eqName).firstOrNull;
+    if (eqPreset != null) {
+      _selectedPreset = eqPreset;
+    }
+
+    final rawDsp = snapshot['dspProfile'];
+    if (rawDsp is Map) {
+      _dspProfile = DspProfile.fromJson(Map<String, dynamic>.from(rawDsp));
+      await _coordinator?.setDspProfile(_dspProfile);
+    } else if (eqPreset != null) {
+      await applyEqPreset(eqPreset);
+    }
+
+    final rawRadioUrls = snapshot['customRadioScanUrls'];
+    if (rawRadioUrls is List) {
+      for (final raw in rawRadioUrls) {
+        final uri = Uri.tryParse(raw.toString());
+        if (uri != null &&
+            uri.hasScheme &&
+            !_customRadioScanUrls.contains(uri)) {
+          _customRadioScanUrls.add(uri);
+        }
+      }
+    }
+
+    _notify();
+  }
+
+  Future<void> _hydrateTrackArchive() async {
+    final repo = trackArchiveRepository;
+    if (repo == null) return;
+    try {
+      final all = await repo.loadAll();
+      if (_disposed) return;
+      for (final entry in all.entries) {
+        final meta = entry.value;
+        if (meta.personalNote != null && meta.personalNote!.isNotEmpty) {
+          _personalNotes[entry.key] = meta.personalNote!;
+        }
+        if (meta.goldenLineIndex != null) {
+          _goldenLines[entry.key] = meta.goldenLineIndex!;
+        }
+        if (meta.lyricVideoMoodOverride != null) {
+          _lyricVideoMoodOverrides[entry.key] = meta.lyricVideoMoodOverride!;
+        }
+      }
+      _notify();
+    } catch (e, st) {
+      logger.warning('Archive: failed to load track archive metadata: $e');
+      logger.debug('$st');
+    }
+  }
+
+  Future<void> _persistArchiveMeta(
+    String trackId, {
+    required VoidCallback rollback,
+  }) async {
+    final repo = trackArchiveRepository;
+    if (repo == null) return;
+    final meta = TrackArchiveMeta(
+      trackId: trackId,
+      personalNote: _personalNotes[trackId],
+      goldenLineIndex: _goldenLines[trackId],
+      lyricVideoMoodOverride: _lyricVideoMoodOverrides[trackId],
+      updatedAt: DateTime.now().toUtc(),
+    );
+    try {
+      if (meta.isEmpty) {
+        await repo.deleteForTrack(trackId);
+      } else {
+        await repo.upsert(meta);
+      }
+    } catch (e, st) {
+      rollback();
+      _notify();
+      logger.warning('Archive: failed to persist metadata for $trackId: $e');
+      logger.debug('$st');
+    }
+  }
 
   int get activeDownloadsCount => _downloadProgress.length;
 
@@ -2463,11 +2772,14 @@ final class PlayerController extends ChangeNotifier {
     if (repo == null) return;
     try {
       final counts = await repo.playCounts();
+      final firstPlayed = await repo.firstPlayedAt();
       final recent = await repo.recentPlays(limit: 50);
       if (_disposed) return;
       _playCounts
         ..clear()
         ..addAll(counts);
+      _trackPlayCounts.addAll(counts);
+      _trackFirstHeardAt.addAll(firstPlayed);
       _recentHistoryEntries
         ..clear()
         ..addAll(recent);

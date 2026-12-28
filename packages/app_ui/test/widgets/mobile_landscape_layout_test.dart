@@ -7,8 +7,6 @@ import 'package:material_ui/material_ui.dart' show MaterialApp;
 import 'package:app_ui/app_ui.dart';
 import 'package:app_ui/src/screens/home_view.dart';
 import 'package:app_ui/src/shell/adaptive_shell.dart';
-import 'package:app_ui/src/widgets/lyrics_view.dart';
-import 'package:app_ui/src/widgets/up_next_queue_sheet.dart';
 
 Widget _wrapLandscape(
   Widget child, {
@@ -145,25 +143,24 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 100));
 
+      expect(find.byType(CinemaLyricStage), findsOneWidget);
+      expect(find.byType(JewelCaseDiscStage), findsOneWidget);
+      final lyricRect = tester.getRect(find.byType(CinemaLyricStage));
+      final discRect = tester.getRect(find.byType(JewelCaseDiscStage));
+      expect(lyricRect.right, lessThanOrEqualTo(discRect.left + 1));
+
+      // Open Full Lyrics drawer
+      await tester.tap(find.byKey(const Key('np_toggle_lyrics')));
+      await tester.pump(const Duration(milliseconds: 150));
       expect(
-        find.byKey(const Key('now_playing_compact_landscape_deck')),
+        find.byKey(const Key('cinema_full_lyrics_drawer')),
         findsOneWidget,
       );
-      final discRect = tester.getRect(find.byType(JewelCaseDiscStage));
-      final rightDeckRect = tester.getRect(
-        find.byKey(const Key('now_playing_compact_right_deck')),
-      );
-      expect(discRect.right, lessThanOrEqualTo(rightDeckRect.left + 1));
 
-      // Switch to Karaoke tab
-      await tester.tap(find.byKey(const Key('landscape_mode_1')));
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(find.byType(LyricsView), findsOneWidget);
-
-      // Switch to Up Next tab
-      await tester.tap(find.byKey(const Key('landscape_mode_2')));
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(find.byType(UpNextQueueBody), findsOneWidget);
+      // Open Up Next Queue drawer
+      await tester.tap(find.byKey(const Key('np_toggle_queue')));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(find.byType(CdSpineQueuePanel), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

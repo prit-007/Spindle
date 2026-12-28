@@ -67,4 +67,75 @@ void main() {
     expect(exportCalls, 1);
     expect(find.text('Backup exported successfully'), findsOneWidget);
   });
+
+  testWidgets(
+    'BackupRestoreView Choose File button populates import path from onPickBackupFile',
+    (tester) async {
+      String? importedPath;
+      final controller = PlayerController(
+        onPickBackupFile: () async => '/sdcard/Download/transfer.mplaybackup',
+        onBackupImport: (path) async {
+          importedPath = path;
+          return const RestoreResult(success: true);
+        },
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(_wrap(BackupRestoreView(controller: controller)));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('backup_pick_file_btn')),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('backup_pick_file_btn')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('/sdcard/Download/transfer.mplaybackup'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('backup_import_btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirm_dialog_proceed_btn')));
+      await tester.pumpAndSettle();
+
+      expect(importedPath, '/sdcard/Download/transfer.mplaybackup');
+    },
+  );
+
+  test('PlayerController exportPortableSettingsSnapshot and applyPortableSettingsSnapshot round-trip settings and presets', () async {
+    final source = PlayerController();
+    addTearDown(source.dispose);
+    source.setThemePreset(PlayerThemePreset.metrolist);
+    source.setBlurAmbientBackdrop(false);
+    source.setAutoQueueEnabled(false);
+    source.toggleSmartReplace(false);
+    await source.applyEqPreset(EqPreset.bassBoost);
+    await source.setCrossfade(const Duration(seconds: 4));
+    source.addCustomRadioScanUrl(
+      Uri.parse('https://radio.example.com/list.m3u'),
+    );
+
+    final snapshot = source.exportPortableSettingsSnapshot();
+
+    final target = PlayerController();
+    addTearDown(target.dispose);
+    await target.applyPortableSettingsSnapshot(snapshot);
+
+    expect(target.themePreset, PlayerThemePreset.metrolist);
+    expect(target.blurAmbientBackdrop, isFalse);
+    expect(target.autoQueueEnabled, isFalse);
+    expect(target.smartReplaceEnabled, isFalse);
+    expect(target.selectedPreset, EqPreset.bassBoost);
+    expect(target.dspProfile.crossfade, const Duration(seconds: 4));
+    expect(
+      target.customRadioScanUrls,
+      contains(Uri.parse('https://radio.example.com/list.m3u')),
+    );
+  });
 }

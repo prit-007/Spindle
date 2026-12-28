@@ -21,6 +21,7 @@ export 'src/queue_repository.dart';
 export 'src/scrobble_repository.dart';
 export 'src/secure_credential_store.dart';
 export 'src/smart_playlist_repository.dart';
+export 'src/track_archive_repository.dart';
 export 'src/storage_analyzer.dart';
 export 'src/thumbnail_cache.dart';
 export 'src/artwork_thumbnail_backfill.dart';

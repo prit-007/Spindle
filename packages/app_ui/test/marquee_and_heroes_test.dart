@@ -126,6 +126,8 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(_wrap(NowPlayingView(controller: controller)));
       await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(find.byKey(const Key('np_toggle_lyrics')));
+      await tester.pump(const Duration(milliseconds: 200));
       final focusBtn = find.byKey(const Key('immersive_lyrics_toggle'));
       expect(focusBtn, findsOneWidget);
       expect(find.text('Focus'), findsOneWidget);

@@ -2,11 +2,13 @@ package com.devparadise.spindle
 
 import android.Manifest
 import android.app.Activity
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.media.MediaMetadataRetriever
+import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
@@ -24,8 +26,10 @@ class MainActivity : AudioServiceFragmentActivity() {
     private val channelName = "com.devparadise.spindle/media_scanner"
     private val permissionRequestCode = 4102
     private val folderPickerRequestCode = 4103
+    private val backupPickerRequestCode = 4104
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingFolderResult: MethodChannel.Result? = null
+    private var pendingBackupPickerResult: MethodChannel.Result? = null
     private val ioExecutor = Executors.newSingleThreadExecutor()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -36,6 +40,16 @@ class MainActivity : AudioServiceFragmentActivity() {
                     "requestAudioPermission" -> handleRequestPermission(result)
                     "queryMediaStoreAudio" -> handleQueryMediaStore(result)
                     "pickMusicFolder" -> handlePickMusicFolder(result)
+                    "pickBackupFile" -> handlePickBackupFile(result)
+                    "savePosterPng" -> {
+                        val bytes = call.argument<ByteArray>("bytes")
+                        val fileName = call.argument<String>("fileName") ?: "Spindle_Poster.png"
+                        if (bytes == null || bytes.isEmpty()) {
+                            result.error("INVALID_ARGS", "Missing PNG bytes", null)
+                        } else {
+                            handleSavePosterPng(bytes, fileName, result)
+                        }
+                    }
                     "moveTaskToBack" -> {
                         moveTaskToBack(true)
                         result.success(null)
@@ -114,10 +128,51 @@ class MainActivity : AudioServiceFragmentActivity() {
         startActivityForResult(intent, folderPickerRequestCode)
     }
 
+    private fun handlePickBackupFile(result: MethodChannel.Result) {
+        if (pendingBackupPickerResult != null) {
+            result.success(null)
+            return
+        }
+        pendingBackupPickerResult = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, backupPickerRequestCode)
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == backupPickerRequestCode) {
+            val result = pendingBackupPickerResult
+            pendingBackupPickerResult = null
+            if (result == null) return
+            val docUri = data?.data
+            if (resultCode != Activity.RESULT_OK || docUri == null) {
+                result.success(null)
+                return
+            }
+            ioExecutor.execute {
+                try {
+                    val destFile = File(cacheDir, "import_backup.mplaybackup")
+                    contentResolver.openInputStream(docUri)?.use { input ->
+                        destFile.outputStream().use { output ->
+                            input.copyTo(output)
+                        }
+                    } ?: run {
+                        runOnUiThread { result.success(null) }
+                        return@execute
+                    }
+                    runOnUiThread { result.success(destFile.absolutePath) }
+                } catch (_: Exception) {
+                    runOnUiThread { result.success(null) }
+                }
+            }
+            return
+        }
         if (requestCode != folderPickerRequestCode) return
         val result = pendingFolderResult
         pendingFolderResult = null
@@ -344,6 +399,61 @@ class MainActivity : AudioServiceFragmentActivity() {
             if (bestScore > 0.15f) (0xFF000000.toInt() or (bestColor and 0x00FFFFFF)) else null
         } catch (_: Exception) {
             null
+        }
+    }
+
+    private fun handleSavePosterPng(
+        bytes: ByteArray,
+        fileName: String,
+        result: MethodChannel.Result,
+    ) {
+        ioExecutor.execute {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                        put(
+                            MediaStore.Images.Media.RELATIVE_PATH,
+                            "${Environment.DIRECTORY_PICTURES}/Spindle",
+                        )
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                    val uri = contentResolver.insert(
+                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                        values,
+                    ) ?: throw IllegalStateException("MediaStore insert returned null")
+                    contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(bytes)
+                        out.flush()
+                    } ?: throw IllegalStateException("Unable to open MediaStore output stream")
+                    values.clear()
+                    values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                    contentResolver.update(uri, values, null, null)
+                    runOnUiThread { result.success("Pictures/Spindle/$fileName") }
+                } else {
+                    @Suppress("DEPRECATION")
+                    val picsDir = Environment.getExternalStoragePublicDirectory(
+                        Environment.DIRECTORY_PICTURES,
+                    )
+                    val outDir = File(picsDir, "Spindle").apply {
+                        if (!exists()) mkdirs()
+                    }
+                    val outFile = File(outDir, fileName)
+                    outFile.writeBytes(bytes)
+                    MediaScannerConnection.scanFile(
+                        applicationContext,
+                        arrayOf(outFile.absolutePath),
+                        arrayOf("image/png"),
+                        null,
+                    )
+                    runOnUiThread { result.success("Pictures/Spindle/$fileName") }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    result.error("SAVE_POSTER_FAILED", e.message, null)
+                }
+            }
         }
     }
 

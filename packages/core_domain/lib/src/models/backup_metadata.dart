@@ -15,6 +15,8 @@ final class BackupMetadata {
     required this.includesLyrics,
     required this.includesWaveforms,
     required this.deviceCount,
+    this.pluginCount = 0,
+    this.includesSettings = false,
     this.checksum,
   });
 
@@ -48,6 +50,12 @@ final class BackupMetadata {
   /// Number of device DSP profiles in the backup.
   final int deviceCount;
 
+  /// Number of installed plugins in the backup.
+  final int pluginCount;
+
+  /// Whether portable app settings & presets are included.
+  final bool includesSettings;
+
   /// Optional SHA-256 checksum over the serialized tables payload.
   final String? checksum;
 
@@ -63,6 +71,8 @@ final class BackupMetadata {
     bool? includesLyrics,
     bool? includesWaveforms,
     int? deviceCount,
+    int? pluginCount,
+    bool? includesSettings,
     String? checksum,
   }) => BackupMetadata(
     version: version ?? this.version,
@@ -75,6 +85,8 @@ final class BackupMetadata {
     includesLyrics: includesLyrics ?? this.includesLyrics,
     includesWaveforms: includesWaveforms ?? this.includesWaveforms,
     deviceCount: deviceCount ?? this.deviceCount,
+    pluginCount: pluginCount ?? this.pluginCount,
+    includesSettings: includesSettings ?? this.includesSettings,
     checksum: checksum ?? this.checksum,
   );
 
@@ -92,7 +104,9 @@ final class BackupMetadata {
           includesArtwork == other.includesArtwork &&
           includesLyrics == other.includesLyrics &&
           includesWaveforms == other.includesWaveforms &&
-          deviceCount == other.deviceCount;
+          deviceCount == other.deviceCount &&
+          pluginCount == other.pluginCount &&
+          includesSettings == other.includesSettings;
 
   @override
   int get hashCode => Object.hash(
@@ -106,6 +120,8 @@ final class BackupMetadata {
     includesLyrics,
     includesWaveforms,
     deviceCount,
+    pluginCount,
+    includesSettings,
   );
 
   @override
@@ -124,6 +140,8 @@ final class BackupMetadata {
     'includesLyrics': includesLyrics,
     'includesWaveforms': includesWaveforms,
     'deviceCount': deviceCount,
+    'pluginCount': pluginCount,
+    'includesSettings': includesSettings,
     if (checksum != null) 'checksum': checksum,
   };
 
@@ -141,6 +159,8 @@ final class BackupMetadata {
     includesLyrics: json['includesLyrics'] as bool? ?? false,
     includesWaveforms: json['includesWaveforms'] as bool? ?? false,
     deviceCount: json['deviceCount'] as int? ?? 0,
+    pluginCount: json['pluginCount'] as int? ?? 0,
+    includesSettings: json['includesSettings'] as bool? ?? false,
     checksum: json['checksum'] as String?,
   );
 }
@@ -175,13 +195,21 @@ final class BackupResult {
 /// Result of a restore operation.
 final class RestoreResult {
   /// Creates a restore result.
-  const RestoreResult({required this.success, this.metadata, this.error});
+  const RestoreResult({
+    required this.success,
+    this.metadata,
+    this.appSettings,
+    this.error,
+  });
 
   /// Whether the restore succeeded.
   final bool success;
 
   /// Metadata from the restored backup (only valid when [success] is true).
   final BackupMetadata? metadata;
+
+  /// Restored portable settings/presets snapshot, when present in the archive.
+  final Map<String, dynamic>? appSettings;
 
   /// Error message (only valid when [success] is false).
   final String? error;

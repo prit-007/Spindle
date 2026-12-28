@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:app_ui/src/haptics.dart';
 import 'package:app_ui/src/player_controller.dart';
@@ -9,16 +10,17 @@ import 'package:app_ui/src/screens/artist_view.dart';
 import 'package:app_ui/src/theme/now_playing_palette.dart';
 import 'package:app_ui/src/widgets/back_inlay_card.dart';
 import 'package:app_ui/src/widgets/cd_spine_queue_panel.dart';
+import 'package:app_ui/src/widgets/cinema_lyric_stage.dart';
 import 'package:app_ui/src/widgets/device_connect_sheet.dart';
 import 'package:app_ui/src/widgets/editorial_color_backdrop.dart';
 import 'package:app_ui/src/widgets/eq_panel.dart';
 import 'package:app_ui/src/widgets/eq_profile_dialog.dart';
-import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/jewel_case_disc_stage.dart';
 import 'package:app_ui/src/widgets/lyrics_view.dart';
 import 'package:app_ui/src/widgets/lyrics_provider_picker.dart';
 import 'package:app_ui/src/widgets/immersive_marquee.dart';
 import 'package:app_ui/src/widgets/radio_broadcast_stage.dart';
+import 'package:app_ui/src/widgets/signal_path_graph.dart';
 import 'package:app_ui/src/widgets/signal_path_panel.dart';
 import 'package:app_ui/src/widgets/solid_play_icon.dart';
 import 'package:app_ui/src/widgets/track_action_sheet.dart';
@@ -27,11 +29,11 @@ import 'package:app_ui/src/widgets/up_next_queue_sheet.dart';
 import 'package:app_ui/src/widgets/waveform_seekbar.dart';
 import 'package:app_ui/src/window_size_class.dart';
 import 'package:core_domain/core_domain.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart' hide RepeatMode;
 import 'package:forui/forui.dart';
-import 'package:local_ai/local_ai.dart';
 
 String? _dapBadgeText(Track track) {
   final format = track.format?.toUpperCase();
@@ -90,6 +92,7 @@ class NowPlayingView extends StatefulWidget {
     this.liteMode = false,
     this.openQueueOnInit = false,
     this.onBackdropBuildForTest,
+    this.onExportFramePng,
     super.key,
   });
 
@@ -99,6 +102,8 @@ class NowPlayingView extends StatefulWidget {
   final bool liteMode;
   final bool openQueueOnInit;
   final VoidCallback? onBackdropBuildForTest;
+  final Future<void> Function(Uint8List pngBytes, Track track)?
+  onExportFramePng;
 
   @override
   State<NowPlayingView> createState() => _NowPlayingViewState();
@@ -108,8 +113,6 @@ class _NowPlayingViewState extends State<NowPlayingView>
     with TickerProviderStateMixin {
   bool _showRemaining = false;
   bool _playPressed = false;
-  Offset? _doubleTapPos;
-  final int _edgeSeekMultiplier = 1;
   Timer? _edgeSeekTimer;
 
   /// Drag-to-dismiss offset. Using a [ValueNotifier] means drag frames
@@ -118,19 +121,20 @@ class _NowPlayingViewState extends State<NowPlayingView>
   final ValueNotifier<double> _dragOffsetY = ValueNotifier<double>(0);
   String? _lastTrackId;
   int _lastQueueIndex = -1;
-  bool _programmaticPageJump = false;
   Track? _dislikedPromptTrack;
   late final PageController _artPageController;
-  ({Track track, int index})? _pendingRemoved;
   Timer? _undoTimer;
-  PlaylistCopilotResult? _copilotResult;
-  bool _loadingCopilot = false;
   bool _immersiveLyrics = false;
   bool _mobileLyricsOpen = false;
   bool _showLyrics = false;
   bool _showQueue = false;
   bool _showInfo = false;
-  int _compactLandscapeTab = 0;
+  bool _showFullLyricsOverlay = false;
+  bool _chromeVisible = true;
+  Timer? _idleFadeTimer;
+  Timer? _exportToastTimer;
+  String? _exportStatusMessage;
+  final GlobalKey _posterBoundaryKey = GlobalKey();
   double _lyricsTextSize = 1.0;
 
   /// Shared scrub position so lyrics + clocks track the finger live while the
@@ -162,6 +166,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
     controller.playbackListenable.addListener(_syncProgress);
     _syncTrackPage();
     _syncProgress();
+    _armIdleFadeTimer();
     if (widget.openQueueOnInit) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -214,21 +219,17 @@ class _NowPlayingViewState extends State<NowPlayingView>
     if (newIdx >= 0 &&
         _artPageController.positions.length == 1 &&
         _artPageController.page?.round() != newIdx) {
-      _programmaticPageJump = true;
       final disableAnims =
           mounted && MediaQuery.maybeDisableAnimationsOf(context) == true;
       if (disableAnims || liteMode) {
         _artPageController.jumpToPage(newIdx);
-        _programmaticPageJump = false;
       } else {
         unawaited(
-          _artPageController
-              .animateToPage(
-                newIdx,
-                duration: const Duration(milliseconds: 360),
-                curve: Curves.easeOutCubic,
-              )
-              .whenComplete(() => _programmaticPageJump = false),
+          _artPageController.animateToPage(
+            newIdx,
+            duration: const Duration(milliseconds: 360),
+            curve: Curves.easeOutCubic,
+          ),
         );
       }
     }
@@ -263,6 +264,8 @@ class _NowPlayingViewState extends State<NowPlayingView>
 
   @override
   void dispose() {
+    _idleFadeTimer?.cancel();
+    _exportToastTimer?.cancel();
     _undoTimer?.cancel();
     _edgeSeekTimer?.cancel();
     _dragOffsetY.dispose();
@@ -281,30 +284,6 @@ class _NowPlayingViewState extends State<NowPlayingView>
   void _handleDislike(Track track) {
     controller.dontRecommendTrack(track);
     setState(() => _dislikedPromptTrack = track);
-  }
-
-  void _removeQueueWithUndo(int index, Track item) {
-    _undoTimer?.cancel();
-    controller.removeFromQueue(index);
-    setState(() => _pendingRemoved = (track: item, index: index));
-    _undoTimer = Timer(const Duration(seconds: 4), () {
-      if (mounted) {
-        setState(() => _pendingRemoved = null);
-      }
-    });
-  }
-
-  void _undoQueueRemoval() {
-    final removed = _pendingRemoved;
-    if (removed == null) return;
-    _undoTimer?.cancel();
-    controller.addToQueue(removed.track);
-    final lastIndex = controller.queue.length - 1;
-    final targetIndex = removed.index.clamp(0, lastIndex);
-    if (lastIndex != targetIndex) {
-      controller.moveQueueItem(lastIndex, targetIndex);
-    }
-    setState(() => _pendingRemoved = null);
   }
 
   @override
@@ -327,383 +306,273 @@ class _NowPlayingViewState extends State<NowPlayingView>
         !isCompactLandscape &&
         (sizeClass == WindowSizeClass.expanded ||
             sizeClass == WindowSizeClass.large ||
+            sizeClass == WindowSizeClass.extraLarge ||
             isLandscape);
-    final artSize = wide
-        ? math
-              .min(math.min(width * 0.32, size.height * 0.46), 400.0)
-              .clamp(112.0, 400.0)
-        : math.min(width * 0.78, 330.0);
     // dragFraction/dragScale/dragRadius are computed inside the
     // ValueListenableBuilder below so drag frames repaint only the
     // transform subtree, not the entire widget tree.
 
-    final Widget body = isCompactLandscape
-        ? _compactLandscapeDualDeck(context, track)
-        : wide
-        ? shortLandscape
-              ? Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+    final colors = context.theme.colors;
+    final tint = NowPlayingPalette.resolveTint(
+      controller.activeAccentColor(colors.primary),
+    );
+    final wideOrLandscape = isCompactLandscape || wide;
+    final compactDeck = isCompactLandscape || shortLandscape;
+
+    final Widget posterBody = wideOrLandscape
+        ? _directorsCutPoster(
+            context,
+            track,
+            isCompactLandscape: isCompactLandscape,
+            shortLandscape: shortLandscape,
+          )
+        : _portraitLyricReel(context, track);
+
+    final Widget surface = MouseRegion(
+      onHover: (_) => _wakeChrome(),
+      child: Listener(
+        onPointerDown: (_) => _wakeChrome(),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: KeyedSubtree(
+                key: const Key('cinema_poster_capture_root'),
+                child: RepaintBoundary(
+                  key: _posterBoundaryKey,
+                  child: Stack(
                     children: [
-                      Expanded(
-                        flex: 44,
+                      Positioned.fill(
+                        child: _BackdropHost(
+                          controller: controller,
+                          fallbackPrimary: colors.primary,
+                          onBuildForTest: widget.onBackdropBuildForTest,
+                        ),
+                      ),
+                      SafeArea(
                         child: Column(
                           children: [
-                            Expanded(
-                              child: Center(
-                                child: SingleChildScrollView(
-                                  child: ListenableBuilder(
-                                    listenable: controller,
-                                    builder: (context, _) {
-                                      final current =
-                                          controller.currentTrack ?? track;
-                                      return _trackHero(
-                                        context,
-                                        current,
-                                        artSize: artSize,
-                                      );
-                                    },
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            ListenableBuilder(
-                              listenable: controller,
-                              builder: (context, _) {
-                                final current =
-                                    controller.currentTrack ?? track;
-                                return _transport(
-                                  context,
-                                  controller.playback,
-                                  current,
-                                  showUtilityPills: false,
-                                );
-                              },
+                            if (!isCompactLandscape && !shortLandscape)
+                              const SizedBox(height: 52),
+                            Expanded(child: posterBody),
+                            SizedBox(
+                              height: compactDeck
+                                  ? 124
+                                  : (wideOrLandscape ? 222 : 206),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(width: 16),
-                      Expanded(flex: 56, child: _lyricsAndQueueTabs(context)),
                     ],
                   ),
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          width >= 1024 ? 24 : 32,
-                          8,
-                          width >= 1024 ? 24 : 32,
-                          16,
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (width >= 1024) ...[
-                              Expanded(
-                                flex: 28,
-                                child: DecoratedBox(
-                                  key: const Key(
-                                    'desktop_now_playing_queue_panel',
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF13151A)
-                                        .withValues(alpha: 0.86),
-                                    borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(
-                                      color: context.theme.colors.border,
-                                    ),
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      14,
-                                      12,
-                                      14,
-                                      12,
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Icon(
-                                              FLucideIcons.listMusic,
-                                              size: 15,
-                                              color:
-                                                  context.theme.colors.primary,
-                                            ),
-                                            const SizedBox(width: 8),
-                                            const Expanded(
-                                              child: Text(
-                                                'Queue',
-                                                style: TextStyle(
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 8),
-                                        Expanded(
-                                          child: _showQueue
-                                              ? CdSpineQueuePanel(
-                                                  controller: controller,
-                                                  accentColor:
-                                                      NowPlayingPalette.resolveTint(
-                                                        controller
-                                                            .activeAccentColor(
-                                                              context
-                                                                  .theme
-                                                                  .colors
-                                                                  .primary,
-                                                            ),
-                                                      ),
-                                                )
-                                              : Builder(
-                                                  builder: (context) {
-                                                    final list =
-                                                        ListenableBuilder(
-                                                          listenable:
-                                                              controller,
-                                                          builder:
-                                                              (context, _) =>
-                                                                  _queueList(
-                                                                    context,
-                                                                  ),
-                                                        );
-                                                    if (Localizations.maybeLocaleOf(
-                                                          context,
-                                                        ) !=
-                                                        null) {
-                                                      return list;
-                                                    }
-                                                    return Localizations(
-                                                      locale: const Locale(
-                                                        'en',
-                                                      ),
-                                                      delegates: const [
-                                                        DefaultWidgetsLocalizations
-                                                            .delegate,
-                                                      ],
-                                                      child: list,
-                                                    );
-                                                  },
-                                                ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 20),
-                            ],
-                            Expanded(
-                              flex: width >= 1024 ? 38 : 48,
-                              child: LayoutBuilder(
-                                builder: (context, heroConstraints) {
-                                  final stageArt = math
-                                      .min(
-                                        math.min(
-                                          heroConstraints.maxWidth * 0.72,
-                                          heroConstraints.maxHeight - 148.0,
-                                        ),
-                                        400.0,
-                                      )
-                                      .clamp(140.0, 400.0);
-                                  return Center(
-                                    child: SingleChildScrollView(
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          ListenableBuilder(
-                                            listenable: controller,
-                                            builder: (context, _) {
-                                              final current =
-                                                  controller.currentTrack ??
-                                                  track;
-                                              return _trackHero(
-                                                context,
-                                                current,
-                                                artSize: stageArt,
-                                              );
-                                            },
-                                          ),
-                                          const SizedBox(height: 10),
-                                          _panelToggleBar(
-                                            context,
-                                            isDesktopDual: width >= 1280,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                            SizedBox(width: width >= 1024 ? 20 : 32),
-                            Expanded(
-                              flex: width >= 1024 ? 34 : 52,
-                              child: DecoratedBox(
-                                key: const Key(
-                                  'desktop_now_playing_side_panel',
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF13151A),
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(
-                                    color: context.theme.colors.border,
-                                  ),
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    16,
-                                    10,
-                                    16,
-                                    12,
-                                  ),
-                                  child: width >= 1024
-                                      ? _lyricsAndInfoTabs(context)
-                                      : _lyricsAndQueueTabs(context),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    DecoratedBox(
-                      key: const Key('desktop_now_playing_transport_bar'),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF0A0B0E).withValues(alpha: 0.78),
-                        border: Border(
-                          top: BorderSide(color: context.theme.colors.border),
-                        ),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(32, 10, 32, 14),
-                        child: ListenableBuilder(
-                          listenable: controller,
-                          builder: (context, _) {
-                            final current = controller.currentTrack ?? track;
-                            return _transport(
-                              context,
-                              controller.playback,
-                              current,
-                              showUtilityPills: true,
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                  ],
-                )
-        : Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: (_showLyrics || _mobileLyricsOpen) && !_showInfo
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _compactTrayHeader(context, track),
-                            Expanded(child: _lyricsPanel(context)),
-                          ],
-                        )
-                      : _showQueue && !_showInfo
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _compactTrayHeader(context, track),
-                            Expanded(
-                              child: CdSpineQueuePanel(
-                                controller: controller,
-                                accentColor: NowPlayingPalette.resolveTint(
-                                  controller.activeAccentColor(
-                                    context.theme.colors.primary,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        )
-                      : LayoutBuilder(
-                          builder: (context, stageConstraints) {
-                            final stageArt = math
-                                .min(
-                                  stageConstraints.maxWidth * 0.78,
-                                  math.max(
-                                    120.0,
-                                    stageConstraints.maxHeight - 86.0,
-                                  ),
-                                )
-                                .clamp(120.0, 310.0);
-                            return Center(
-                              child: SingleChildScrollView(
-                                child: ListenableBuilder(
-                                  listenable: controller,
-                                  builder: (context, _) {
-                                    final current =
-                                        controller.currentTrack ?? track;
-                                    return _trackHero(
-                                      context,
-                                      current,
-                                      artSize: stageArt,
-                                    );
-                                  },
-                                ),
-                              ),
-                            );
-                          },
-                        ),
                 ),
-                const SizedBox(height: 4),
-                ListenableBuilder(
-                  listenable: controller,
-                  builder: (context, _) {
-                    final current = controller.currentTrack ?? track;
-                    return _transport(
-                      context,
-                      controller.playback,
-                      current,
-                      showUtilityPills: false,
-                    );
-                  },
-                ),
-                const SizedBox(height: 4),
-                _panelToggleBar(context, isDesktopDual: false),
-              ],
+              ),
             ),
-          );
-
-    final colors = context.theme.colors;
-
-    final Widget surface = Stack(
-      children: [
-        Positioned.fill(
-          child: _BackdropHost(
-            controller: controller,
-            fallbackPrimary: colors.primary,
-            onBuildForTest: widget.onBackdropBuildForTest,
-          ),
+            SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!isCompactLandscape && !shortLandscape)
+                    _topBar(context, track)
+                  else
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                      child: Row(
+                        children: [
+                          if (onClose != null)
+                            FButton.icon(
+                              key: const Key('now_playing_close_button'),
+                              variant: FButtonVariant.ghost,
+                              size: FButtonSizeVariant.xs,
+                              onPress: onClose,
+                              child: const Icon(
+                                FLucideIcons.chevronDown,
+                                size: 18,
+                              ),
+                            ),
+                          const Spacer(),
+                          FButton.icon(
+                            key: const Key('open_tools_sheet'),
+                            variant: FButtonVariant.ghost,
+                            size: FButtonSizeVariant.xs,
+                            onPress: () =>
+                                _openAudioAndDetailsSheet(context, track),
+                            child: const Icon(
+                              FLucideIcons.slidersHorizontal,
+                              size: 15,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  Expanded(
+                    child:
+                        (!wideOrLandscape &&
+                            (_showFullLyricsOverlay || _showQueue))
+                        ? Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _compactTrayHeader(context, track),
+                                Expanded(
+                                  child: _showFullLyricsOverlay
+                                      ? _lyricsPanel(context)
+                                      : CdSpineQueuePanel(
+                                          controller: controller,
+                                          accentColor: tint,
+                                        ),
+                                ),
+                              ],
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      0,
+                      16,
+                      compactDeck ? 4 : 10,
+                    ),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 740),
+                        child: _cinemaFloatingChrome(
+                          context,
+                          track,
+                          isDesktopDual: !isCompactLandscape && wideOrLandscape,
+                          compact: compactDeck || !wideOrLandscape,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (wideOrLandscape && _showQueue)
+              Positioned(
+                left: 16,
+                top: 44,
+                bottom: 16,
+                width: math.min(340, MediaQuery.sizeOf(context).width * 0.42),
+                child: DecoratedBox(
+                  key: const Key('desktop_now_playing_queue_panel'),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF13151A).withValues(alpha: 0.96),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: colors.border),
+                  ),
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 10, 8, 6),
+                        child: Row(
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'Up Next',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            FButton.icon(
+                              variant: FButtonVariant.ghost,
+                              size: FButtonSizeVariant.xs,
+                              onPress: () => setState(() => _showQueue = false),
+                              child: const Icon(FLucideIcons.x, size: 15),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: CdSpineQueuePanel(
+                          controller: controller,
+                          accentColor: tint,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            if (wideOrLandscape && _showFullLyricsOverlay)
+              Positioned(
+                right: 16,
+                top: 44,
+                bottom: 16,
+                width: math.min(380, MediaQuery.sizeOf(context).width * 0.45),
+                child: DecoratedBox(
+                  key: const Key('cinema_full_lyrics_drawer'),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF13151A).withValues(alpha: 0.96),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: colors.border),
+                  ),
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 10, 8, 6),
+                        child: Row(
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'Full Lyrics',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            FButton.icon(
+                              variant: FButtonVariant.ghost,
+                              size: FButtonSizeVariant.xs,
+                              onPress: () => setState(
+                                () => _showFullLyricsOverlay = false,
+                              ),
+                              child: const Icon(FLucideIcons.x, size: 15),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(child: _lyricsPanel(context)),
+                    ],
+                  ),
+                ),
+              ),
+            if (_exportStatusMessage != null)
+              Positioned(
+                top: 56,
+                left: 24,
+                right: 24,
+                child: Center(
+                  child: Container(
+                    key: const Key('cinema_export_status_toast'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1B1E26),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: colors.border),
+                    ),
+                    child: Text(
+                      _exportStatusMessage!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: colors.foreground,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
-        SafeArea(
-          child: Column(
-            children: [
-              if (!isCompactLandscape) _topBar(context, track),
-              Expanded(child: body),
-            ],
-          ),
-        ),
-      ],
+      ),
     );
 
     return Focus(
@@ -741,7 +610,19 @@ class _NowPlayingViewState extends State<NowPlayingView>
           _toggleInfoMode(isDesktopDual: width >= 1280);
           return KeyEventResult.handled;
         }
-        if (isShift && event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+        if (!isShift && event.logicalKey == LogicalKeyboardKey.keyC) {
+          _toggleChromeVisibility();
+          return KeyEventResult.handled;
+        }
+        if (!isShift && event.logicalKey == LogicalKeyboardKey.keyG) {
+          final current = controller.currentTrack ?? track;
+          final idx = _activeLyricIndex(current);
+          if (idx != null) {
+            unawaited(controller.toggleGoldenLine(current.id, idx));
+          }
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
           final target =
               controller.playback.position - const Duration(seconds: 5);
           unawaited(
@@ -749,7 +630,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
           );
           return KeyEventResult.handled;
         }
-        if (isShift && event.logicalKey == LogicalKeyboardKey.arrowRight) {
+        if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
           final duration = controller.currentTrack?.duration ?? Duration.zero;
           final target =
               controller.playback.position + const Duration(seconds: 5);
@@ -808,251 +689,6 @@ class _NowPlayingViewState extends State<NowPlayingView>
               ),
             )
           : surface,
-    );
-  }
-
-  Widget _compactLandscapeDualDeck(BuildContext context, Track track) {
-    final colors = context.theme.colors;
-    final tint = NowPlayingPalette.resolveTint(
-      controller.activeAccentColor(colors.primary),
-    );
-    final canvasColor =
-        Color.lerp(colors.background, tint, 0.09) ?? colors.background;
-
-    return Padding(
-      key: const Key('now_playing_compact_landscape_deck'),
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Left Turntable Deck (44%)
-          Expanded(
-            flex: 44,
-            child: Column(
-              children: [
-                SizedBox(
-                  height: 36,
-                  child: Row(
-                    children: [
-                      if (onClose != null)
-                        FButton.icon(
-                          key: const Key('now_playing_close_button'),
-                          variant: FButtonVariant.ghost,
-                          size: FButtonSizeVariant.xs,
-                          onPress: onClose,
-                          child: const Icon(FLucideIcons.chevronDown, size: 18),
-                        ),
-                      const Spacer(),
-                      Flexible(
-                        child: FBadge(
-                          variant: FBadgeVariant.secondary,
-                          child: Text(
-                            'PLAYING FROM ${track.sourceId.toUpperCase()}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, box) {
-                      final discSize = math
-                          .min((box.maxWidth - 28) / 1.12, box.maxHeight - 12)
-                          .clamp(100.0, 290.0);
-                      return Center(
-                        child: track.isLiveStream
-                            ? RadioBroadcastStage(
-                                stationId: track.id,
-                                stationTitle: track.title,
-                                size: discSize,
-                                isPlaying: controller.isPlaying,
-                                accentColor: tint,
-                                artworkUri: controller.resolvedArtworkUri(
-                                  track,
-                                ),
-                                thumbnailUri: controller.resolvedThumbnailUri(
-                                  track,
-                                ),
-                                bitrateKbps: track.bitrate,
-                                format: track.format,
-                              )
-                            : _jewelCaseStage(context, track, size: discSize),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 4),
-                _panelToggleBar(context, isDesktopDual: false),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Container(width: 1, color: colors.border),
-          const SizedBox(width: 12),
-          // Right Interactive Deck (56%)
-          Expanded(
-            flex: 56,
-            child: Column(
-              key: const Key('now_playing_compact_right_deck'),
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Top utility & 3-option segmented switcher
-                Wrap(
-                  spacing: 4,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (_dapBadgeText(track) case final badgeText?)
-                      FBadge(
-                        key: const Key('xray_signal_badge'),
-                        variant: FBadgeVariant.secondary,
-                        child: Text(
-                          badgeText,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    FButton.icon(
-                      key: const Key('compact_landscape_favorite'),
-                      variant: FButtonVariant.ghost,
-                      size: FButtonSizeVariant.xs,
-                      onPress: () => controller.toggleFavorite(track),
-                      child: Icon(
-                        FLucideIcons.heart,
-                        size: 15,
-                        color: controller.isFavorite(track.id)
-                            ? tint
-                            : colors.mutedForeground,
-                      ),
-                    ),
-                    FButton.icon(
-                      key: const Key('compact_landscape_dislike'),
-                      variant: FButtonVariant.ghost,
-                      size: FButtonSizeVariant.xs,
-                      onPress: () => _handleDislike(track),
-                      child: Icon(
-                        FLucideIcons.thumbsDown,
-                        size: 15,
-                        color: controller.isDisliked(track.id)
-                            ? colors.destructive
-                            : colors.mutedForeground,
-                      ),
-                    ),
-                    for (final (idx, label) in [
-                      (0, 'Controls'),
-                      (1, 'Karaoke'),
-                      (2, 'Up Next'),
-                    ])
-                      FButton(
-                        key: Key('landscape_mode_$idx'),
-                        variant: _compactLandscapeTab == idx
-                            ? FButtonVariant.primary
-                            : FButtonVariant.outline,
-                        size: FButtonSizeVariant.xs,
-                        onPress: () =>
-                            setState(() => _compactLandscapeTab = idx),
-                        child: Text(label),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: switch (_compactLandscapeTab) {
-                    1 => ListenableBuilder(
-                      listenable: Listenable.merge([
-                        _lyricsPosition,
-                        _seekPreview,
-                      ]),
-                      builder: (context, _) => LyricsView(
-                        lyrics: controller.currentLyrics,
-                        position: _seekPreview.value ?? _lyricsPosition.value,
-                        offset: controller.lyricOffset,
-                        onNudgeOffset: controller.nudgeLyricOffset,
-                        onResetOffset: controller.resetLyricOffset,
-                        onSeekToLine: controller.seek,
-                        displayMode: controller.lyricsDisplayMode,
-                        onDisplayModeChanged: controller.setLyricsDisplayMode,
-                        textSize: 0.9,
-                        isSmallScreen: true,
-                      ),
-                    ),
-                    2 => UpNextQueueBody(
-                      controller: controller,
-                      onOpenAlbum: widget.onOpenAlbum,
-                    ),
-                    _ => SingleChildScrollView(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          ImmersiveMarquee(
-                            text: MetadataCleaner.clean(track.title),
-                            fadeColor: canvasColor,
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          ImmersiveMarquee(
-                            text: MetadataCleaner.clean(track.artist),
-                            fadeColor: canvasColor,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: colors.mutedForeground,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          ListenableBuilder(
-                            listenable: controller,
-                            builder: (context, _) => _transport(
-                              context,
-                              controller.playback,
-                              controller.currentTrack ?? track,
-                              showUtilityPills: false,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: [
-                              FButton(
-                                key: const Key('open_tools_sheet'),
-                                variant: FButtonVariant.outline,
-                                size: FButtonSizeVariant.xs,
-                                prefix: const Icon(
-                                  FLucideIcons.slidersHorizontal,
-                                  size: 13,
-                                ),
-                                onPress: () =>
-                                    _openAudioAndDetailsSheet(context, track),
-                                child: const Text('EQ & Audio'),
-                              ),
-                              FButton(
-                                variant: FButtonVariant.outline,
-                                size: FButtonSizeVariant.xs,
-                                prefix: const Icon(
-                                  FLucideIcons.activity,
-                                  size: 13,
-                                ),
-                                onPress: () => _openXRaySheet(context, track),
-                                child: const Text('X-Ray Signal Path'),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  },
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -1187,345 +823,786 @@ class _NowPlayingViewState extends State<NowPlayingView>
     );
   }
 
-  Widget _trackHero(
-    BuildContext context,
-    Track track, {
-    required double artSize,
-  }) {
-    final colors = context.theme.colors;
-    final isPlaying = controller.isPlaying;
-    final tint = NowPlayingPalette.resolveTint(
-      controller.activeAccentColor(colors.primary),
-    );
-    final canvasColor =
-        Color.lerp(colors.background, tint, 0.09) ?? colors.background;
-    final queueTracks = controller.queue.tracks.isEmpty
-        ? <Track>[track]
-        : controller.queue.tracks;
-    final activeIdx = controller.queue.currentIndex.clamp(
-      0,
-      queueTracks.length - 1,
-    );
+  void _armIdleFadeTimer() {
+    _idleFadeTimer?.cancel();
+    if (_showQueue || _showFullLyricsOverlay || _showInfo) {
+      return;
+    }
+    _idleFadeTimer = Timer(const Duration(seconds: 3), () {
+      if (!mounted) return;
+      if (_showQueue || _showFullLyricsOverlay || _showInfo) return;
+      setState(() => _chromeVisible = false);
+    });
+  }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          height: artSize,
-          child: PageView.builder(
-            key: const Key('artwork_page_view'),
-            controller: _artPageController,
-            physics: const BouncingScrollPhysics(),
-            itemCount: queueTracks.length,
-            onPageChanged: (newIndex) {
-              if (_programmaticPageJump) return;
-              if (newIndex != controller.queue.currentIndex) {
-                controller.playAt(newIndex);
-              }
-            },
-            itemBuilder: (context, index) {
-              final pageTrack = queueTracks[index];
-              final isCurrentPage = index == activeIdx;
-              return AnimatedBuilder(
-                animation: _artPageController,
-                builder: (context, child) {
-                  var delta = 0.0;
-                  if (_artPageController.positions.length == 1 &&
-                      _artPageController.position.haveDimensions) {
-                    final page =
-                        _artPageController.page ?? activeIdx.toDouble();
-                    delta = (page - index).abs().clamp(0.0, 1.0);
-                  } else {
-                    delta = isCurrentPage ? 0.0 : 1.0;
-                  }
-                  final pageScale = 1.0 - (delta * 0.12);
-                  // Use scale only: an [Opacity] layer here forces Impeller to
-                  // inherit opacity into the artwork/shimmer contents, which
-                  // logs `SetInheritedOpacity ... CanAcceptOpacity returns
-                  // false` and adds a full-page saveLayer per drag frame.
-                  return Transform.scale(scale: pageScale, child: child);
-                },
-                child: Center(
-                  child: GestureDetector(
-                    onDoubleTapDown: isCurrentPage
-                        ? (details) => _doubleTapPos = details.localPosition
-                        : null,
-                    onDoubleTap: isCurrentPage
-                        ? () {
-                            final pos = _doubleTapPos;
-                            if (pos == null || track.isLiveStream) return;
-                            final playbackPos = controller.playback.position;
-                            if (pos.dx < artSize / 3) {
-                              final step = 15 * _edgeSeekMultiplier;
-                              final target =
-                                  playbackPos - Duration(seconds: step);
-                              unawaited(HapticEvent.confirm());
-                              controller.seek(
-                                target.isNegative ? Duration.zero : target,
-                              );
-                            } else if (pos.dx > (artSize * 2) / 3) {
-                              final step = 30 * _edgeSeekMultiplier;
-                              final target =
-                                  playbackPos + Duration(seconds: step);
-                              unawaited(HapticEvent.confirm());
-                              controller.seek(
-                                target > track.duration
-                                    ? track.duration
-                                    : target,
-                              );
-                            }
-                          }
-                        : null,
-                    child: !isCurrentPage
-                        ? ClipOval(
-                            child: SizedBox(
-                              width: artSize,
-                              height: artSize,
-                              child: _artwork(
-                                context,
-                                pageTrack,
-                                size: artSize,
-                              ),
-                            ),
-                          )
-                        : track.isLiveStream
-                        ? RadioBroadcastStage(
-                            stationId: track.id,
-                            stationTitle: track.title,
-                            size: artSize,
-                            isPlaying: isPlaying,
-                            accentColor: tint,
-                            artworkUri: controller.resolvedArtworkUri(track),
-                            thumbnailUri: controller.resolvedThumbnailUri(
-                              track,
-                            ),
-                            bitrateKbps: track.bitrate,
-                            format: track.format,
-                          )
-                        : _jewelCaseStage(
-                            context,
-                            track,
-                            size: (artSize / 1.12).clamp(110.0, 340.0),
-                          ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        _inlineActiveLyricPreview(context, accent: tint),
-        const SizedBox(height: 16),
-        Column(
-          key: const Key('now_playing_track_header'),
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            ImmersiveMarquee(
-              text: MetadataCleaner.clean(track.title),
-              fadeColor: canvasColor,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 4),
-            GestureDetector(
-              key: const Key('now_playing_artist_tap'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                final primaryArtist =
-                    MultiArtistParser.parse(MetadataCleaner.clean(track.artist))
-                        .firstOrNull ??
-                    MetadataCleaner.clean(track.artist);
-                final lower = primaryArtist.toLowerCase();
-                final artistTracks = controller.libraryTracks
-                    .where((t) {
-                      final parsed = MultiArtistParser.parse(
-                        MetadataCleaner.clean(t.artist),
-                      );
-                      return parsed.any((a) => a.toLowerCase() == lower);
-                    })
-                    .toList(growable: false);
-                Navigator.of(context).push(
-                  PageRouteBuilder<void>(
-                    pageBuilder: (_, _, _) => ArtistView(
-                      artistName: primaryArtist,
-                      tracks: artistTracks.isEmpty ? [track] : artistTracks,
-                      controller: controller,
-                      onOpenAlbum: widget.onOpenAlbum,
-                    ),
-                    transitionsBuilder: (_, animation, _, child) =>
-                        FadeTransition(opacity: animation, child: child),
-                  ),
-                );
-              },
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
+  void _wakeChrome() {
+    if (!_chromeVisible && mounted) {
+      setState(() => _chromeVisible = true);
+    }
+    _armIdleFadeTimer();
+  }
+
+  void _toggleChromeVisibility() {
+    setState(() => _chromeVisible = !_chromeVisible);
+    if (_chromeVisible) {
+      _armIdleFadeTimer();
+    } else {
+      _idleFadeTimer?.cancel();
+    }
+  }
+
+  int? _activeLyricIndex(Track track) {
+    final lyrics = controller.currentLyrics;
+    if (lyrics == null || lyrics.lines.isEmpty) return null;
+    final pos = _lyricsPosition.value + controller.lyricOffset;
+    var active = 0;
+    for (var i = 0; i < lyrics.lines.length; i++) {
+      if (lyrics.lines[i].start <= pos) {
+        active = i;
+      } else {
+        break;
+      }
+    }
+    return active;
+  }
+
+  void _showExportToast(String message) {
+    _exportToastTimer?.cancel();
+    if (!mounted) return;
+    setState(() => _exportStatusMessage = message);
+    _exportToastTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) {
+        setState(() => _exportStatusMessage = null);
+      }
+    });
+  }
+
+  Future<void> _saveFramePng(Track track) async {
+    try {
+      var boundary =
+          _posterBoundaryKey.currentContext?.findRenderObject()
+              as RenderRepaintBoundary?;
+      if (boundary == null) return;
+      if (boundary.debugNeedsPaint) {
+        await WidgetsBinding.instance.endOfFrame;
+        boundary =
+            _posterBoundaryKey.currentContext?.findRenderObject()
+                as RenderRepaintBoundary?;
+        if (boundary == null || boundary.debugNeedsPaint) {
+          controller.logger.warning(
+            'Cinema frame capture skipped: boundary not painted yet',
+          );
+          _showExportToast('Frame not ready yet');
+          return;
+        }
+      }
+      final longEdge = boundary.hasSize
+          ? math.max(boundary.size.width, boundary.size.height)
+          : 1080.0;
+      final pixelRatio = longEdge > 0
+          ? (2160.0 / longEdge).clamp(1.0, 3.0)
+          : 2.0;
+
+      final image = await boundary.toImage(pixelRatio: pixelRatio);
+      final ByteData? byteData;
+      try {
+        byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      } finally {
+        image.dispose();
+      }
+      if (byteData == null) {
+        controller.logger.warning(
+          'Cinema frame capture returned null PNG bytes for "${track.title}"',
+        );
+        _showExportToast('Could not encode frame');
+        return;
+      }
+      final bytes = byteData.buffer.asUint8List();
+      if (widget.onExportFramePng != null) {
+        await widget.onExportFramePng!(bytes, track);
+        _showExportToast('Saved frame (${(bytes.length / 1024).round()} KB)');
+      } else {
+        final resultMsg = await controller.saveFramePng(bytes, track);
+        if (resultMsg != null && resultMsg.isNotEmpty) {
+          _showExportToast(resultMsg);
+        }
+      }
+    } catch (e, st) {
+      controller.logger.warning('Cinema frame capture failed: $e');
+      controller.logger.debug('$st');
+      _showExportToast('Could not save frame');
+    }
+  }
+
+  Future<void> _openPersonalNoteDialog(
+    BuildContext context,
+    Track track,
+  ) async {
+    final textController = TextEditingController(
+      text: controller.personalNoteFor(track.id) ?? '',
+    );
+    await showFDialog<void>(
+      context: context,
+      builder: (dialogContext, style, animation) => FDialog(
+        animation: animation,
+        builder: (ctx, dialogStyle) => Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Personal Liner Note',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 10),
+              FTextField(
+                control: FTextFieldControl.managed(controller: textController),
+                hint: 'e.g. Rainy drive home, late-night loop...',
+                maxLines: 3,
+              ),
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  Flexible(
-                    child: ImmersiveMarquee(
-                      text: MetadataCleaner.clean(track.artist),
-                      fadeColor: canvasColor,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        color: colors.foreground.withValues(alpha: 0.78),
-                      ),
-                    ),
+                  FButton(
+                    variant: FButtonVariant.ghost,
+                    onPress: () => Navigator.of(dialogContext).pop(),
+                    child: const Text('Cancel'),
                   ),
-                  const SizedBox(width: 4),
-                  Icon(
-                    FLucideIcons.chevronRight,
-                    size: 14,
-                    color: colors.foreground.withValues(alpha: 0.55),
+                  const SizedBox(width: 8),
+                  FButton(
+                    onPress: () {
+                      unawaited(
+                        controller.setPersonalNote(
+                          track.id,
+                          textController.text,
+                        ),
+                      );
+                      Navigator.of(dialogContext).pop();
+                    },
+                    child: const Text('Save'),
                   ),
                 ],
               ),
+            ],
+          ),
+        ),
+      ),
+    );
+    textController.dispose();
+  }
+
+  String _formatFirstHeard(DateTime dt) {
+    const months = <String>[
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final m = months[(dt.month - 1).clamp(0, 11)];
+    return 'First heard $m ${dt.year}';
+  }
+
+  Widget _archiveWhisperRow(
+    BuildContext context,
+    Track track, {
+    bool compact = false,
+  }) {
+    final colors = context.theme.colors;
+    final playCount = controller.playCountFor(track.id);
+    final firstHeard = controller.firstHeardAtFor(track.id);
+    final genreLabel = (track.genre != null && track.genre!.trim().isNotEmpty)
+        ? track.genre!.trim()
+        : 'Music';
+    final badge = _dapBadgeText(track);
+
+    final cleanArtist = MetadataCleaner.clean(track.artist);
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            '$genreLabel · $cleanArtist',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: compact ? 11 : 12,
+              fontWeight: FontWeight.w600,
+              color: colors.mutedForeground,
+              letterSpacing: 0.3,
             ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              alignment: WrapAlignment.center,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (track.isLiveStream)
-                  FBadge(
-                    key: const Key('live_stream_badge'),
-                    variant: FBadgeVariant.primary,
-                    child: const Text('LIVE'),
-                  )
-                else if (_dapBadgeText(track) case final badgeText?)
-                  GestureDetector(
-                    key: const Key('xray_signal_badge'),
-                    onTap: () => _openXRaySheet(context, track),
-                    child: FBadge(
-                      variant: FBadgeVariant.secondary,
-                      child: Text(
-                        badgeText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                FButton.icon(
-                  key: const Key('now_playing_like_btn'),
-                  variant: FButtonVariant.ghost,
-                  size: FButtonSizeVariant.xs,
-                  onPress: () => controller.toggleFavorite(track),
-                  child: Icon(
-                    FLucideIcons.thumbsUp,
-                    size: 15,
-                    color: controller.isFavorite(track.id)
-                        ? colors.primary
-                        : colors.mutedForeground,
-                  ),
-                ),
-                FButton.icon(
-                  key: const Key('now_playing_dislike_btn'),
-                  variant: FButtonVariant.ghost,
-                  size: FButtonSizeVariant.xs,
-                  onPress: () => _handleDislike(track),
-                  child: Icon(
-                    FLucideIcons.thumbsDown,
-                    size: 15,
-                    color: controller.isDisliked(track.id)
-                        ? colors.destructive
-                        : colors.mutedForeground,
-                  ),
-                ),
-                if (track.sourceId != 'local' && !track.isLiveStream)
-                  Builder(
-                    builder: (context) {
-                      final dlProg = controller.downloadProgressFor(track.id);
-                      final isDl = controller.isTrackDownloaded(track.id);
-                      if (dlProg != null) {
-                        return FBadge(
-                          key: const Key('np_download_track_btn'),
-                          variant: FBadgeVariant.secondary,
-                          child: Text('${(dlProg * 100).round()}%'),
-                        );
-                      }
-                      return FButton.icon(
-                        key: const Key('np_download_track_btn'),
-                        variant: FButtonVariant.ghost,
-                        size: FButtonSizeVariant.xs,
-                        onPress: isDl
-                            ? null
-                            : () => unawaited(controller.downloadTrack(track)),
-                        child: Icon(
-                          isDl
-                              ? FLucideIcons.circleCheck
-                              : FLucideIcons.download,
-                          size: 15,
-                          color: isDl ? colors.primary : colors.mutedForeground,
-                        ),
-                      );
-                    },
-                  ),
-              ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        if (firstHeard != null && !compact) ...[
+          Text(
+            _formatFirstHeard(firstHeard),
+            style: TextStyle(
+              fontSize: 11,
+              color: colors.mutedForeground.withValues(alpha: 0.8),
             ),
-            if (_dislikedPromptTrack?.id == track.id) ...[
-              const SizedBox(height: 8),
-              FAlert(
-                key: const Key('dislike_previous_prompt'),
-                icon: const Icon(FLucideIcons.thumbsDown),
-                title: const Text('Disliked this track'),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Go back to the previous song?'),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        FButton(
-                          key: const Key('dislike_go_previous_btn'),
-                          size: FButtonSizeVariant.xs,
-                          mainAxisSize: MainAxisSize.min,
-                          onPress: () {
-                            setState(() => _dislikedPromptTrack = null);
-                            controller.previous();
-                          },
-                          child: const Text('Previous Song'),
-                        ),
-                        FButton(
-                          key: const Key('dislike_skip_next_btn'),
-                          size: FButtonSizeVariant.xs,
-                          mainAxisSize: MainAxisSize.min,
-                          variant: FButtonVariant.outline,
-                          onPress: () {
-                            setState(() => _dislikedPromptTrack = null);
-                            controller.next();
-                          },
-                          child: const Text('Skip Next'),
-                        ),
-                        FButton(
-                          size: FButtonSizeVariant.xs,
-                          mainAxisSize: MainAxisSize.min,
-                          variant: FButtonVariant.ghost,
-                          onPress: () =>
-                              setState(() => _dislikedPromptTrack = null),
-                          child: const Text('Dismiss'),
-                        ),
-                      ],
-                    ),
-                  ],
+          ),
+          const SizedBox(width: 10),
+        ],
+        if (badge != null) ...[
+          Flexible(
+            child: GestureDetector(
+              key: const Key('xray_signal_badge'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _openXRaySheet(context, track),
+              child: Text(
+                badge,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: colors.mutedForeground,
+                  fontFeatures: const [ui.FontFeature.tabularFigures()],
                 ),
               ),
-            ],
-          ],
+            ),
+          ),
+          const SizedBox(width: 10),
+        ],
+        Text(
+          'PLAY $playCount',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.0,
+            color: colors.foreground.withValues(alpha: 0.78),
+            fontFeatures: const [ui.FontFeature.tabularFigures()],
+          ),
         ),
       ],
     );
   }
 
+  Widget _cinemaMetadataFooter(
+    BuildContext context,
+    Track track, {
+    bool compact = false,
+  }) {
+    final colors = context.theme.colors;
+    final note = controller.personalNoteFor(track.id);
+    final cleanTitle = MetadataCleaner.clean(track.title);
+    final cleanArtist = MetadataCleaner.clean(track.artist);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: TrackArtwork(
+                uri: controller.resolvedThumbnailUri(track),
+                size: compact ? 38 : 44,
+                borderRadius: 8,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ImmersiveMarquee(
+                    text: cleanTitle,
+                    fadeColor: const Color(0xFF0A0B0E),
+                    style: TextStyle(
+                      fontSize: compact ? 15 : 17,
+                      fontWeight: FontWeight.w700,
+                      color: colors.foreground,
+                    ),
+                  ),
+                  GestureDetector(
+                    key: const Key('now_playing_artist_tap'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      final primaryArtist = cleanArtist
+                          .split(RegExp(r'\s*(?:,|&|feat\.?|ft\.?)\s*'))
+                          .first
+                          .trim();
+                      if (primaryArtist.isEmpty) return;
+                      final artistTracks = controller.tracksForArtist(
+                        primaryArtist,
+                      );
+                      Navigator.of(context).push(
+                        PageRouteBuilder<void>(
+                          pageBuilder: (_, _, _) => ArtistView(
+                            controller: controller,
+                            artistName: primaryArtist,
+                            tracks: artistTracks.isEmpty
+                                ? [track]
+                                : artistTracks,
+                            onOpenAlbum: widget.onOpenAlbum,
+                          ),
+                          transitionsBuilder: (_, animation, _, child) =>
+                              FadeTransition(opacity: animation, child: child),
+                        ),
+                      );
+                    },
+                    child: Text(
+                      note != null && note.isNotEmpty
+                          ? '$cleanArtist · "$note"'
+                          : cleanArtist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: compact ? 11 : 12,
+                        color: colors.mutedForeground,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            FButton.icon(
+              key: const Key('now_playing_like_btn'),
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.xs,
+              onPress: () => controller.toggleFavorite(track),
+              child: Icon(
+                FLucideIcons.thumbsUp,
+                size: 16,
+                color: controller.isFavorite(track.id)
+                    ? colors.primary
+                    : colors.mutedForeground,
+              ),
+            ),
+            FButton.icon(
+              key: const Key('now_playing_dislike_btn'),
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.xs,
+              onPress: () => _handleDislike(track),
+              child: Icon(
+                FLucideIcons.thumbsDown,
+                size: 16,
+                color: controller.isDisliked(track.id)
+                    ? colors.destructive
+                    : colors.mutedForeground,
+              ),
+            ),
+            if (track.sourceId != 'local' && !track.isLiveStream)
+              Builder(
+                builder: (context) {
+                  final dlProg = controller.downloadProgressFor(track.id);
+                  final isDl = controller.isTrackDownloaded(track.id);
+                  if (dlProg != null) {
+                    return FBadge(
+                      key: const Key('np_download_track_btn'),
+                      variant: FBadgeVariant.secondary,
+                      child: Text('${(dlProg * 100).round()}%'),
+                    );
+                  }
+                  return FButton.icon(
+                    key: const Key('np_download_track_btn'),
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.xs,
+                    onPress: isDl
+                        ? null
+                        : () => unawaited(controller.downloadTrack(track)),
+                    child: Icon(
+                      isDl ? FLucideIcons.circleCheck : FLucideIcons.download,
+                      size: 15,
+                      color: isDl ? colors.primary : colors.mutedForeground,
+                    ),
+                  );
+                },
+              ),
+            if (!compact)
+              FButton.icon(
+                key: const Key('cinema_note_btn'),
+                variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.xs,
+                onPress: () => _openPersonalNoteDialog(context, track),
+                child: Icon(
+                  FLucideIcons.notebookPen,
+                  size: 15,
+                  color: colors.mutedForeground,
+                ),
+              ),
+          ],
+        ),
+        if (_dislikedPromptTrack?.id == track.id) ...[
+          const SizedBox(height: 8),
+          FAlert(
+            key: const Key('dislike_previous_prompt'),
+            icon: const Icon(FLucideIcons.thumbsDown),
+            title: const Text('Disliked this track'),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Go back to the previous song?'),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    FButton(
+                      key: const Key('dislike_go_previous_btn'),
+                      size: FButtonSizeVariant.xs,
+                      mainAxisSize: MainAxisSize.min,
+                      onPress: () {
+                        setState(() => _dislikedPromptTrack = null);
+                        controller.previous();
+                      },
+                      child: const Text('Previous Song'),
+                    ),
+                    FButton(
+                      key: const Key('dislike_skip_next_btn'),
+                      size: FButtonSizeVariant.xs,
+                      mainAxisSize: MainAxisSize.min,
+                      variant: FButtonVariant.outline,
+                      onPress: () {
+                        setState(() => _dislikedPromptTrack = null);
+                        controller.next();
+                      },
+                      child: const Text('Skip Next'),
+                    ),
+                    FButton(
+                      size: FButtonSizeVariant.xs,
+                      mainAxisSize: MainAxisSize.min,
+                      variant: FButtonVariant.ghost,
+                      onPress: () =>
+                          setState(() => _dislikedPromptTrack = null),
+                      child: const Text('Dismiss'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _cinemaFloatingChrome(
+    BuildContext context,
+    Track track, {
+    required bool isDesktopDual,
+    bool compact = false,
+  }) {
+    final colors = context.theme.colors;
+    return AnimatedOpacity(
+      key: const Key('cinema_chrome_overlay'),
+      opacity: _chromeVisible ? 1.0 : 0.0,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+      child: IgnorePointer(
+        ignoring: !_chromeVisible,
+        child: Container(
+          padding: EdgeInsets.fromLTRB(
+            compact ? 6 : 16,
+            compact ? 6 : 8,
+            compact ? 6 : 16,
+            compact ? 6 : 10,
+          ),
+          decoration: BoxDecoration(
+            color: const Color(0xFF0A0B0E).withValues(alpha: 0.78),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: colors.border.withValues(alpha: 0.75)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListenableBuilder(
+                listenable: controller,
+                builder: (context, _) {
+                  final current = controller.currentTrack ?? track;
+                  return _transport(
+                    context,
+                    controller.playback,
+                    current,
+                    showUtilityPills: false,
+                  );
+                },
+              ),
+              const SizedBox(height: 6),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _panelToggleBar(context, isDesktopDual: isDesktopDual),
+                    const SizedBox(width: 6),
+                    FButton(
+                      key: const Key('sleep_timer_pill'),
+                      size: FButtonSizeVariant.xs,
+                      mainAxisSize: MainAxisSize.min,
+                      variant: controller.sleepTimerRemaining != null
+                          ? FButtonVariant.primary
+                          : FButtonVariant.outline,
+                      onPress: () {
+                        if (controller.sleepTimerRemaining != null) {
+                          controller.cancelSleepTimer();
+                        } else {
+                          controller.startSleepTimer(
+                            const Duration(minutes: 15),
+                          );
+                        }
+                      },
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(FLucideIcons.moon, size: 12),
+                          const SizedBox(width: 4),
+                          Text(
+                            controller.sleepTimerRemaining != null
+                                ? _formatDuration(
+                                    controller.sleepTimerRemaining!,
+                                  )
+                                : 'Sleep',
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    FButton.icon(
+                      key: const Key('cinema_save_frame_btn'),
+                      variant: FButtonVariant.ghost,
+                      size: FButtonSizeVariant.xs,
+                      onPress: () => unawaited(_saveFramePng(track)),
+                      child: const Icon(FLucideIcons.camera, size: 15),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _directorsCutPoster(
+    BuildContext context,
+    Track track, {
+    required bool isCompactLandscape,
+    required bool shortLandscape,
+  }) {
+    final colors = context.theme.colors;
+    final tint = NowPlayingPalette.resolveTint(
+      controller.activeAccentColor(colors.primary),
+    );
+    final compactDeck = isCompactLandscape || shortLandscape;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        16,
+        compactDeck ? 4 : 8,
+        16,
+        compactDeck ? 4 : 10,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _archiveWhisperRow(context, track, compact: isCompactLandscape),
+          const SizedBox(height: 6),
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  flex: 56,
+                  child: Center(
+                    child: SingleChildScrollView(
+                      child: ListenableBuilder(
+                        listenable: controller,
+                        builder: (context, _) {
+                          final current = controller.currentTrack ?? track;
+                          return CinemaLyricStage(
+                            lyrics: controller.currentLyrics,
+                            positionListenable: _lyricsPosition,
+                            seekPreviewListenable: _seekPreview,
+                            lyricOffset: controller.lyricOffset,
+                            trackDuration: current.duration,
+                            accentColor: tint,
+                            moodSpec: controller.lyricVideoMoodFor(current),
+                            textAlign: TextAlign.left,
+                            fontSize: isCompactLandscape ? 16.5 : 27.0,
+                            goldenLineIndex: controller.goldenLineIndexFor(
+                              current.id,
+                            ),
+                            onToggleGoldenLine: (idx) => unawaited(
+                              controller.toggleGoldenLine(current.id, idx),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  flex: 44,
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final discSize = math
+                          .min((box.maxWidth - 16) / 1.12, box.maxHeight - 8)
+                          .clamp(92.0, 340.0);
+                      return Center(
+                        child: track.isLiveStream
+                            ? RadioBroadcastStage(
+                                stationId: track.id,
+                                stationTitle: track.title,
+                                size: discSize,
+                                isPlaying: controller.isPlaying,
+                                accentColor: tint,
+                                artworkUri: controller.resolvedArtworkUri(
+                                  track,
+                                ),
+                                thumbnailUri: controller.resolvedThumbnailUri(
+                                  track,
+                                ),
+                                bitrateKbps: track.bitrate,
+                                format: track.format,
+                              )
+                            : _jewelCaseStage(context, track, size: discSize),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (!compactDeck) ...[
+            const SizedBox(height: 6),
+            _cinemaMetadataFooter(context, track, compact: isCompactLandscape),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _portraitLyricReel(BuildContext context, Track track) {
+    final colors = context.theme.colors;
+    final tint = NowPlayingPalette.resolveTint(
+      controller.activeAccentColor(colors.primary),
+    );
+    final narrow = MediaQuery.sizeOf(context).width < 360;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(narrow ? 10 : 16, 4, narrow ? 10 : 16, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _archiveWhisperRow(context, track, compact: true),
+          const SizedBox(height: 6),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final stageDisc = _showInfo
+                    ? math
+                          .min(
+                            constraints.maxWidth * 0.78,
+                            math.max(120.0, constraints.maxHeight - 24),
+                          )
+                          .clamp(120.0, 290.0)
+                    : math
+                          .min(constraints.maxWidth * 0.44, 168.0)
+                          .clamp(96.0, 168.0);
+                return Stack(
+                  children: [
+                    if (_showInfo)
+                      Center(
+                        child: _jewelCaseStage(context, track, size: stageDisc),
+                      )
+                    else ...[
+                      Positioned(
+                        top: 0,
+                        right: -12,
+                        child: track.isLiveStream
+                            ? RadioBroadcastStage(
+                                stationId: track.id,
+                                stationTitle: track.title,
+                                size: stageDisc,
+                                isPlaying: controller.isPlaying,
+                                accentColor: tint,
+                                artworkUri: controller.resolvedArtworkUri(
+                                  track,
+                                ),
+                                thumbnailUri: controller.resolvedThumbnailUri(
+                                  track,
+                                ),
+                                bitrateKbps: track.bitrate,
+                                format: track.format,
+                              )
+                            : _jewelCaseStage(context, track, size: stageDisc),
+                      ),
+                      Positioned.fill(
+                        top: math.min(
+                          stageDisc * 0.56,
+                          constraints.maxHeight * 0.22,
+                        ),
+                        child: Center(
+                          child: SingleChildScrollView(
+                            child: ListenableBuilder(
+                              listenable: controller,
+                              builder: (context, _) {
+                                final current =
+                                    controller.currentTrack ?? track;
+                                return CinemaLyricStage(
+                                  lyrics: controller.currentLyrics,
+                                  positionListenable: _lyricsPosition,
+                                  seekPreviewListenable: _seekPreview,
+                                  lyricOffset: controller.lyricOffset,
+                                  trackDuration: current.duration,
+                                  accentColor: tint,
+                                  moodSpec: controller.lyricVideoMoodFor(
+                                    current,
+                                  ),
+                                  textAlign: TextAlign.left,
+                                  fontSize: 20.0,
+                                  goldenLineIndex: controller
+                                      .goldenLineIndexFor(current.id),
+                                  onToggleGoldenLine: (idx) => unawaited(
+                                    controller.toggleGoldenLine(
+                                      current.id,
+                                      idx,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+              },
+            ),
+          ),
+          if (!_showFullLyricsOverlay && !_showQueue) ...[
+            const SizedBox(height: 6),
+            _cinemaMetadataFooter(context, track, compact: true),
+          ],
+        ],
+      ),
+    );
+  }
+
   void _toggleLyricsMode({required bool isDesktopDual}) {
     setState(() {
-      _showLyrics = !_showLyrics;
-      _mobileLyricsOpen = _showLyrics;
-      if (!isDesktopDual && _showLyrics) {
+      _showFullLyricsOverlay = !_showFullLyricsOverlay;
+      _showLyrics = _showFullLyricsOverlay;
+      _mobileLyricsOpen = _showFullLyricsOverlay;
+      if (!isDesktopDual && _showFullLyricsOverlay) {
         _showQueue = false;
         _showInfo = false;
       }
+      _wakeChrome();
     });
   }
 
@@ -1535,8 +1612,10 @@ class _NowPlayingViewState extends State<NowPlayingView>
       if (!isDesktopDual && _showQueue) {
         _showLyrics = false;
         _mobileLyricsOpen = false;
+        _showFullLyricsOverlay = false;
         _showInfo = false;
       }
+      _wakeChrome();
     });
   }
 
@@ -1546,8 +1625,10 @@ class _NowPlayingViewState extends State<NowPlayingView>
       if (!isDesktopDual && _showInfo) {
         _showLyrics = false;
         _mobileLyricsOpen = false;
+        _showFullLyricsOverlay = false;
         _showQueue = false;
       }
+      _wakeChrome();
     });
   }
 
@@ -1592,6 +1673,25 @@ class _NowPlayingViewState extends State<NowPlayingView>
         accentColor: tint,
         queueTotal: math.max(1, controller.queue.tracks.length),
         queueIndex: controller.queue.currentIndex,
+        personalNote: controller.personalNoteFor(track.id),
+        onEditPersonalNote: () => _openPersonalNoteDialog(context, track),
+        onStartSimilarRadio: () => unawaited(controller.startRadio()),
+        signalPathWidget: SignalPathGraph(
+          nodes: [
+            SignalPathNode(
+              label: (track.format ?? 'AUDIO').toUpperCase(),
+              detail: '${track.sampleRate ?? 48000} Hz',
+              active: true,
+            ),
+            SignalPathNode(label: 'libmpv', detail: 'libmpv DSP', active: true),
+            const SignalPathNode(
+              label: 'Output',
+              detail: 'System',
+              active: true,
+            ),
+          ],
+          accentColor: tint,
+        ),
         onOpenEq: () => _openAudioAndDetailsSheet(context, track),
         onOpenXRay: () => _openXRaySheet(context, track),
         onOpenVersions: () => showTrackActionSheet(
@@ -1670,6 +1770,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
                 onPress: () => setState(() {
                   _showLyrics = false;
                   _mobileLyricsOpen = false;
+                  _showFullLyricsOverlay = false;
                   _showQueue = false;
                 }),
                 child: const Icon(FLucideIcons.x, size: 15),
@@ -1678,74 +1779,6 @@ class _NowPlayingViewState extends State<NowPlayingView>
           ),
         ),
       ),
-    );
-  }
-
-  Widget _inlineActiveLyricPreview(
-    BuildContext context, {
-    required Color accent,
-  }) {
-    final lyrics = controller.currentLyrics;
-    if (lyrics == null ||
-        lyrics.lines.isEmpty ||
-        _showLyrics ||
-        _mobileLyricsOpen) {
-      return const SizedBox.shrink();
-    }
-    final colors = context.theme.colors;
-    return ValueListenableBuilder<PlaybackSnapshot>(
-      valueListenable: controller.playbackListenable,
-      builder: (context, snapshot, _) {
-        final effectivePos = snapshot.position + controller.lyricOffset;
-        final activeIdx = lyrics.lines.lastIndexWhere(
-          (l) => l.start <= effectivePos,
-        );
-        if (activeIdx < 0 || activeIdx >= lyrics.lines.length) {
-          return const SizedBox.shrink();
-        }
-        final text = lyrics.lines[activeIdx].text.trim();
-        if (text.isEmpty) {
-          return const SizedBox.shrink();
-        }
-        return Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: GestureDetector(
-            key: const Key('np_inline_active_lyric'),
-            onTap: () => _toggleLyricsMode(isDesktopDual: false),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: const Color(0xFF13151A).withValues(alpha: 0.78),
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: accent.withValues(alpha: 0.35)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(FLucideIcons.micVocal, size: 12, color: accent),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 200),
-                      child: Text(
-                        text,
-                        key: ValueKey(text),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: colors.foreground.withValues(alpha: 0.9),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 
@@ -1789,13 +1822,12 @@ class _NowPlayingViewState extends State<NowPlayingView>
               const SizedBox(width: 5),
               Flexible(
                 child: Text(
-                  isDesktopDual ? label.toUpperCase() : label,
+                  label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: isDesktopDual ? 10 : 12,
+                    fontSize: isDesktopDual ? 11 : 12,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: isDesktopDual ? 0.8 : 0.0,
                     color: active ? colors.foreground : colors.mutedForeground,
                   ),
                 ),
@@ -2125,680 +2157,82 @@ class _NowPlayingViewState extends State<NowPlayingView>
                 ),
               ),
               const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                alignment: WrapAlignment.center,
-                children: [
-                  if (!_immersiveLyrics)
-                    FButton(
-                      size: FButtonSizeVariant.xs,
-                      mainAxisSize: MainAxisSize.min,
-                      variant: FButtonVariant.outline,
-                      prefix: const Icon(FLucideIcons.refreshCw, size: 13),
-                      onPress: controller.refreshLyrics,
-                      child: const Flexible(
-                        child: Text(
+              LayoutBuilder(
+                builder: (context, footerBox) {
+                  final controls = <Widget>[
+                    if (!_immersiveLyrics)
+                      FButton(
+                        size: FButtonSizeVariant.xs,
+                        mainAxisSize: MainAxisSize.min,
+                        variant: FButtonVariant.outline,
+                        prefix: const Icon(FLucideIcons.refreshCw, size: 13),
+                        onPress: controller.refreshLyrics,
+                        child: const Text(
                           'Refresh lyrics',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                    ),
-                  FButton(
-                    key: const Key('lyrics_provider_picker_btn'),
-                    size: FButtonSizeVariant.xs,
-                    mainAxisSize: MainAxisSize.min,
-                    variant: FButtonVariant.outline,
-                    prefix: const Icon(FLucideIcons.sliders, size: 13),
-                    onPress: () => LyricsProviderPicker.show(
-                      context: context,
-                      controller: controller,
-                    ),
-                    child: const Flexible(
-                      child: Text(
+                    FButton(
+                      key: const Key('lyrics_provider_picker_btn'),
+                      size: FButtonSizeVariant.xs,
+                      mainAxisSize: MainAxisSize.min,
+                      variant: FButtonVariant.outline,
+                      prefix: const Icon(FLucideIcons.sliders, size: 13),
+                      onPress: () => LyricsProviderPicker.show(
+                        context: context,
+                        controller: controller,
+                      ),
+                      child: const Text(
                         'Providers',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                  ),
-                  FButton(
-                    key: const Key('immersive_lyrics_toggle'),
-                    size: FButtonSizeVariant.xs,
-                    mainAxisSize: MainAxisSize.min,
-                    variant: _immersiveLyrics
-                        ? FButtonVariant.primary
-                        : FButtonVariant.outline,
-                    prefix: Icon(
-                      _immersiveLyrics
-                          ? FLucideIcons.minimize2
-                          : FLucideIcons.maximize2,
-                      size: 13,
-                    ),
-                    onPress: () =>
-                        setState(() => _immersiveLyrics = !_immersiveLyrics),
-                    child: Text(_immersiveLyrics ? 'Exit Focus' : 'Focus'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _lyricsAndInfoTabs(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final tabBodyHeight = math.max(160.0, constraints.maxHeight - 64.0);
-        return FTabs(
-          key: const ValueKey('now_playing_lyrics_info_tabs'),
-          children: [
-            FTabEntry(
-              label: const Text('Lyrics'),
-              child: SizedBox(
-                height: tabBodyHeight,
-                child: _lyricsPanel(context),
-              ),
-            ),
-            FTabEntry(
-              label: const Text('Info'),
-              child: SizedBox(
-                height: tabBodyHeight,
-                child: _infoTabBody(context),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _infoTabBody(BuildContext context) {
-    return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) {
-        final track = controller.currentTrack;
-        if (track == null) {
-          return const SizedBox.shrink();
-        }
-        return SingleChildScrollView(
-          padding: const EdgeInsets.only(top: 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SignalPathPanel(controller: controller, track: track),
-              const SizedBox(height: 12),
-              GlassSurface(
-                borderRadius: BorderRadius.circular(16),
-                accentBorderColor: context.theme.colors.primary,
-                opacity: 0.72,
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          FLucideIcons.sparkles,
-                          size: 15,
-                          color: context.theme.colors.primary,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            'AI SONIC INTELLIGENCE',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.1,
-                              color: context.theme.colors.mutedForeground,
-                            ),
-                          ),
-                        ),
-                        FBadge(
-                          variant: FBadgeVariant.secondary,
-                          child: Text('${controller.trainedAiEvents} events'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      controller.aiEmbeddingModelLabel,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: context.theme.colors.foreground,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: FButton(
-                        key: const Key('now_playing_similar_radio_button'),
-                        size: FButtonSizeVariant.xs,
-                        mainAxisSize: MainAxisSize.min,
-                        variant: FButtonVariant.outline,
-                        prefix: const Icon(FLucideIcons.radio, size: 14),
-                        onPress: () => controller.startSimilarRadio(track),
-                        child: const Text(
-                          'More Like This',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              _metadata(context, track),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _lyricsAndQueueTabs(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final tabBodyHeight = math.max(160.0, constraints.maxHeight - 64.0);
-        return FTabs(
-          key: const ValueKey('now_playing_tabs'),
-          children: [
-            FTabEntry(
-              label: const Text('Lyrics'),
-              child: SizedBox(
-                height: tabBodyHeight,
-                child: _lyricsPanel(context),
-              ),
-            ),
-            FTabEntry(
-              label: const Text('Queue'),
-              child: SizedBox(
-                height: tabBodyHeight,
-                child: ListenableBuilder(
-                  listenable: controller,
-                  builder: (context, _) => _queueList(context),
-                ),
-              ),
-            ),
-            FTabEntry(
-              label: const Text('Info'),
-              child: SizedBox(
-                height: tabBodyHeight,
-                child: _infoTabBody(context),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _queueList(BuildContext context) {
-    final queue = controller.queue;
-    final colors = context.theme.colors;
-    if (queue.tracks.isEmpty && _pendingRemoved == null) {
-      return Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
-          child: FAlert(
-            icon: const Icon(FLucideIcons.listMusic),
-            title: const Text('Nothing up next'),
-            subtitle: const Text(
-              'Queue is empty. Start an AI radio mix from your library.',
-            ),
-          ),
-        ),
-      );
-    }
-    final remainingTracks =
-        queue.currentIndex >= 0 && queue.currentIndex < queue.tracks.length
-        ? queue.tracks.sublist(queue.currentIndex)
-        : queue.tracks;
-    final remainingDuration = remainingTracks.fold<Duration>(
-      Duration.zero,
-      (sum, t) => sum + t.duration,
-    );
-    final finishAt = DateTime.now().add(remainingDuration);
-    final finishHour = finishAt.hour.toString().padLeft(2, '0');
-    final finishMin = finishAt.minute.toString().padLeft(2, '0');
-
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                '${remainingTracks.length} left • ${remainingDuration.inMinutes}m • Finishes at $finishHour:$finishMin',
-                key: const Key('queue_finish_time_header'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                  color: colors.mutedForeground,
-                ),
-              ),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: FButton(
-                  key: const Key('smooth_sequence_queue_button'),
-                  size: FButtonSizeVariant.xs,
-                  mainAxisSize: MainAxisSize.min,
-                  variant: FButtonVariant.ghost,
-                  onPress: controller.smoothSequenceQueue,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        FLucideIcons.wandSparkles,
-                        size: 13,
-                        color: colors.primary,
-                      ),
-                      const SizedBox(width: 5),
-                      const Text('Smooth Sequence'),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: FButton(
-                  key: const Key('suggest_better_songs_btn'),
-                  size: FButtonSizeVariant.xs,
-                  mainAxisSize: MainAxisSize.min,
-                  variant: FButtonVariant.outline,
-                  onPress: _loadingCopilot
-                      ? null
-                      : () async {
-                          setState(() => _loadingCopilot = true);
-                          final result = await controller
-                              .suggestBetterPlaylistTracks(queue.tracks);
-                          if (!mounted) return;
-                          setState(() {
-                            _copilotResult = result;
-                            _loadingCopilot = false;
-                          });
-                        },
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        FLucideIcons.sparkles,
-                        size: 13,
-                        color: colors.primary,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        _loadingCopilot
-                            ? 'Analyzing Taste...'
-                            : 'Suggest Better Songs',
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              FButton(
-                key: const Key('queue_shuffle_upcoming_btn'),
-                size: FButtonSizeVariant.xs,
-                mainAxisSize: MainAxisSize.min,
-                variant: FButtonVariant.outline,
-                prefix: const Icon(FLucideIcons.shuffle, size: 12),
-                onPress: remainingTracks.length > 2
-                    ? controller.shuffleUpcoming
-                    : null,
-                child: const Text('Shuffle Next'),
-              ),
-              FButton(
-                key: const Key('queue_clear_upcoming_btn'),
-                size: FButtonSizeVariant.xs,
-                mainAxisSize: MainAxisSize.min,
-                variant: FButtonVariant.ghost,
-                prefix: const Icon(FLucideIcons.trash2, size: 12),
-                onPress: remainingTracks.length > 1
-                    ? controller.clearUpcoming
-                    : null,
-                child: const Text('Clear Next'),
-              ),
-              if (_copilotResult != null)
-                FButton.icon(
-                  variant: FButtonVariant.ghost,
-                  size: FButtonSizeVariant.xs,
-                  onPress: () => setState(() => _copilotResult = null),
-                  child: const Icon(FLucideIcons.x, size: 14),
-                ),
-            ],
-          ),
-        ),
-        if (_copilotResult != null && _copilotResult!.suggestions.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: GlassSurface(
-              borderRadius: BorderRadius.circular(14),
-              accentBorderColor: colors.primary,
-              opacity: 0.72,
-              padding: const EdgeInsets.all(10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'AI CO-PILOT PICKS',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.1,
-                      color: colors.primary,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  for (final s in _copilotResult!.suggestions.take(3))
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              '${s.track.title} • ${s.track.artist}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: colors.foreground,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            '${(s.matchScore * 100).round()}% Match',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: colors.primary,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          FButton(
-                            size: FButtonSizeVariant.xs,
-                            mainAxisSize: MainAxisSize.min,
-                            variant: FButtonVariant.primary,
-                            onPress: () => controller.addToQueue(s.track),
-                            child: const Text('+ Add'),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        Expanded(
-          child: Overlay(
-            initialEntries: [
-              OverlayEntry(
-                builder: (context) => ReorderableList(
-                  itemCount: queue.tracks.length,
-                  onReorderItem: controller.moveQueueItem,
-                  itemBuilder: (context, index) {
-                    final item = queue.tracks[index];
-                    final active = index == queue.currentIndex;
-                    Duration? waitDuration;
-                    if (queue.currentIndex >= 0 && index > queue.currentIndex) {
-                      var acc = Duration.zero;
-                      for (var j = queue.currentIndex; j < index; j++) {
-                        acc += queue.tracks[j].duration;
-                      }
-                      final pos = controller.playback.position;
-                      acc = acc > pos ? acc - pos : Duration.zero;
-                      waitDuration = acc;
-                    }
-                    final waitLabel = waitDuration == null
-                        ? null
-                        : (waitDuration.inMinutes < 1
-                              ? 'In <1m'
-                              : 'In ${waitDuration.inMinutes}m');
-                    return Padding(
-                      key: ValueKey('${item.sourceId}:${item.id}:$index'),
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: GestureDetector(
-                        onLongPress: () => showTrackActionSheet(
-                          context,
-                          controller: controller,
-                          track: item,
-                          onOpenAlbum: widget.onOpenAlbum,
-                          onMoveToNextInQueue: !active
-                              ? () => controller.playNext(item)
-                              : null,
-                          onRemoveFromQueue: () =>
-                              _removeQueueWithUndo(index, item),
-                        ),
-                        child: Container(
-                          decoration: active
-                              ? BoxDecoration(
-                                  color: colors.primary.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: colors.primary.withValues(
-                                      alpha: 0.35,
-                                    ),
-                                  ),
-                                )
-                              : null,
-                          child: FTile(
-                            title: Text(
-                              MetadataCleaner.clean(item.title),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: active
-                                  ? TextStyle(
-                                      color: colors.primary,
-                                      fontWeight: FontWeight.w700,
-                                    )
-                                  : const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                            ),
-                            subtitle: Text(
-                              '${MetadataCleaner.clean(item.artist)} • ${_formatDuration(item.duration)}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            prefix: TrackArtwork(
-                              key: Key('queue_poster_$index'),
-                              uri: controller.resolvedArtworkUri(item),
-                              thumbnailUri: controller.resolvedThumbnailUri(
-                                item,
-                              ),
-                              size: 44,
-                              borderRadius: 10,
-                              icon: active
-                                  ? FLucideIcons.volume2
-                                  : FLucideIcons.disc3,
-                              active: active,
-                              colorSeed: item.album ?? item.artist,
-                            ),
-                            suffix: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (active)
-                                  Padding(
-                                    padding: const EdgeInsets.only(right: 6),
-                                    child: FBadge(
-                                      variant: FBadgeVariant.secondary,
-                                      child: const Text('NOW'),
-                                    ),
-                                  )
-                                else if (waitLabel != null) ...[
-                                  Text(
-                                    waitLabel,
-                                    key: Key('queue_plays_in_$index'),
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w600,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                      color: colors.mutedForeground,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                ],
-                                FButton.icon(
-                                  key: Key('queue_item_more_$index'),
-                                  variant: FButtonVariant.ghost,
-                                  size: FButtonSizeVariant.xs,
-                                  onPress: () => showTrackActionSheet(
-                                    context,
-                                    controller: controller,
-                                    track: item,
-                                    onOpenAlbum: widget.onOpenAlbum,
-                                    onMoveToNextInQueue: !active
-                                        ? () => controller.playNext(item)
-                                        : null,
-                                    onRemoveFromQueue: () =>
-                                        _removeQueueWithUndo(index, item),
-                                  ),
-                                  child: const Icon(
-                                    FLucideIcons.ellipsisVertical,
-                                    size: 14,
-                                  ),
-                                ),
-                                ReorderableDragStartListener(
-                                  index: index,
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 4,
-                                    ),
-                                    child: Icon(
-                                      FLucideIcons.gripVertical,
-                                      size: 16,
-                                      color: colors.mutedForeground,
-                                    ),
-                                  ),
-                                ),
-                                FButton.icon(
-                                  key: Key('remove_queue_$index'),
-                                  variant: FButtonVariant.ghost,
-                                  size: FButtonSizeVariant.xs,
-                                  onPress: () =>
-                                      _removeQueueWithUndo(index, item),
-                                  child: const Icon(FLucideIcons.x, size: 14),
-                                ),
-                              ],
-                            ),
-                            onPress: () => controller.playAt(index),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (_pendingRemoved case final removed?)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: FCard(
-              key: const Key('queue_undo_bar'),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Removed ${removed.track.title}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 13),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
                     FButton(
+                      key: const Key('immersive_lyrics_toggle'),
                       size: FButtonSizeVariant.xs,
                       mainAxisSize: MainAxisSize.min,
-                      onPress: _undoQueueRemoval,
-                      child: const Text('Undo'),
+                      variant: _immersiveLyrics
+                          ? FButtonVariant.primary
+                          : FButtonVariant.outline,
+                      prefix: Icon(
+                        _immersiveLyrics
+                            ? FLucideIcons.minimize2
+                            : FLucideIcons.maximize2,
+                        size: 13,
+                      ),
+                      onPress: () =>
+                          setState(() => _immersiveLyrics = !_immersiveLyrics),
+                      child: Text(_immersiveLyrics ? 'Exit Focus' : 'Focus'),
                     ),
-                  ],
-                ),
+                  ];
+                  if (footerBox.maxWidth < 340) {
+                    return SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          for (var i = 0; i < controls.length; i++) ...[
+                            if (i > 0) const SizedBox(width: 8),
+                            controls[i],
+                          ],
+                        ],
+                      ),
+                    );
+                  }
+                  return Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.center,
+                    children: controls,
+                  );
+                },
               ),
-            ),
+            ],
           ),
-      ],
-    );
-  }
-
-  Widget _artwork(BuildContext context, Track track, {required double size}) {
-    final uri = controller.resolvedArtworkUri(track);
-    if (uri == null) {
-      return _placeholderArtwork(context, size: size);
-    }
-    return TrackArtwork(
-      uri: uri,
-      thumbnailUri: controller.resolvedThumbnailUri(track),
-      size: size,
-      borderRadius: 16,
-    );
-  }
-
-  Widget _placeholderArtwork(BuildContext context, {required double size}) {
-    final colors = context.theme.colors;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: colors.muted,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.border),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(FLucideIcons.music2, size: 64, color: colors.mutedForeground),
-          if (!controller.onlineArtworkConsent && size >= 140) ...[
-            const SizedBox(height: 12),
-            FButton(
-              key: const Key('fetch_art_pill'),
-              size: FButtonSizeVariant.xs,
-              mainAxisSize: MainAxisSize.min,
-              variant: FButtonVariant.outline,
-              prefix: const Icon(FLucideIcons.image, size: 13),
-              onPress: () => controller.setOnlineArtworkConsent(true),
-              child: const Text('Fetch Art'),
-            ),
-          ],
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -3083,34 +2517,41 @@ class _NowPlayingViewState extends State<NowPlayingView>
                       );
                     },
                   ),
-                  GestureDetector(
-                    key: const Key('timestamp_speed_chip'),
-                    onTap: () {
-                      const speeds = [1.0, 1.25, 1.5, 2.0, 0.75];
-                      final next =
-                          speeds[(speeds.indexOf(
-                                    controller.dspProfile.playbackSpeed,
-                                  ) +
-                                  1) %
-                              speeds.length];
-                      controller.setPlaybackSpeed(next);
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.foreground.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        '${controller.dspProfile.playbackSpeed.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '')}x',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                          color: colors.foreground.withValues(alpha: 0.85),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: GestureDetector(
+                        key: const Key('timestamp_speed_chip'),
+                        onTap: () {
+                          const speeds = [1.0, 1.25, 1.5, 2.0, 0.75];
+                          final next =
+                              speeds[(speeds.indexOf(
+                                        controller.dspProfile.playbackSpeed,
+                                      ) +
+                                      1) %
+                                  speeds.length];
+                          controller.setPlaybackSpeed(next);
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.foreground.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '${controller.dspProfile.playbackSpeed.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '')}x',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                              color: colors.foreground.withValues(alpha: 0.85),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -3151,164 +2592,175 @@ class _NowPlayingViewState extends State<NowPlayingView>
                 ],
               ),
               const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  Stack(
-                    alignment: Alignment.center,
+              LayoutBuilder(
+                builder: (context, rowBox) {
+                  final transportRow = Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
+                      Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          _TransportIconButton(
+                            key: const Key('shuffle_button'),
+                            size: auxSize,
+                            semanticLabel: shuffleActive
+                                ? 'Shuffle on'
+                                : 'Shuffle off',
+                            tint: accent,
+                            onTap: () {
+                              controller.logger.info(
+                                'Now Playing: shuffle ${controller.shuffleEnabled ? 'off' : 'on'}',
+                              );
+                              controller.toggleShuffle();
+                            },
+                            icon: Icon(
+                              FLucideIcons.shuffle,
+                              size: auxIconSize,
+                              color: shuffleActive
+                                  ? accent
+                                  : colors.mutedForeground,
+                            ),
+                          ),
+                          if (shuffleActive)
+                            Positioned(
+                              bottom: 4,
+                              child: Container(
+                                width: 4,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: accent,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                       _TransportIconButton(
-                        key: const Key('shuffle_button'),
-                        size: auxSize,
-                        semanticLabel: shuffleActive
-                            ? 'Shuffle on'
-                            : 'Shuffle off',
+                        key: const Key('prev_track_button'),
+                        size: skipSize,
+                        semanticLabel: 'Previous track',
                         tint: accent,
                         onTap: () {
-                          controller.logger.info(
-                            'Now Playing: shuffle ${controller.shuffleEnabled ? 'off' : 'on'}',
+                          if (playback.position > const Duration(seconds: 3)) {
+                            controller.seek(Duration.zero);
+                          } else {
+                            controller.previous();
+                          }
+                        },
+                        onLongPress: () {
+                          unawaited(HapticEvent.confirm());
+                          final target =
+                              playback.position - const Duration(seconds: 15);
+                          controller.seek(
+                            target.isNegative ? Duration.zero : target,
                           );
-                          controller.toggleShuffle();
                         },
                         icon: Icon(
-                          FLucideIcons.shuffle,
+                          FLucideIcons.skipBack,
+                          size: skipIconSize,
+                          color: colors.foreground,
+                        ),
+                      ),
+                      GestureDetector(
+                        onTapDown: (_) => setState(() => _playPressed = true),
+                        onTapUp: (_) => setState(() => _playPressed = false),
+                        onTapCancel: () => setState(() => _playPressed = false),
+                        onTap: () {
+                          unawaited(HapticEvent.press());
+                          controller.togglePlay();
+                        },
+                        child: Semantics(
+                          button: true,
+                          label: playback.isPlaying ? 'Pause' : 'Play',
+                          child: AnimatedScale(
+                            scale: _playPressed ? 0.94 : 1.0,
+                            duration: const Duration(milliseconds: 90),
+                            curve: Curves.easeOutBack,
+                            child: AnimatedContainer(
+                              key: const Key('play_pause_morph_container'),
+                              duration: const Duration(milliseconds: 90),
+                              curve: Curves.easeOutCubic,
+                              width: playSize,
+                              height: playSize,
+                              decoration: BoxDecoration(
+                                color: accent,
+                                borderRadius: BorderRadius.circular(
+                                  playback.isPlaying
+                                      ? playSize / 2
+                                      : playSize * 0.28,
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 200),
+                                child: playback.isPlaying
+                                    ? Icon(
+                                        FLucideIcons.pause,
+                                        key: const ValueKey(true),
+                                        size: playIconSize,
+                                        color: onAccent,
+                                      )
+                                    : SolidPlayIcon(
+                                        key: const ValueKey(false),
+                                        size: playIconSize,
+                                        color: onAccent,
+                                      ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      _TransportIconButton(
+                        key: const Key('next_track_button'),
+                        size: skipSize,
+                        semanticLabel: 'Next track',
+                        tint: accent,
+                        onTap: controller.next,
+                        onLongPress: () {
+                          HapticFeedback.mediumImpact();
+                          final target =
+                              playback.position + const Duration(seconds: 30);
+                          controller.seek(
+                            target > track.duration ? track.duration : target,
+                          );
+                        },
+                        icon: Icon(
+                          FLucideIcons.skipForward,
+                          size: skipIconSize,
+                          color: colors.foreground,
+                        ),
+                      ),
+                      _TransportIconButton(
+                        key: const Key('repeat_button'),
+                        size: auxSize,
+                        semanticLabel: 'Repeat ${repeatMode.name}',
+                        tint: accent,
+                        onTap: () {
+                          final nextMode = controller.cycleRepeatMode();
+                          controller.logger.info(
+                            'Now Playing: repeat ${nextMode.name}',
+                          );
+                        },
+                        icon: Icon(
+                          repeatMode == RepeatMode.one
+                              ? FLucideIcons.repeat1
+                              : FLucideIcons.repeat,
                           size: auxIconSize,
-                          color: shuffleActive
-                              ? accent
-                              : colors.mutedForeground,
+                          color: repeatMode == RepeatMode.off
+                              ? colors.mutedForeground
+                              : accent,
                         ),
                       ),
-                      if (shuffleActive)
-                        Positioned(
-                          bottom: 4,
-                          child: Container(
-                            width: 4,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: accent,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                        ),
                     ],
-                  ),
-                  _TransportIconButton(
-                    key: const Key('prev_track_button'),
-                    size: skipSize,
-                    semanticLabel: 'Previous track',
-                    tint: accent,
-                    onTap: () {
-                      if (playback.position > const Duration(seconds: 3)) {
-                        controller.seek(Duration.zero);
-                      } else {
-                        controller.previous();
-                      }
-                    },
-                    onLongPress: () {
-                      unawaited(HapticEvent.confirm());
-                      final target =
-                          playback.position - const Duration(seconds: 15);
-                      controller.seek(
-                        target.isNegative ? Duration.zero : target,
-                      );
-                    },
-                    icon: Icon(
-                      FLucideIcons.skipBack,
-                      size: skipIconSize,
-                      color: colors.foreground,
-                    ),
-                  ),
-                  GestureDetector(
-                    onTapDown: (_) => setState(() => _playPressed = true),
-                    onTapUp: (_) => setState(() => _playPressed = false),
-                    onTapCancel: () => setState(() => _playPressed = false),
-                    onTap: () {
-                      unawaited(HapticEvent.press());
-                      controller.togglePlay();
-                    },
-                    child: Semantics(
-                      button: true,
-                      label: playback.isPlaying ? 'Pause' : 'Play',
-                      child: AnimatedScale(
-                        scale: _playPressed ? 0.94 : 1.0,
-                        duration: const Duration(milliseconds: 90),
-                        curve: Curves.easeOutBack,
-                        child: AnimatedContainer(
-                          key: const Key('play_pause_morph_container'),
-                          duration: const Duration(milliseconds: 90),
-                          curve: Curves.easeOutCubic,
-                          width: playSize,
-                          height: playSize,
-                          decoration: BoxDecoration(
-                            color: accent,
-                            borderRadius: BorderRadius.circular(
-                              playback.isPlaying
-                                  ? playSize / 2
-                                  : playSize * 0.28,
-                            ),
-                          ),
-                          alignment: Alignment.center,
-                          child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 200),
-                            child: playback.isPlaying
-                                ? Icon(
-                                    FLucideIcons.pause,
-                                    key: const ValueKey(true),
-                                    size: playIconSize,
-                                    color: onAccent,
-                                  )
-                                : SolidPlayIcon(
-                                    key: const ValueKey(false),
-                                    size: playIconSize,
-                                    color: onAccent,
-                                  ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  _TransportIconButton(
-                    key: const Key('next_track_button'),
-                    size: skipSize,
-                    semanticLabel: 'Next track',
-                    tint: accent,
-                    onTap: controller.next,
-                    onLongPress: () {
-                      HapticFeedback.mediumImpact();
-                      final target =
-                          playback.position + const Duration(seconds: 30);
-                      controller.seek(
-                        target > track.duration ? track.duration : target,
-                      );
-                    },
-                    icon: Icon(
-                      FLucideIcons.skipForward,
-                      size: skipIconSize,
-                      color: colors.foreground,
-                    ),
-                  ),
-                  _TransportIconButton(
-                    key: const Key('repeat_button'),
-                    size: auxSize,
-                    semanticLabel: 'Repeat ${repeatMode.name}',
-                    tint: accent,
-                    onTap: () {
-                      final nextMode = controller.cycleRepeatMode();
-                      controller.logger.info(
-                        'Now Playing: repeat ${nextMode.name}',
-                      );
-                    },
-                    icon: Icon(
-                      repeatMode == RepeatMode.one
-                          ? FLucideIcons.repeat1
-                          : FLucideIcons.repeat,
-                      size: auxIconSize,
-                      color: repeatMode == RepeatMode.off
-                          ? colors.mutedForeground
-                          : accent,
-                    ),
-                  ),
-                ],
+                  );
+                  if (rowBox.maxWidth < 290) {
+                    return FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: SizedBox(width: 290, child: transportRow),
+                    );
+                  }
+                  return transportRow;
+                },
               ),
               if (showUtilityPills) ...[
                 const SizedBox(height: 10),

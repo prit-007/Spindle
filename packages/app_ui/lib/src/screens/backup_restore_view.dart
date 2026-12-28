@@ -114,6 +114,27 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
     );
   }
 
+  Future<void> _pickBackupFile() async {
+    final picker = widget.controller.onPickBackupFile;
+    if (picker == null) return;
+    try {
+      final picked = await picker();
+      if (picked != null && picked.trim().isNotEmpty && mounted) {
+        setState(() {
+          _pathController.text = picked.trim();
+          _statusMessage = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _statusMessage = 'Could not pick file: $e';
+          _isSuccess = false;
+        });
+      }
+    }
+  }
+
   Future<void> _importBackup() async {
     if (widget.controller.onBackupImport == null) return;
     final path = _pathController.text.trim();
@@ -172,6 +193,9 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
     });
     try {
       final result = await widget.controller.onBackupImport!(path);
+      if (result.success) {
+        await widget.controller.reloadArchiveAndHistory();
+      }
       if (mounted) {
         setState(() {
           _loading = false;
@@ -318,6 +342,16 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
                     color: colors.foreground,
                   ),
                 ),
+                const SizedBox(height: 6),
+                Text(
+                  'Includes Library, Playlists, Smart Playlists, EQ/DSP Presets, '
+                  'App Settings & Theme, Installed Plugins & Repos, and History.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: colors.mutedForeground,
+                  ),
+                ),
                 const SizedBox(height: 16),
                 if (_statusMessage != null) ...[
                   Container(
@@ -383,13 +417,27 @@ class _BackupRestoreViewState extends State<BackupRestoreView> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                Text(
-                  'Import File Path',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: colors.mutedForeground,
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Import File Path',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: colors.mutedForeground,
+                      ),
+                    ),
+                    if (widget.controller.onPickBackupFile != null)
+                      FButton(
+                        key: const Key('backup_pick_file_btn'),
+                        variant: FButtonVariant.outline,
+                        mainAxisSize: MainAxisSize.min,
+                        prefix: const Icon(FLucideIcons.folderOpen, size: 14),
+                        onPress: _loading ? null : _pickBackupFile,
+                        child: const Text('Choose File'),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 FTextField(

@@ -574,7 +574,7 @@ class _LyricsViewState extends State<LyricsView> {
       final plain = widget.lyrics?.plainText;
       if (plain == null || plain.isEmpty) {
         return Center(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Column(
               mainAxisSize: MainAxisSize.min,

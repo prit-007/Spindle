@@ -125,6 +125,22 @@ class _CdSpineQueuePanelState extends State<CdSpineQueuePanel> {
                       ),
                     ),
                   ),
+                  FButton.icon(
+                    key: const Key('suggest_better_songs_btn'),
+                    variant: FButtonVariant.ghost,
+                    onPress: tracks.isNotEmpty
+                        ? () => controller.suggestBetterPlaylistTracks(tracks)
+                        : null,
+                    child: const Icon(FLucideIcons.wandSparkles, size: 15),
+                  ),
+                  FButton.icon(
+                    key: const Key('smooth_sequence_queue_button'),
+                    variant: FButtonVariant.ghost,
+                    onPress: upcoming.length > 1
+                        ? controller.smoothSequenceQueue
+                        : null,
+                    child: const Icon(FLucideIcons.sparkles, size: 15),
+                  ),
                   KeyedSubtree(
                     key: const Key('queue_shuffle_upcoming_btn'),
                     child: FButton.icon(

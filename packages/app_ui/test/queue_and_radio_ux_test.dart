@@ -72,7 +72,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(openedAlbum, controller.currentTrack!.album);
 
-      // Switch to Queue tab and verify posters + shuffle/clear/more controls.
+      // Switch to Queue tab and verify posters + shuffle/clear controls.
       await tester.tap(find.text('Queue'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('queue_poster_0')), findsOneWidget);
@@ -81,7 +81,6 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const Key('queue_clear_upcoming_btn')), findsOneWidget);
-      expect(find.byKey(const Key('queue_item_more_0')), findsOneWidget);
     },
   );
 
@@ -151,10 +150,8 @@ void main() {
       tester.view.physicalSize = const Size(760, 360);
       await tester.pumpWidget(_wrap(NowPlayingView(controller: controller)));
       await tester.pump(const Duration(milliseconds: 200));
-      expect(
-        find.byKey(const Key('now_playing_compact_landscape_deck')),
-        findsOneWidget,
-      );
+      expect(find.byType(CinemaLyricStage), findsOneWidget);
+      expect(find.byType(JewelCaseDiscStage), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -252,15 +249,10 @@ void main() {
       await tester.pumpWidget(_wrap(NowPlayingView(controller: controller)));
       await tester.pump(const Duration(milliseconds: 200));
 
-      final pageView = find.byKey(const Key('artwork_page_view'));
-      expect(pageView, findsOneWidget);
+      final discStage = find.byType(JewelCaseDiscStage);
+      expect(discStage, findsOneWidget);
 
-      final headerCol = tester.widget<Column>(
-        find.byKey(const Key('now_playing_track_header')),
-      );
-      expect(headerCol.crossAxisAlignment, CrossAxisAlignment.center);
-
-      await tester.fling(pageView, const Offset(-320, 0), 1000);
+      await tester.fling(discStage, const Offset(-320, 0), 1000);
       await tester.pumpAndSettle();
 
       expect(controller.currentTrack!.id, isNot(firstId));
