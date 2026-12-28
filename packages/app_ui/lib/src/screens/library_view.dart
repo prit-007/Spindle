@@ -55,6 +55,7 @@ class _LibraryViewState extends State<LibraryView> {
   final Map<String, GlobalKey> _sectionKeys = <String, GlobalKey>{};
   String? _activeSectionLabel;
   bool _compactRows = false;
+  bool _offlineOnly = false;
   String? _selectedArtistFilter;
 
   String _sectionLabelForTrack(Track track) {
@@ -268,7 +269,7 @@ class _LibraryViewState extends State<LibraryView> {
     final selectedKey = _selectedArtistFilter == null
         ? null
         : MultiArtistParser.canonicalKey(_selectedArtistFilter!);
-    final filteredTracks = selectedKey == null
+    final artistFiltered = selectedKey == null
         ? tracks
         : tracks
               .where(
@@ -277,6 +278,11 @@ class _LibraryViewState extends State<LibraryView> {
                 ).any((a) => MultiArtistParser.canonicalKey(a) == selectedKey),
               )
               .toList(growable: false);
+    final filteredTracks = _offlineOnly
+        ? artistFiltered
+              .where((t) => t.sourceId == 'local')
+              .toList(growable: false)
+        : artistFiltered;
 
     final showSectionHeaders =
         widget.controller.librarySortMode != LibrarySortMode.recentlyAdded;
@@ -687,6 +693,20 @@ class _LibraryViewState extends State<LibraryView> {
             _tabChip('Artists', _LibraryTab.artists),
             _tabChip('Folders', _LibraryTab.folders),
             _tabChip('Playlists', _LibraryTab.playlists),
+            FButton(
+              key: const Key('library_offline_filter_pill'),
+              size: FButtonSizeVariant.xs,
+              mainAxisSize: MainAxisSize.min,
+              variant: _offlineOnly
+                  ? FButtonVariant.primary
+                  : FButtonVariant.outline,
+              prefix: Icon(
+                _offlineOnly ? FLucideIcons.circleCheck : FLucideIcons.wifiOff,
+                size: 12,
+              ),
+              onPress: () => setState(() => _offlineOnly = !_offlineOnly),
+              child: const Text('Offline Ready'),
+            ),
           ],
         ),
         Wrap(
@@ -1369,6 +1389,44 @@ class _LibraryViewState extends State<LibraryView> {
                             variant: FBadgeVariant.secondary,
                             child: Text(track.sourceId.toUpperCase()),
                           ),
+                          if (!track.isLiveStream) ...[
+                            const SizedBox(width: 4),
+                            Builder(
+                              builder: (context) {
+                                final dlProg = widget.controller
+                                    .downloadProgressFor(track.id);
+                                final isDl = widget.controller
+                                    .isTrackDownloaded(track.id);
+                                if (dlProg != null) {
+                                  return Text(
+                                    '${(dlProg * 100).round()}%',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  );
+                                }
+                                return FButton.icon(
+                                  key: Key('library_download_${track.id}'),
+                                  variant: FButtonVariant.ghost,
+                                  size: FButtonSizeVariant.xs,
+                                  onPress: isDl
+                                      ? null
+                                      : () => unawaited(
+                                          widget.controller.downloadTrack(
+                                            track,
+                                          ),
+                                        ),
+                                  child: Icon(
+                                    isDl
+                                        ? FLucideIcons.circleCheck
+                                        : FLucideIcons.download,
+                                    size: 15,
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
                         ],
                         if (isCurrent) ...[
                           const SizedBox(width: 6),

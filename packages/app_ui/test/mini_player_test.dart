@@ -138,4 +138,145 @@ void main() {
       expect(find.text('Aurora'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'mobile MiniPlayer disc uses transparent CD spindle hole and polycarbonate hub ring matching JewelCaseDiscStage',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final controller = PlayerController(tracks: PlayerController.demoLibrary);
+      addTearDown(controller.dispose);
+      await controller.playLibraryTrack(0);
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(_wrap(MiniPlayer(controller: controller)));
+      await tester.pumpAndSettle();
+
+      final disc = find.byKey(const Key('mini_player_disc_tap'));
+      expect(disc, findsOneWidget);
+      expect(
+        find.descendant(of: disc, matching: find.byType(ClipPath)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: disc, matching: find.byType(CustomPaint)),
+        findsAtLeastNWidgets(1),
+      );
+      expect(
+        find.byKey(const Key('mini_player_disc_progress_ring')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'slow horizontal drag past threshold skips track and snaps pill back',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final controller = PlayerController(tracks: PlayerController.demoLibrary);
+      addTearDown(controller.dispose);
+      await controller.playLibraryTrack(0);
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(_wrap(MiniPlayer(controller: controller)));
+      await tester.pumpAndSettle();
+
+      final miniPlayer = find.byKey(const Key('mini_player'));
+      await tester.drag(miniPlayer, const Offset(-80, 0));
+      await tester.pumpAndSettle();
+      expect(controller.currentTrack?.title, 'Paper Light');
+
+      await tester.drag(miniPlayer, const Offset(80, 0));
+      await tester.pumpAndSettle();
+      expect(controller.currentTrack?.title, 'Night Drive');
+    },
+  );
+
+  testWidgets(
+    'desktop MiniPlayer shares CD spindle disc + progress ring with mobile and shows live lyrics',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const syncedLyrics = LyricsPayload(
+        source: 'lrclib',
+        lines: [
+          LyricLine(start: Duration.zero, text: 'Desktop live lyric line'),
+          LyricLine(start: Duration(seconds: 10), text: 'Next chorus'),
+        ],
+      );
+      var lyricsToggled = false;
+      final controller = PlayerController(
+        tracks: PlayerController.demoLibrary,
+        onSearchLyricsOnline: (_, _, _) async => syncedLyrics,
+      );
+      addTearDown(controller.dispose);
+      await controller.playLibraryTrack(0);
+      await controller.searchLyricsOnline('Night Drive');
+
+      await tester.pumpWidget(
+        _wrap(
+          MiniPlayer(
+            controller: controller,
+            onToggleLyrics: () => lyricsToggled = true,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      final disc = find.byKey(const Key('mini_player_disc_tap'));
+      expect(disc, findsOneWidget);
+      expect(
+        find.byKey(const Key('mini_player_disc_progress_ring')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('mini_player_live_lyric')), findsOneWidget);
+      expect(find.text('Desktop live lyric line'), findsOneWidget);
+
+      final lyricsBtn = find.byKey(const Key('desktop_lyrics_toggle_btn'));
+      expect(lyricsBtn, findsOneWidget);
+      await tester.tap(lyricsBtn);
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(lyricsToggled, isTrue);
+    },
+  );
+
+  testWidgets(
+    'mobile MiniPlayer displays live active lyric line when synced lyrics exist',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const syncedLyrics = LyricsPayload(
+        source: 'lrclib',
+        lines: [
+          LyricLine(start: Duration.zero, text: 'Mobile live lyric line'),
+        ],
+      );
+      final controller = PlayerController(
+        tracks: PlayerController.demoLibrary,
+        onSearchLyricsOnline: (_, _, _) async => syncedLyrics,
+      );
+      addTearDown(controller.dispose);
+      await controller.playLibraryTrack(0);
+      await controller.searchLyricsOnline('Night Drive');
+
+      await tester.pumpWidget(_wrap(MiniPlayer(controller: controller)));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.byKey(const Key('mini_player_live_lyric')), findsOneWidget);
+      expect(find.text('Mobile live lyric line'), findsOneWidget);
+    },
+  );
 }

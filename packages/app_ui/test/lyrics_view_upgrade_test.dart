@@ -1,6 +1,10 @@
+import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/theme/studio_dark_theme.dart';
+import 'package:app_ui/src/widgets/desktop_inspector.dart';
+import 'package:app_ui/src/widgets/jewel_case_disc_stage.dart';
 import 'package:app_ui/src/widgets/lyrics_share_dialog.dart';
 import 'package:app_ui/src/widgets/lyrics_view.dart';
+import 'package:app_ui/src/widgets/morphing_squircle_indicator.dart';
 import 'package:app_ui/src/widgets/studio_skeleton.dart';
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/widgets.dart';
@@ -134,4 +138,123 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(LyricsShareDialog), findsNothing);
   });
+
+  testWidgets(
+    'LyricsView shows interactive lyrics_music_progresser with timestamps and seeks on tap',
+    (tester) async {
+      Duration? soughtTo;
+      await tester.pumpWidget(
+        _wrap(
+          LyricsView(
+            lyrics: _lyrics,
+            position: const Duration(seconds: 4),
+            trackDuration: const Duration(seconds: 20),
+            onSeekToLine: (pos) => soughtTo = pos,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      final progresser = find.byKey(const Key('lyrics_music_progresser'));
+      expect(progresser, findsOneWidget);
+      expect(find.text('00:04'), findsOneWidget);
+      expect(find.text('00:20'), findsOneWidget);
+
+      final bar = find.byKey(const Key('lyrics_music_progresser_bar'));
+      expect(bar, findsOneWidget);
+      await tester.tap(bar);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(soughtTo, isNotNull);
+      expect(soughtTo!.inSeconds, inInclusiveRange(8, 12));
+    },
+  );
+
+  testWidgets(
+    'MorphingSquircleIndicator renders progress ring when progress is provided',
+    (tester) async {
+      await tester.pumpWidget(
+        _wrap(
+          const Center(
+            child: MorphingSquircleIndicator(size: 32, progress: 0.5),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(
+        find.byKey(const Key('morphing_squircle_progress_ring')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'DesktopInspector shows lyrical video header, music progresser, and updates live with playbackListenable',
+    (tester) async {
+      const syncedLyrics = LyricsPayload(
+        source: 'lrclib',
+        lines: [
+          LyricLine(start: Duration(seconds: 1), text: 'Opening line'),
+          LyricLine(start: Duration(seconds: 6), text: 'Chorus drops now'),
+        ],
+      );
+      final controller = PlayerController(
+        onSearchLyricsOnline: (_, _, _) async => syncedLyrics,
+      );
+      addTearDown(controller.dispose);
+      await controller.playLibraryTrack(0);
+      await controller.searchLyricsOnline('Night Drive');
+
+      await tester.pumpWidget(
+        _wrap(
+          SizedBox(
+            width: 340,
+            height: 700,
+            child: DesktopInspector(controller: controller),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(
+        find.byKey(const Key('desktop_lyrics_hero_header')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('lyrics_music_progresser')), findsOneWidget);
+
+      await controller.seek(const Duration(seconds: 7));
+      await tester.pump(const Duration(milliseconds: 150));
+
+      expect(
+        find.ancestor(
+          of: find.text('Chorus drops now'),
+          matching: find.byType(KaraokeSquircle),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'JewelCaseDiscStage renders animated tonearm pin on the revolving disc',
+    (tester) async {
+      await tester.pumpWidget(
+        _wrap(
+          Center(
+            child: JewelCaseDiscStage(
+              trackId: 't1',
+              artworkUri: null,
+              size: 240,
+              isPlaying: true,
+              accentColor: const Color(0xFF4F8CFF),
+              backInlay: const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.byKey(const Key('jewel_case_tonearm_pin')), findsOneWidget);
+    },
+  );
 }

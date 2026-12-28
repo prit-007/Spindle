@@ -6,10 +6,12 @@ import 'package:material_ui/material_ui.dart' show MaterialPageRoute;
 
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/screens/for_you_view.dart';
+import 'package:app_ui/src/screens/history_view.dart';
 import 'package:app_ui/src/screens/listening_rewind_view.dart';
 import 'package:app_ui/src/widgets/audio_equalizer_bars.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/reachability_pull_down.dart';
+import 'package:app_ui/src/widgets/save_offline_button.dart';
 import 'package:app_ui/src/widgets/section_morph_route.dart';
 import 'package:app_ui/src/widgets/studio_skeleton.dart';
 import 'package:app_ui/src/widgets/track_action_sheet.dart';
@@ -182,7 +184,7 @@ class _HomeViewState extends State<HomeView> {
                     const SizedBox(height: 10),
                     _suggestedShelf(context, aiPicks.take(10).toList()),
                   ],
-                  if (suggested.isNotEmpty) ...[
+                  if (suggested.isNotEmpty && !widget.controller.isOffline) ...[
                     const SizedBox(height: 20),
                     _sectionLabel(context, 'Suggested Online'),
                     const SizedBox(height: 10),
@@ -258,6 +260,21 @@ class _HomeViewState extends State<HomeView> {
             ),
           ),
           FButton.icon(
+            key: const Key('home_offline_toggle'),
+            variant: widget.controller.isOffline
+                ? FButtonVariant.primary
+                : FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: () =>
+                widget.controller.setOffline(!widget.controller.isOffline),
+            child: Icon(
+              widget.controller.isOffline
+                  ? FLucideIcons.wifiOff
+                  : FLucideIcons.wifi,
+              size: 18,
+            ),
+          ),
+          FButton.icon(
             key: const Key('home_shuffle_all_btn'),
             variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.sm,
@@ -278,6 +295,23 @@ class _HomeViewState extends State<HomeView> {
               );
             },
             child: const Icon(FLucideIcons.chartColumn, size: 18),
+          ),
+          FButton.icon(
+            key: const Key('home_history_btn'),
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => HistoryView(
+                    controller: widget.controller,
+                    onOpenAlbum: widget.onOpenAlbum,
+                  ),
+                ),
+              );
+            },
+            child: const Icon(FLucideIcons.history, size: 18),
           ),
           FButton.icon(
             key: const Key('home_radio_btn'),
@@ -627,78 +661,87 @@ class _HomeViewState extends State<HomeView> {
             ? MetadataCleaner.clean(track.album!)
             : null;
         final subtitle = album != null ? '$artist • $album' : artist;
-        return Padding(
-          key: Key('home_recent_added_${track.id}'),
-          padding: const EdgeInsets.symmetric(horizontal: 2),
-          child: Row(
-            children: [
-              TrackArtwork(
-                uri: widget.controller.resolvedArtworkUri(track),
-                thumbnailUri: widget.controller.resolvedThumbnailUri(track),
-                size: 46,
-                borderRadius: 8,
-                colorSeed: track.album ?? track.artist,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => widget.controller.playTrack(track),
-                  onLongPress: () => showTrackActionSheet(
-                    context,
-                    controller: widget.controller,
-                    track: track,
-                    onOpenAlbum: widget.onOpenAlbum,
-                  ),
-                  onSecondaryTapUp: (_) => showTrackActionSheet(
-                    context,
-                    controller: widget.controller,
-                    track: track,
-                    onOpenAlbum: widget.onOpenAlbum,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        MetadataCleaner.clean(track.title),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
+        return RepaintBoundary(
+          child: Padding(
+            key: Key('home_recent_added_${track.id}'),
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Row(
+              children: [
+                TrackArtwork(
+                  uri: widget.controller.resolvedArtworkUri(track),
+                  thumbnailUri: widget.controller.resolvedThumbnailUri(track),
+                  size: 46,
+                  borderRadius: 8,
+                  colorSeed: track.album ?? track.artist,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => widget.controller.playTrack(track),
+                    onLongPress: () => showTrackActionSheet(
+                      context,
+                      controller: widget.controller,
+                      track: track,
+                      onOpenAlbum: widget.onOpenAlbum,
+                    ),
+                    onSecondaryTapUp: (_) => showTrackActionSheet(
+                      context,
+                      controller: widget.controller,
+                      track: track,
+                      onOpenAlbum: widget.onOpenAlbum,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          MetadataCleaner.clean(track.title),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: colors.mutedForeground,
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colors.mutedForeground,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              SizedBox(
-                width: 48,
-                height: 48,
-                child: FButton.icon(
-                  variant: FButtonVariant.ghost,
-                  size: FButtonSizeVariant.xs,
-                  onPress: () => showTrackActionSheet(
-                    context,
+                if (track.sourceId != 'local' && !track.isLiveStream) ...[
+                  TrackDownloadIconButton(
+                    buttonKey: Key('home_download_${track.id}'),
                     controller: widget.controller,
                     track: track,
-                    onOpenAlbum: widget.onOpenAlbum,
                   ),
-                  child: const Icon(FLucideIcons.ellipsis, size: 16),
+                ],
+                SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: FButton.icon(
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.xs,
+                    onPress: () => showTrackActionSheet(
+                      context,
+                      controller: widget.controller,
+                      track: track,
+                      onOpenAlbum: widget.onOpenAlbum,
+                    ),
+                    child: const Icon(FLucideIcons.ellipsis, size: 16),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },

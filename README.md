@@ -20,9 +20,17 @@ Just your music, wherever you are.
   loudness normalization, limiter, and playback speed controls.
 - **Lyrics** — Synced lyrics with word-level highlighting, fetched from
   embedded tags, sidecar files, or LRCLIB (with your consent).
-- **Sources & plugins** — Connect OpenSubsonic/Navidrome, WebDAV/Nextcloud,
-  Internet Archive, Audius, Radio Browser, and more through a secure plugin
-  sandbox.
+- **Sources & plugins** — Connect YouTube Music, OpenSubsonic/Navidrome, WebDAV/Nextcloud,
+  Internet Archive, Audius, Radio Browser, SomaFM, and Mornye `.mplug` plugins
+  through a secure plugin sandbox.
+- **Full-metadata offline downloads** — Save online tracks, albums, artists,
+  playlists, and live radio matches directly to your device with cover art,
+  sidecar `.lrc` lyrics, and local library indexing.
+- **Hybrid online + offline AI recommendations** — On-device `LocalAiTrainer`
+  and audio embeddings power auto-queue and radio mixes across local files,
+  online plugin streams, or both.
+- **Live radio frequencies** — Tune internet radio stations with live `ICY`
+  metadata, 1-tap track lookup, and offline saving.
 - **Smart playlists** — Rule-based playlists that update automatically as your
   library changes.
 - **Sleep timer** — Stop playback after a set time or at the end of the track.

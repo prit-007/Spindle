@@ -950,6 +950,18 @@ class _CurrentStreamCard extends StatelessWidget {
   final Track track;
   final ValueChanged<String>? onFindTrack;
 
+  Future<void> _saveIcyMatchOffline(String query) async {
+    final search = controller.onSearchPlugins;
+    if (search == null) return;
+    final matches = await search(query);
+    final candidate = matches
+        .where((t) => !t.isLiveStream && t.sourceId != 'local')
+        .firstOrNull;
+    if (candidate != null) {
+      await controller.downloadTrack(candidate);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
@@ -1017,6 +1029,18 @@ class _CurrentStreamCard extends StatelessWidget {
                     child: const Text('Find Track'),
                   ),
                 ],
+                if (icyText != 'LIVE STREAM' &&
+                    controller.onSearchPlugins != null &&
+                    controller.onDownloadTrack != null) ...[
+                  const SizedBox(width: 6),
+                  FButton(
+                    key: const Key('radio_save_icy_btn'),
+                    size: FButtonSizeVariant.xs,
+                    variant: FButtonVariant.outline,
+                    onPress: () => _saveIcyMatchOffline(icyText),
+                    child: const Text('Save Track'),
+                  ),
+                ],
                 const SizedBox(width: 6),
                 FButton.icon(
                   variant: FButtonVariant.ghost,
@@ -1074,6 +1098,18 @@ class _CurrentStreamCard extends StatelessWidget {
                     onPress: () => onFindTrack!(icyText),
                     child: const Text('Find Track'),
                   ),
+                if (icyText != 'LIVE STREAM' &&
+                    controller.onSearchPlugins != null &&
+                    controller.onDownloadTrack != null) ...[
+                  const SizedBox(width: 6),
+                  FButton(
+                    key: const Key('radio_save_icy_btn'),
+                    size: FButtonSizeVariant.xs,
+                    variant: FButtonVariant.outline,
+                    onPress: () => _saveIcyMatchOffline(icyText),
+                    child: const Text('Save Track'),
+                  ),
+                ],
               ],
             ),
             const SizedBox(height: 10),

@@ -1,6 +1,7 @@
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/widgets/audio_equalizer_bars.dart';
 import 'package:app_ui/src/widgets/marquee_text.dart';
+import 'package:app_ui/src/widgets/save_offline_button.dart';
 import 'package:app_ui/src/widgets/studio_mood_painter.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
 import 'package:core_domain/core_domain.dart';
@@ -286,6 +287,13 @@ class _ArtistViewState extends State<ArtistView> {
                                               controller.playTracks(shuffled);
                                             },
                                       child: const Text('Shuffle'),
+                                    ),
+                                    SaveOfflineBatchButton(
+                                      buttonKey: const Key(
+                                        'artist_download_all_btn',
+                                      ),
+                                      controller: controller,
+                                      tracks: tracks,
                                     ),
                                   ],
                                 ),

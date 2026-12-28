@@ -303,13 +303,25 @@ final class PlaybackCoordinator {
     }
     var target = tracks[index];
     if (target.uri == null && trackRefresher != null) {
-      final refreshed = await trackRefresher!(target);
-      if (refreshed != null && refreshed.uri != null) {
-        final updated = List<Track>.of(tracks);
-        updated[index] = refreshed;
-        queue.setQueue(updated, startIndex: index);
-        tracks = queue.snapshot.tracks;
-        target = tracks[index];
+      try {
+        final refreshed = await trackRefresher!(target);
+        if (refreshed != null && refreshed.uri != null) {
+          final updated = List<Track>.of(tracks);
+          updated[index] = refreshed;
+          queue.setQueue(updated, startIndex: index);
+          tracks = queue.snapshot.tracks;
+          target = tracks[index];
+        }
+      } on Object catch (error) {
+        onRecoveryWarning?.call('Could not resolve "${target.title}": $error');
+        for (var nextIdx = index + 1; nextIdx < tracks.length; nextIdx++) {
+          final candidate = tracks[nextIdx];
+          if (candidate.uri != null) {
+            await _resolveAndLoadQueueAt(nextIdx, updateCursor: true);
+            return;
+          }
+        }
+        return;
       }
     }
     if (target.uri == null) {

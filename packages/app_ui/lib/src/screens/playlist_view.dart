@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart' show AlertDialog, showDialog;
 
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
+import 'package:app_ui/src/widgets/save_offline_button.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
 
 /// Playlist detail view: play/shuffle, ordered track list with reorder,
@@ -309,6 +310,11 @@ class _PlaylistViewState extends State<PlaylistView> {
                           }
                         : null,
                     child: const Text('Shuffle'),
+                  ),
+                  SaveOfflineBatchButton(
+                    buttonKey: const Key('playlist_download_all_btn'),
+                    controller: controller,
+                    tracks: playlist.tracks,
                   ),
                   if (_editMode)
                     FButton.icon(

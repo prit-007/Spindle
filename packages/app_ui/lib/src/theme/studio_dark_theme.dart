@@ -1,6 +1,22 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
+/// Unified Metrolist-grade surface, spacing, and radius tokens across all
+/// screens and sheets in `app_ui`.
+abstract final class StudioTokens {
+  static const Color canvas = Color(0xFF0A0B0E);
+  static const Color surface = Color(0xFF13151A);
+  static const Color elevated = Color(0xFF1B1E26);
+  static const Color border = Color(0xFF242832);
+
+  static const double cardRadius = 12.0;
+  static const double thumbRadius = 8.0;
+  static const double pillRadius = 999.0;
+  static const double pageGutter = 16.0;
+  static const double headerHeight = 56.0;
+  static const double rowExtent = 64.0;
+}
+
 /// Visual theme presets for the music player.
 enum PlayerThemePreset {
   /// Metrolist-inspired dark OLED studio theme.

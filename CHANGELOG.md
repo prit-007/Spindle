@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-27
+
+### Added
+- **Unified Mobile & Desktop `MiniPlayer` + Live Lyrics**: Shared CD spindle disc with circular progress ring (`_MiniCdDisc`), horizontal swipe-to-skip with spring snap-back, live synced lyric line (`_MiniPlayerLiveLyric`) on both mobile and desktop, and a 1-click desktop lyrics drawer toggle (`desktop_lyrics_toggle_btn`)
+- **Animated Turntable Tonearm Pin & Calm Spin**: `JewelCaseDiscStage` now features an animated tonearm pin (`_TonearmPinPainter`) that swings onto the revolving disc when playing and a calm `12s` revolution speed
+- **Lyrics Music Progresser & Gap Countdown Ring**: `LyricsView` adds an interactive `_LyricsMusicProgresser` seek bar with tabular timestamps, `MorphingSquircleIndicator` renders a live circular countdown ring during instrumental breaks, and `DesktopInspector` displays a lyrical-video track header bound to `playbackListenable`
+- **Full-Metadata Mornye Plugin Offline Downloads**: Save tracks, albums, artists, and playlists offline (`SaveOfflineBatchButton`, `TrackDownloadIconButton`, `SearchView`, `TrackActionSheet`, `ItemContextMenu`, `NowPlayingView`, `RadioScreen` ICY `Save Track`) with audio, local cover art, sidecar `.lrc` lyrics, and Drift SQLite library persistence
+- **Hybrid Online + Offline AI Auto-Queue & Offline Mode**: `PlayerController.maybeAutoFillQueue()` blends local `LocalAiTrainer` recommendations with online Mornye plugin recommendations when online and stays strictly offline when `isOffline` is enabled; `LibraryView` adds an **Offline Ready** filter pill and `HomeView` adds a 1-tap Offline Mode toggle
+- **YouTube Cipher & HLS Playback**: Added `YouTubeCipherSolver` and `ANDROID_MUSIC` / `TVHTML5_SIMPLY_EMBEDDED_PLAYER` / `hlsManifestUrl` fallback in `YtMusicPlugin`, plus `PlaybackCoordinator` Smart Replace failover skip-to-next-playable handling
+- **Metrolist Feature Ports**: Added `HistoryView`, `PodcastView`, `KeyboardShortcutsOverlay` (`F1`), `EqProfileDialog` (CRUD EQ profiles), `DeviceConnectSheet`, and desktop `ItemContextMenu`
+- **Architecture & Product Blueprint**: Added [docs/architecture/VISION_AND_METROLIST_BLUEPRINT.md](docs/architecture/VISION_AND_METROLIST_BLUEPRINT.md)
+
 ## [1.3.0] - 2026-12-24
 
 ### Added

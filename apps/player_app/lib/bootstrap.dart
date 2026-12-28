@@ -496,6 +496,119 @@ Future<void> main() async {
       );
       return result;
     },
+    onDownloadTrack: (track, onProgress) async {
+      final resolved = await pluginHost.resolveWithFailover(track);
+      final uri = resolved.uri;
+      final downloadsDir = Directory(
+        '${supportDir.path}${Platform.pathSeparator}downloads',
+      );
+      if (!downloadsDir.existsSync()) {
+        downloadsDir.createSync(recursive: true);
+      }
+      final safeId = track.id.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+      final rawExt = (track.format ?? 'm4a').toLowerCase().trim();
+      final ext = RegExp(r'^[a-z0-9]{2,5}$').hasMatch(rawExt) ? rawExt : 'm4a';
+      final outFile = File(
+        '${downloadsDir.path}${Platform.pathSeparator}$safeId.$ext',
+      );
+      if (uri.scheme == 'file') {
+        await File(uri.toFilePath()).copy(outFile.path);
+        onProgress(1.0);
+      } else {
+        final client = HttpClient();
+        try {
+          final request = await client.getUrl(uri);
+          final response = await request.close();
+          if (response.statusCode < 200 || response.statusCode >= 300) {
+            throw HttpException(
+              'HTTP ${response.statusCode} downloading ${track.title}',
+              uri: uri,
+            );
+          }
+          final total = response.contentLength;
+          var received = 0;
+          final sink = outFile.openWrite();
+          try {
+            await for (final chunk in response) {
+              sink.add(chunk);
+              received += chunk.length;
+              if (total > 0) {
+                onProgress((received / total).clamp(0.0, 1.0));
+              }
+            }
+          } finally {
+            await sink.close();
+          }
+          onProgress(1.0);
+        } finally {
+          client.close(force: true);
+        }
+      }
+      Uri? localArtworkUri = track.artworkUri;
+      Uri? localThumbUri = track.thumbnailUri;
+      final remoteArt = track.artworkUri ?? track.thumbnailUri;
+      if (remoteArt != null &&
+          (remoteArt.scheme == 'http' || remoteArt.scheme == 'https')) {
+        try {
+          final coversDir = Directory(
+            '${downloadsDir.path}${Platform.pathSeparator}covers',
+          );
+          if (!coversDir.existsSync()) {
+            coversDir.createSync(recursive: true);
+          }
+          final coverFile = File(
+            '${coversDir.path}${Platform.pathSeparator}$safeId.jpg',
+          );
+          final artClient = HttpClient();
+          try {
+            final artReq = await artClient.getUrl(remoteArt);
+            final artRes = await artReq.close();
+            if (artRes.statusCode >= 200 && artRes.statusCode < 300) {
+              final artSink = coverFile.openWrite();
+              try {
+                await artRes.forEach(artSink.add);
+              } finally {
+                await artSink.close();
+              }
+              localArtworkUri = Uri.file(coverFile.path);
+              localThumbUri = Uri.file(coverFile.path);
+            }
+          } finally {
+            artClient.close(force: true);
+          }
+        } catch (error) {
+          logger.warning('Download: cover art save skipped: $error');
+        }
+      }
+      final savedTrack = track.copyWith(
+        sourceId: 'local',
+        uri: Uri.file(outFile.path),
+        artworkUri: localArtworkUri,
+        thumbnailUri: localThumbUri,
+      );
+      try {
+        final lyrics = await lyricsWaterfall.fetch(track);
+        if (lyrics != null && lyrics.lines.isNotEmpty) {
+          final lrcFile = File(
+            '${downloadsDir.path}${Platform.pathSeparator}$safeId.lrc',
+          );
+          final buf = StringBuffer();
+          for (final line in lyrics.lines) {
+            final mm = line.start.inMinutes.toString().padLeft(2, '0');
+            final ss = (line.start.inSeconds % 60).toString().padLeft(2, '0');
+            final cc = ((line.start.inMilliseconds % 1000) ~/ 10)
+                .toString()
+                .padLeft(2, '0');
+            buf.writeln('[$mm:$ss.$cc]${line.text}');
+          }
+          await lrcFile.writeAsString(buf.toString());
+        }
+      } catch (error) {
+        logger.warning('Download: sidecar lyrics save skipped: $error');
+      }
+      await libraryRepository.upsertTracks([savedTrack]);
+      return savedTrack;
+    },
     onInstallCatalogPlugin: (item) async {
       final downloadUrl = item.downloadUrl;
       if (downloadUrl == null) {

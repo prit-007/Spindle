@@ -157,6 +157,125 @@ class _LyricsSquircleLoaderState extends State<LyricsSquircleLoader>
   }
 }
 
+class _LyricsMusicProgresser extends StatelessWidget {
+  const _LyricsMusicProgresser({
+    required this.positionListenable,
+    required this.duration,
+    required this.accentColor,
+    required this.borderColor,
+    required this.mutedColor,
+    this.onSeek,
+  });
+
+  final ValueListenable<Duration> positionListenable;
+  final Duration duration;
+  final Color accentColor;
+  final Color borderColor;
+  final Color mutedColor;
+  final ValueChanged<Duration>? onSeek;
+
+  static String _fmt(Duration d) {
+    final total = d.inSeconds.clamp(0, 359999);
+    final m = (total ~/ 60).toString().padLeft(2, '0');
+    final s = (total % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  void _seekFromLocalX(double dx, double width) {
+    if (onSeek == null || width <= 0 || duration.inMilliseconds <= 0) return;
+    final fraction = (dx / width).clamp(0.0, 1.0);
+    onSeek!(
+      Duration(milliseconds: (duration.inMilliseconds * fraction).round()),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final totalMs = duration.inMilliseconds;
+    if (totalMs <= 0) return const SizedBox.shrink();
+
+    return ValueListenableBuilder<Duration>(
+      valueListenable: positionListenable,
+      builder: (context, pos, _) {
+        final clampedMs = pos.inMilliseconds.clamp(0, totalMs);
+        final fraction = (clampedMs / totalMs).clamp(0.0, 1.0);
+
+        return Padding(
+          key: const Key('lyrics_music_progresser'),
+          padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+          child: Row(
+            children: [
+              Text(
+                _fmt(Duration(milliseconds: clampedMs)),
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: mutedColor,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    return GestureDetector(
+                      key: const Key('lyrics_music_progresser_bar'),
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: (d) => _seekFromLocalX(
+                        d.localPosition.dx,
+                        constraints.maxWidth,
+                      ),
+                      onHorizontalDragUpdate: (d) => _seekFromLocalX(
+                        d.localPosition.dx,
+                        constraints.maxWidth,
+                      ),
+                      child: SizedBox(
+                        height: 22,
+                        child: Center(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(999),
+                            child: SizedBox(
+                              height: 4,
+                              width: double.infinity,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  ColoredBox(
+                                    color: borderColor.withValues(alpha: 0.55),
+                                  ),
+                                  FractionallySizedBox(
+                                    alignment: Alignment.centerLeft,
+                                    widthFactor: fraction,
+                                    child: ColoredBox(color: accentColor),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                _fmt(duration),
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: mutedColor,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// A smooth continuous-corner (superellipse) container that highlights the
 /// active karaoke line with the theme primary — or, when built without a
 /// [child], the legacy small Metrolist-style dot that pulses on the active
@@ -1002,6 +1121,16 @@ class _LyricsViewState extends State<LyricsView> {
                 ),
               ),
             ),
+            if (widget.trackDuration != null &&
+                widget.trackDuration! > Duration.zero)
+              _LyricsMusicProgresser(
+                positionListenable: _livePositionNotifier,
+                duration: widget.trackDuration!,
+                accentColor: colors.primary,
+                borderColor: colors.border,
+                mutedColor: colors.mutedForeground,
+                onSeek: widget.onSeekToLine,
+              ),
             if (showOffset) _offsetBar(colors),
           ],
         ),
@@ -1350,6 +1479,7 @@ class _InstrumentalCountdownBar extends StatelessWidget {
                   size: 28,
                   color: accentColor,
                   isCountdown: isFinalCountdown,
+                  progress: progress,
                 ),
                 const SizedBox(width: 12),
               ],

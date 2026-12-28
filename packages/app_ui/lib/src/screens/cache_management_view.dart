@@ -225,6 +225,56 @@ class _CacheManagementViewState extends State<CacheManagementView> {
           ),
           const SizedBox(height: 16),
 
+          ListenableBuilder(
+            listenable: widget.controller,
+            builder: (context, _) {
+              final savedCount = widget.controller.downloadedTrackCount;
+              final activeCount = widget.controller.activeDownloadsCount;
+              final failedCount = widget.controller.failedDownloadsCount;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: FCard(
+                  key: const Key('cache_offline_downloads_card'),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      children: [
+                        const Icon(FLucideIcons.hardDriveDownload, size: 18),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Offline Downloads',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                [
+                                  '$savedCount offline',
+                                  if (activeCount > 0) '$activeCount active',
+                                  if (failedCount > 0) '$failedCount failed',
+                                ].join(' • '),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: colors.mutedForeground,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+
           if (widget.controller.freeStorageBytes != null &&
               widget.controller.freeStorageBytes! < 1024 * 1024 * 1024) ...[
             FAlert(

@@ -266,4 +266,41 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'shows inline active lyric preview when synced lyrics exist and tapping opens lyrics, plus connected action bar',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 890);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const syncedLyrics = LyricsPayload(
+        source: 'lrclib',
+        lines: [
+          LyricLine(start: Duration.zero, text: 'First glowing line'),
+          LyricLine(start: Duration(seconds: 10), text: 'Second chorus line'),
+        ],
+      );
+
+      final controller = PlayerController(
+        onSearchLyricsOnline: (_, _, _) async => syncedLyrics,
+      );
+      addTearDown(controller.dispose);
+      await controller.playLibraryTrack(0);
+      await controller.searchLyricsOnline('Night Drive');
+
+      await tester.pumpWidget(_wrap(NowPlayingView(controller: controller)));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('np_connected_bar')), findsOneWidget);
+      final inlineLyric = find.byKey(const Key('np_inline_active_lyric'));
+      expect(inlineLyric, findsOneWidget);
+      expect(find.text('First glowing line'), findsOneWidget);
+
+      await tester.tap(inlineLyric);
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.byType(LyricsView), findsOneWidget);
+    },
+  );
 }
