@@ -450,6 +450,7 @@ Future<void> main() async {
       '${supportDir.path}${Platform.pathSeparator}audio_preload',
     ),
     resolveStream: pluginHost.resolveWithFailover,
+    shouldPreload: () async => !controller.isOffline,
   );
 
   controller = PlayerController(
@@ -1200,6 +1201,13 @@ Future<void> main() async {
   // Defer heavy I/O, AudioService registration, queue restore, lyrics fetch,
   // and directory scanning until after the first frame so Android does not
   // skip frames on the main thread during cold start.
+  coordinator.queue.changes.listen((snap) {
+    final idx = snap.currentIndex;
+    if (idx < 0 || idx + 1 >= snap.tracks.length) return;
+    final upcoming = snap.tracks.skip(idx + 1).take(2).toList(growable: false);
+    if (upcoming.isEmpty) return;
+    unawaited(audioPreloadCache.preloadUpcoming(upcoming, maxTracks: 2));
+  });
   unawaited(
     _initializeBackground(
       coordinator: coordinator,
