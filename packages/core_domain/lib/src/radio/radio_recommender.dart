@@ -18,12 +18,20 @@ final class RadioRecommender {
   final DateTime Function() _now;
 
   /// Produces up to [limit] recommended tracks from [candidates] seeded by [seed].
+  ///
+  /// Uses a 3-signal ranker:
+  /// 1. Session co-occurrence / transition graph ([transitionCounts]).
+  /// 2. Acoustic embedding similarity ([embeddings]) + duration continuity.
+  /// 3. Session-aware negative feedback ([earlySkippedTrackIds], [penalizedArtists]).
   Future<List<Track>> recommend({
     required Track seed,
     required List<Track> candidates,
     required Set<String> queuedTrackIds,
     required List<PlayHistoryEntry> recentHistory,
     Set<String> excludedTrackIds = const {},
+    Set<String> earlySkippedTrackIds = const {},
+    Set<String> penalizedArtists = const {},
+    Map<String, int> transitionCounts = const {},
     Map<String, List<double>> embeddings = const {},
     int limit = 20,
   }) async {
@@ -36,6 +44,7 @@ final class RadioRecommender {
       seed.id,
       ...queuedTrackIds,
       ...excludedTrackIds,
+      ...earlySkippedTrackIds,
     };
     final playCounts = <String, int>{};
 
@@ -49,7 +58,11 @@ final class RadioRecommender {
     final seedArtist = seed.artist.trim().toLowerCase();
     final seedGenre = seed.genre?.trim().toLowerCase();
     final seedYear = seed.year;
+    final seedDurationMs = seed.duration.inMilliseconds;
     final seedEmbedding = embeddings[seed.id];
+    final normalizedPenalizedArtists = <String>{
+      for (final a in penalizedArtists) a.trim().toLowerCase(),
+    };
 
     final scored = <({Track track, double score})>[];
     final seenIds = <String>{};
@@ -60,10 +73,22 @@ final class RadioRecommender {
       }
 
       var score = 0.0;
-      if (candidate.artist.trim().toLowerCase() == seedArtist &&
-          seedArtist != 'unknown artist') {
+      final candArtist = candidate.artist.trim().toLowerCase();
+
+      // Signal 1: Session/playlist transition co-occurrence.
+      final transitions = transitionCounts[candidate.id] ?? 0;
+      if (transitions > 0) {
+        score += (transitions * 2.5).clamp(0.0, 10.0);
+      }
+
+      // Artist & genre affinity.
+      if (candArtist == seedArtist && seedArtist != 'unknown artist') {
         score += 5.0;
       }
+      if (normalizedPenalizedArtists.contains(candArtist)) {
+        score -= 6.0;
+      }
+
       final candGenre = candidate.genre?.trim().toLowerCase();
       if (seedGenre != null &&
           seedGenre.isNotEmpty &&
@@ -86,6 +111,8 @@ final class RadioRecommender {
       if (plays > 0) {
         score += (plays * 0.5).clamp(0.0, 3.0);
       }
+
+      // Signal 2: Acoustic embedding similarity + duration continuity.
       final candEmbedding = embeddings[candidate.id];
       if (seedEmbedding != null && candEmbedding != null) {
         final sim = EmbeddingRepository.cosineSimilarity(
@@ -93,9 +120,19 @@ final class RadioRecommender {
           candEmbedding,
         );
         if (sim > 0) {
-          score += sim * 4.0;
+          score += sim * 4.5;
         }
       }
+      final candDurationMs = candidate.duration.inMilliseconds;
+      if (seedDurationMs > 0 && candDurationMs > 0) {
+        final ratio = seedDurationMs > candDurationMs
+            ? seedDurationMs / candDurationMs
+            : candDurationMs / seedDurationMs;
+        if (ratio > 3.0) {
+          score -= 1.0;
+        }
+      }
+
       scored.add((track: candidate, score: score));
     }
 

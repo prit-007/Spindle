@@ -142,22 +142,46 @@ class EditorialColorBackdrop extends StatefulWidget {
   final Offset parallax;
   final VoidCallback? onBuildForTest;
 
+  static const String ambientMeshShaderAsset =
+      'packages/app_ui/shaders/ambient_mesh.frag';
+
   @override
   State<EditorialColorBackdrop> createState() => _EditorialColorBackdropState();
 }
 
-class _EditorialColorBackdropState extends State<EditorialColorBackdrop> {
+class _EditorialColorBackdropState extends State<EditorialColorBackdrop>
+    with SingleTickerProviderStateMixin {
   static ui.Image? _grainImage;
   static Future<ui.Image?>? _grainFuture;
+  static ui.FragmentProgram? _shaderProgram;
+  static Future<ui.FragmentProgram?>? _shaderFuture;
 
   late EditorialColorPalette _palette;
+  late final AnimationController _meshController;
 
   @override
   void initState() {
     super.initState();
+    _meshController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 24),
+    );
     _palette = EditorialColorPalette.fromSeedSync(widget.seedColor);
     _resolvePalette();
     _ensureGrainImage();
+    _ensureShaderProgram();
+  }
+
+  @override
+  void dispose() {
+    _meshController.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncMeshTicker();
   }
 
   @override
@@ -186,6 +210,39 @@ class _EditorialColorBackdropState extends State<EditorialColorBackdrop> {
       if (mounted) setState(() {});
       return img;
     });
+  }
+
+  void _ensureShaderProgram() {
+    if (_shaderProgram != null) return;
+    _shaderFuture ??= _loadShaderProgram().then((program) {
+      _shaderProgram = program;
+      if (mounted) {
+        _syncMeshTicker();
+        setState(() {});
+      }
+      return program;
+    });
+  }
+
+  static Future<ui.FragmentProgram?> _loadShaderProgram() async {
+    try {
+      return await ui.FragmentProgram.fromAsset(
+        EditorialColorBackdrop.ambientMeshShaderAsset,
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  void _syncMeshTicker() {
+    final disableAnim = MediaQuery.disableAnimationsOf(context);
+    final tickerEnabled = TickerMode.valuesOf(context).enabled;
+    final shouldRun = _shaderProgram != null && !disableAnim && tickerEnabled;
+    if (shouldRun && !_meshController.isAnimating) {
+      _meshController.repeat();
+    } else if (!shouldRun && _meshController.isAnimating) {
+      _meshController.stop();
+    }
   }
 
   static Future<ui.Image?> _generateGrainTile() async {
@@ -242,15 +299,22 @@ class _EditorialColorBackdropState extends State<EditorialColorBackdrop> {
             curve: Curves.easeOutCubic,
             builder: (context, animatedBloom, _) {
               final bloom = animatedBloom ?? _palette.bloomColor;
-              return CustomPaint(
-                painter: _CardstockBackdropPainter(
-                  baseColor: base,
-                  bloomColor: bloom,
-                  grainImage: _grainImage,
-                  watermarkText: watermarkText,
-                  parallax: effectiveParallax,
-                ),
-                child: const SizedBox.expand(),
+              return AnimatedBuilder(
+                animation: _meshController,
+                builder: (context, _) {
+                  return CustomPaint(
+                    painter: _CardstockBackdropPainter(
+                      baseColor: base,
+                      bloomColor: bloom,
+                      grainImage: _grainImage,
+                      watermarkText: watermarkText,
+                      parallax: effectiveParallax,
+                      shaderProgram: _shaderProgram,
+                      shaderTime: _meshController.value,
+                    ),
+                    child: const SizedBox.expand(),
+                  );
+                },
               );
             },
           );
@@ -267,6 +331,8 @@ class _CardstockBackdropPainter extends CustomPainter {
     required this.grainImage,
     required this.watermarkText,
     required this.parallax,
+    required this.shaderProgram,
+    required this.shaderTime,
   });
 
   final Color baseColor;
@@ -274,35 +340,51 @@ class _CardstockBackdropPainter extends CustomPainter {
   final ui.Image? grainImage;
   final String watermarkText;
   final Offset parallax;
+  final ui.FragmentProgram? shaderProgram;
+  final double shaderTime;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final rect = Offset.zero & size;
 
-    // 1. Matte dark gradient base
-    canvas.drawRect(rect, Paint()..color = baseColor);
+    if (shaderProgram != null) {
+      final shader = shaderProgram!.fragmentShader();
+      final deepAnchor = Color.lerp(baseColor, const Color(0xFF06070A), 0.45)!;
+      final warmAnchor = Color.lerp(bloomColor, baseColor, 0.35)!;
+      shader.setFloat(0, size.width);
+      shader.setFloat(1, size.height);
+      shader.setFloat(2, shaderTime);
+      _setColor(shader, 3, baseColor);
+      _setColor(shader, 7, bloomColor.withValues(alpha: 0.78));
+      _setColor(shader, 11, deepAnchor);
+      _setColor(shader, 15, warmAnchor);
+      canvas.drawRect(rect, Paint()..shader = shader);
+    } else {
+      // 1. Matte dark gradient base
+      canvas.drawRect(rect, Paint()..color = baseColor);
 
-    // 2. Editorial color-field radial bloom
-    final bloomCenter = Offset(
-      size.width * 0.62 + parallax.dx * 10,
-      size.height * 0.34 + parallax.dy * 10,
-    );
-    final bloomRadius = math.max(size.width, size.height) * 0.72;
-    canvas.drawCircle(
-      bloomCenter,
-      bloomRadius,
-      Paint()
-        ..shader =
-            RadialGradient(
-              colors: [
-                bloomColor.withValues(alpha: 0.42),
-                bloomColor.withValues(alpha: 0.0),
-              ],
-            ).createShader(
-              Rect.fromCircle(center: bloomCenter, radius: bloomRadius),
-            ),
-    );
+      // 2. Editorial color-field radial bloom
+      final bloomCenter = Offset(
+        size.width * 0.62 + parallax.dx * 10,
+        size.height * 0.34 + parallax.dy * 10,
+      );
+      final bloomRadius = math.max(size.width, size.height) * 0.72;
+      canvas.drawCircle(
+        bloomCenter,
+        bloomRadius,
+        Paint()
+          ..shader =
+              RadialGradient(
+                colors: [
+                  bloomColor.withValues(alpha: 0.42),
+                  bloomColor.withValues(alpha: 0.0),
+                ],
+              ).createShader(
+                Rect.fromCircle(center: bloomCenter, radius: bloomRadius),
+              ),
+      );
+    }
 
     // 3. Macro ghost track watermark
     if (watermarkText.isNotEmpty) {
@@ -345,11 +427,20 @@ class _CardstockBackdropPainter extends CustomPainter {
     }
   }
 
+  static void _setColor(ui.FragmentShader shader, int index, Color color) {
+    shader.setFloat(index, color.r);
+    shader.setFloat(index + 1, color.g);
+    shader.setFloat(index + 2, color.b);
+    shader.setFloat(index + 3, color.a);
+  }
+
   @override
   bool shouldRepaint(covariant _CardstockBackdropPainter oldDelegate) =>
       oldDelegate.baseColor != baseColor ||
       oldDelegate.bloomColor != bloomColor ||
       oldDelegate.grainImage != grainImage ||
       oldDelegate.watermarkText != watermarkText ||
-      oldDelegate.parallax != parallax;
+      oldDelegate.parallax != parallax ||
+      oldDelegate.shaderProgram != shaderProgram ||
+      oldDelegate.shaderTime != shaderTime;
 }

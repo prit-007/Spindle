@@ -166,4 +166,21 @@ void main() {
     final loaded = (await repo.allTracks()).single;
     expect(loaded.duration, const Duration(seconds: 5));
   });
+
+  test(
+    'updateTrackPalette persists dominantColor and secondaryColor',
+    () async {
+      await repo.upsertTracks([sampleTrack('t1')]);
+
+      await repo.updateTrackPalette(
+        't1',
+        0xFF1A2B3C,
+        secondaryColor: 0xFF4D5E6F,
+      );
+
+      final loaded = (await repo.allTracks()).single;
+      expect(loaded.dominantColor, 0xFF1A2B3C);
+      expect(loaded.secondaryColor, 0xFF4D5E6F);
+    },
+  );
 }

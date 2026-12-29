@@ -226,7 +226,10 @@ class _CacheManagementViewState extends State<CacheManagementView> {
           const SizedBox(height: 16),
 
           ListenableBuilder(
-            listenable: widget.controller,
+            listenable: Listenable.merge([
+              widget.controller.settingsListenable,
+              widget.controller.libraryListenable,
+            ]),
             builder: (context, _) {
               final savedCount = widget.controller.downloadedTrackCount;
               final activeCount = widget.controller.activeDownloadsCount;

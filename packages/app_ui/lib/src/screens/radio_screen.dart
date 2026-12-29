@@ -98,7 +98,11 @@ class _RadioScreenState extends State<RadioScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: widget.controller,
+      listenable: Listenable.merge([
+        widget.controller.trackListenable,
+        widget.controller.isPlayingListenable,
+        widget.controller.libraryListenable,
+      ]),
       builder: (context, _) {
         final liveTracks = widget.controller.libraryTracks
             .where((t) => t.isLiveStream)

@@ -154,4 +154,205 @@ void main() {
     expect(copilot.flaggedWeakTracks.map((t) => t.id), contains('a0'));
     expect(copilot.suggestions, isNotEmpty);
   });
+
+  test('LocalAiTrainer supports warmStartFromHistory, classifyListenProgress, and 30-day decay', () {
+    expect(
+      LocalAiTrainer.classifyListenProgress(
+        listened: const Duration(seconds: 180),
+        total: const Duration(seconds: 200),
+        completed: false,
+      ),
+      InteractionType.complete,
+    );
+    expect(
+      LocalAiTrainer.classifyListenProgress(
+        listened: const Duration(seconds: 10),
+        total: const Duration(seconds: 200),
+        completed: false,
+      ),
+      InteractionType.skipEarly,
+    );
+    expect(
+      LocalAiTrainer.classifyListenProgress(
+        listened: const Duration(seconds: 165),
+        total: const Duration(seconds: 200),
+        completed: false,
+      ),
+      InteractionType.partial,
+    );
+
+    final trainer = LocalAiTrainer();
+    final warmEmb = _vec(tempo: 0.7, rms: 0.8);
+    trainer.warmStartFromHistory([
+      (
+        embedding: warmEmb,
+        hourOfDay: 22,
+        dayOfWeek: 5,
+        completed: true,
+        isLiked: true,
+        inPlaylist: false,
+      ),
+    ]);
+    expect(trainer.trainedEventCount, greaterThan(0));
+
+    final ctx = AiContext.fromHour(22, dayOfWeek: 5);
+    final beforeDecay = trainer.predictAffinity(
+      warmEmb,
+      ctx,
+      includeExploration: false,
+    );
+    trainer.applyTimeDecay(elapsed: const Duration(days: 30));
+    final afterDecay = trainer.predictAffinity(
+      warmEmb,
+      ctx,
+      includeExploration: false,
+    );
+    expect(afterDecay, lessThan(beforeDecay));
+
+    trainer.explorationAlpha = 0.45;
+    final roundTrip = LocalAiTrainer.fromJson(trainer.toJson());
+    expect(roundTrip.explorationAlpha, closeTo(0.45, 1e-6));
+  });
+
+  test('LocalAiTrainer learns in 1 interaction via entity posteriors and session momentum', () {
+    final trainer = LocalAiTrainer();
+    final ctx = AiContext.fromHour(21, dayOfWeek: 5);
+    final likeEmb = _vec(tempo: 0.25, rms: 0.35);
+    final skipEmb = _vec(tempo: 0.90, rms: 0.95);
+
+    trainer.recordTrackFeedback(
+      event: const InteractionEvent(
+        trackId: 't_like',
+        type: InteractionType.like,
+        hourOfDay: 21,
+        dayOfWeek: 5,
+      ),
+      embedding: likeEmb,
+      artist: 'A.R. Rahman',
+      album: 'Roja',
+      genre: 'Soundtrack',
+    );
+    trainer.recordTrackFeedback(
+      event: const InteractionEvent(
+        trackId: 't_skip',
+        type: InteractionType.skipEarly,
+        hourOfDay: 21,
+        dayOfWeek: 5,
+      ),
+      embedding: skipEmb,
+      artist: 'Noise Band',
+      album: 'Loud',
+      genre: 'Noise',
+    );
+
+    final sameVibeScore = trainer.scoreTrack(
+      trackId: 't_next_rahman',
+      embedding: _vec(tempo: 0.27, rms: 0.36),
+      ctx: ctx,
+      artist: 'A.R. Rahman',
+      album: 'Bombay',
+      genre: 'Soundtrack',
+    );
+    final skippedVibeScore = trainer.scoreTrack(
+      trackId: 't_next_noise',
+      embedding: _vec(tempo: 0.88, rms: 0.92),
+      ctx: ctx,
+      artist: 'Noise Band',
+      album: 'Loud',
+      genre: 'Noise',
+    );
+
+    expect(sameVibeScore, greaterThan(skippedVibeScore + 0.5));
+
+    final roundTrip = LocalAiTrainer.fromJson(trainer.toJson());
+    expect(
+      roundTrip.scoreTrack(
+        trackId: 't_next_rahman',
+        embedding: _vec(tempo: 0.27, rms: 0.36),
+        ctx: ctx,
+        artist: 'A.R. Rahman',
+        album: 'Bombay',
+        genre: 'Soundtrack',
+      ),
+      closeTo(sameVibeScore, 1e-6),
+    );
+  });
+
+  test(
+    'PlaylistCurator.recommendAlbums ranks albums with artist diversity',
+    () {
+      const curator = PlaylistCurator();
+      final tracks = [
+        const Track(
+          id: 'a1',
+          title: 'R1',
+          artist: 'A.R. Rahman',
+          album: 'Roja',
+        ),
+        const Track(
+          id: 'a2',
+          title: 'R2',
+          artist: 'A.R. Rahman',
+          album: 'Roja',
+        ),
+        const Track(
+          id: 'b1',
+          title: 'B1',
+          artist: 'A.R. Rahman',
+          album: 'Bombay',
+        ),
+        const Track(
+          id: 'b2',
+          title: 'B2',
+          artist: 'A.R. Rahman',
+          album: 'Bombay',
+        ),
+        const Track(
+          id: 'c1',
+          title: 'C1',
+          artist: 'A.R. Rahman',
+          album: 'Dil Se',
+        ),
+        const Track(
+          id: 'c2',
+          title: 'C2',
+          artist: 'A.R. Rahman',
+          album: 'Dil Se',
+        ),
+        const Track(
+          id: 'n1',
+          title: 'N1',
+          artist: 'Nils Frahm',
+          album: 'Spaces',
+        ),
+        const Track(
+          id: 'n2',
+          title: 'N2',
+          artist: 'Nils Frahm',
+          album: 'Spaces',
+        ),
+      ];
+      final scores = {
+        'a1': 0.95,
+        'a2': 0.90,
+        'b1': 0.88,
+        'b2': 0.85,
+        'c1': 0.82,
+        'c2': 0.80,
+        'n1': 0.78,
+        'n2': 0.76,
+      };
+
+      final albums = curator.recommendAlbums(
+        library: tracks,
+        trackAffinityScores: scores,
+        playedTrackIds: const {'a1'},
+        limit: 3,
+      );
+      expect(albums.length, 3);
+      expect(albums.first.albumTitle, 'Roja');
+      // Artist diversity cap (max 2 per artist) ensures Nils Frahm's Spaces appears.
+      expect(albums.map((a) => a.albumTitle), contains('Spaces'));
+    },
+  );
 }

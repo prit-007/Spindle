@@ -41,7 +41,7 @@ class _PluginsViewState extends State<PluginsView> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: controller,
+      listenable: controller.pluginsListenable,
       builder: (context, _) {
         final plugins = controller.plugins;
         final repos = controller.pluginRepositories;
@@ -438,8 +438,13 @@ class _PluginsViewState extends State<PluginsView> {
         mainAxisExtent: 176,
       ),
       itemCount: entries.length,
-      itemBuilder: (context, index) =>
-          _pluginCard(context, entries[index].manifest, entries[index].enabled),
+      itemBuilder: (context, index) => RepaintBoundary(
+        child: _pluginCard(
+          context,
+          entries[index].manifest,
+          entries[index].enabled,
+        ),
+      ),
     );
   }
 
@@ -810,7 +815,9 @@ class _PluginsViewState extends State<PluginsView> {
             itemCount: filteredCatalog.length,
             itemBuilder: (context, index) {
               final item = filteredCatalog[index];
-              return _catalogCard(context, item, colors);
+              return RepaintBoundary(
+                child: _catalogCard(context, item, colors),
+              );
             },
           )
         else

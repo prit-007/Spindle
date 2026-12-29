@@ -235,6 +235,7 @@ class _CdSpineQueuePanelState extends State<CdSpineQueuePanel> {
                           itemExtent: itemExtent,
                           itemCount: upcoming.length,
                           onReorderItem: (oldIdx, newIdx) {
+                            HapticFeedback.selectionClick();
                             controller.moveQueueItem(
                               upcomingStart + oldIdx,
                               upcomingStart + newIdx,

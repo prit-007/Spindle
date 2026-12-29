@@ -101,6 +101,22 @@ final class DriftLibraryRepository implements LibraryRepository {
       TracksCompanion(durationMs: Value(ms)),
     );
   }
+
+  @override
+  Future<void> updateTrackPalette(
+    String trackId,
+    int dominantColor, {
+    int? secondaryColor,
+  }) async {
+    await (db.update(db.tracks)..where((t) => t.id.equals(trackId))).write(
+      TracksCompanion(
+        dominantColor: Value(dominantColor),
+        secondaryColor: secondaryColor == null
+            ? const Value.absent()
+            : Value(secondaryColor),
+      ),
+    );
+  }
 }
 
 String escapeFtsQuery(String query) {

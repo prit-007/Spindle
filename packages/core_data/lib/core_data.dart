@@ -1,4 +1,5 @@
 export 'src/ai_state_repository.dart';
+export 'src/audio_preload_cache.dart';
 export 'src/background_embedding_indexer.dart';
 export 'src/database.dart';
 export 'src/device_dsp_repository.dart';

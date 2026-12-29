@@ -89,6 +89,9 @@ final class _NoopEngine implements AudioEngine {
   Future<void> setVolume(double volume) async {}
 
   @override
+  Future<void> prepareNextSource(AudioSourceItem item) async {}
+
+  @override
   Future<void> skipToNext({
     bool automatic = true,
     RepeatMode repeatMode = RepeatMode.off,

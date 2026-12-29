@@ -8,6 +8,7 @@ import 'package:app_ui/src/widgets/layout_editor_sheet.dart';
 import 'package:app_ui/src/widgets/library_folders_dialog.dart';
 import 'package:app_ui/src/widgets/studio_mood_painter.dart';
 import 'package:app_ui/src/widgets/studio_page_route.dart';
+import 'package:core_domain/core_domain.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
@@ -29,7 +30,7 @@ class SettingsSubpageScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: controller,
+      listenable: controller.settingsListenable,
       builder: (context, _) {
         final colors = context.theme.colors;
         final accent = controller.activeAccentColor(colors.primary);
@@ -216,13 +217,73 @@ class PlaybackSettingsPage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        EqPanel(
-          profile: dsp,
-          selectedPreset: controller.selectedPreset,
-          onSelectPreset: controller.applyEqPreset,
-          onBandChanged: controller.setEqBandGain,
+        FTile(
+          prefix: const Icon(FLucideIcons.slidersVertical),
+          title: const Text('Equalizer & Parametric DSP'),
+          subtitle: const Text(
+            'Open dedicated 10-band & parametric frequency canvas',
+          ),
+          suffix: const Icon(FLucideIcons.chevronRight, size: 16),
+          onPress: () => Navigator.of(context).push(
+            StudioPageRoute<void>(
+              builder: (_) => EqualizerSettingsPage(controller: controller),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        RepaintBoundary(
+          child: EqPanel(
+            profile: dsp,
+            selectedPreset: controller.selectedPreset,
+            onSelectPreset: controller.applyEqPreset,
+            onBandChanged: controller.setEqBandGain,
+            onFrequencyChanged: controller.setEqBandFrequency,
+            onQChanged: controller.setEqBandQ,
+            onReset: () => controller.applyEqPreset(EqPreset.flat),
+          ),
         ),
       ],
+    );
+  }
+}
+
+/// Dedicated full-screen Equalizer & Parametric DSP sub-page.
+class EqualizerSettingsPage extends StatelessWidget {
+  const EqualizerSettingsPage({required this.controller, super.key});
+
+  final PlayerController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: controller.settingsListenable,
+      builder: (context, _) {
+        final dsp = controller.dspProfile;
+        return FScaffold(
+          header: FHeader.nested(
+            title: const Text('Equalizer & DSP'),
+            prefixes: [
+              FHeaderAction.back(onPress: () => Navigator.of(context).pop()),
+            ],
+          ),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 48),
+            children: [
+              RepaintBoundary(
+                child: EqPanel(
+                  profile: dsp,
+                  selectedPreset: controller.selectedPreset,
+                  onSelectPreset: controller.applyEqPreset,
+                  onBandChanged: controller.setEqBandGain,
+                  onFrequencyChanged: controller.setEqBandFrequency,
+                  onQChanged: controller.setEqBandQ,
+                  onReset: () => controller.applyEqPreset(EqPreset.flat),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

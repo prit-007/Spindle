@@ -11,6 +11,7 @@ class AdaptiveWavingProgressBar extends StatefulWidget {
     required this.progress,
     required this.isPlaying,
     required this.accentColor,
+    this.isBuffering = false,
     this.axis,
     this.trackColor,
     this.onSeekFraction,
@@ -19,6 +20,7 @@ class AdaptiveWavingProgressBar extends StatefulWidget {
 
   final double progress;
   final bool isPlaying;
+  final bool isBuffering;
   final Color accentColor;
   final Axis? axis;
   final Color? trackColor;
@@ -45,14 +47,16 @@ class _AdaptiveWavingProgressBarState extends State<AdaptiveWavingProgressBar>
   @override
   void didUpdateWidget(covariant AdaptiveWavingProgressBar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.isPlaying != widget.isPlaying) {
+    if (oldWidget.isPlaying != widget.isPlaying ||
+        oldWidget.isBuffering != widget.isBuffering) {
       _syncAnimation();
     }
   }
 
   void _syncAnimation() {
     final disabled = MediaQuery.disableAnimationsOf(context);
-    if (widget.isPlaying && !disabled) {
+    final active = widget.isPlaying && !widget.isBuffering && !disabled;
+    if (active) {
       if (!_phaseController.isAnimating) {
         _phaseController.repeat();
       }
@@ -115,7 +119,7 @@ class _AdaptiveWavingProgressBarState extends State<AdaptiveWavingProgressBar>
                   axis: effectiveAxis,
                   progress: widget.progress.clamp(0.0, 1.0),
                   phase: _phaseController.value * math.pi * 2,
-                  isPlaying: widget.isPlaying,
+                  isPlaying: widget.isPlaying && !widget.isBuffering,
                   accentColor: widget.accentColor,
                   trackColor: trackColor,
                 ),
@@ -163,7 +167,7 @@ class _AdaptiveWavingPainter extends CustomPainter {
 
     final dotPaint = Paint()..color = accentColor;
 
-    final amp = isPlaying ? 4.2 : 2.2;
+    final amp = isPlaying ? 4.2 : 0.0;
     const steps = 64;
 
     if (axis == Axis.horizontal) {
@@ -240,7 +244,7 @@ class _AdaptiveWavingPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _AdaptiveWavingPainter oldDelegate) =>
       oldDelegate.axis != axis ||
-      oldDelegate.progress != progress ||
+      (oldDelegate.progress - progress).abs() * 200.0 >= 0.5 ||
       oldDelegate.phase != phase ||
       oldDelegate.isPlaying != isPlaying ||
       oldDelegate.accentColor != accentColor ||

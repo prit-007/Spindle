@@ -60,7 +60,10 @@ class _ArtistViewState extends State<ArtistView> {
     final artistName = widget.artistName;
     final tracks = widget.tracks;
     return ListenableBuilder(
-      listenable: controller,
+      listenable: Listenable.merge([
+        controller.trackListenable,
+        controller.libraryListenable,
+      ]),
       builder: (context, _) {
         final accent = controller.activeAccentColor(colors.primary);
         final albums = <String, List<Track>>{};
@@ -162,8 +165,12 @@ class _ArtistViewState extends State<ArtistView> {
                                                           tracks.first,
                                                         )
                                                   : null),
-                                          size: 82,
-                                          borderRadius: 41,
+                                          size:
+                                              (MediaQuery.sizeOf(context)
+                                                          .width *
+                                                      0.18)
+                                                  .clamp(76.0, 118.0),
+                                          borderRadius: 59,
                                           colorSeed: artistName,
                                         ),
                                       ),

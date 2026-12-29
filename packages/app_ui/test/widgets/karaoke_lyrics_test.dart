@@ -194,4 +194,52 @@ void main() {
       expect(find.byKey(const Key('lyrics_focus_mode_btn')), findsNothing);
     },
   );
+
+  testWidgets(
+    'KaraokeLyricLine caches TextPainter layouts across position ticks',
+    (tester) async {
+      KaraokeLyricLine.debugResetLayoutCache();
+      final pos = ValueNotifier<Duration>(const Duration(milliseconds: 1100));
+      addTearDown(pos.dispose);
+
+      const line = LyricLine(
+        start: Duration(seconds: 1),
+        end: Duration(seconds: 5),
+        text: 'Hello world',
+        words: [
+          LyricWord(
+            start: Duration(seconds: 1),
+            end: Duration(seconds: 3),
+            text: 'Hello',
+          ),
+          LyricWord(
+            start: Duration(seconds: 3),
+            end: Duration(seconds: 5),
+            text: 'world',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _wrap(
+          KaraokeLyricLine(
+            line: line,
+            isActive: true,
+            positionListenable: pos,
+            fontSize: 22,
+            displayMode: LyricsDisplayMode.original,
+          ),
+        ),
+      );
+      await tester.pump();
+      final initialLayouts = KaraokeLyricLine.debugLayoutCount;
+      expect(initialLayouts, greaterThan(0));
+
+      for (var i = 1; i <= 30; i++) {
+        pos.value = Duration(milliseconds: 1100 + i * 60);
+        await tester.pump();
+      }
+      expect(KaraokeLyricLine.debugLayoutCount, initialLayouts);
+    },
+  );
 }

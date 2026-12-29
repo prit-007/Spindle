@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:app_ui/src/logging/app_logger.dart';
+import 'package:app_ui/src/theme/studio_motion.dart';
 import 'package:app_ui/src/widgets/audio_equalizer_bars.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/karaoke_lyric_line.dart';
@@ -26,7 +27,8 @@ import 'package:forui/forui.dart';
 class LyricsView extends StatefulWidget {
   const LyricsView({
     required this.lyrics,
-    required this.position,
+    this.position = Duration.zero,
+    this.positionListenable,
     this.onSeekToLine,
     this.isLoading = false,
     this.offset = Duration.zero,
@@ -48,6 +50,7 @@ class LyricsView extends StatefulWidget {
 
   final LyricsPayload? lyrics;
   final Duration position;
+  final ValueListenable<Duration>? positionListenable;
   final Duration? trackDuration;
   final ValueChanged<Duration>? onSeekToLine;
   final VoidCallback? onFetchOnline;
@@ -414,9 +417,11 @@ class _KaraokeSquircleState extends State<KaraokeSquircle>
   }
 }
 
-class _LyricsViewState extends State<LyricsView> {
+class _LyricsViewState extends State<LyricsView>
+    with SingleTickerProviderStateMixin {
   final ScrollController _scrollController = ScrollController();
   int _lastActiveIndex = -1;
+  int _staggerDirection = 1;
   final Map<int, GlobalKey> _lineKeys = <int, GlobalKey>{};
   bool _manualScrollPaused = false;
   bool _showSyncControls = false;
@@ -425,11 +430,24 @@ class _LyricsViewState extends State<LyricsView> {
   int? _verseActionIndex;
   late final ValueNotifier<Duration> _livePositionNotifier =
       ValueNotifier<Duration>(_effectivePosition);
+  late final AnimationController _staggerController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+    value: 1.0,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    widget.positionListenable?.addListener(_onExternalPositionChanged);
+  }
 
   @override
   void dispose() {
+    widget.positionListenable?.removeListener(_onExternalPositionChanged);
     _resumeAutoFollowTimer?.cancel();
     _offsetRepeatTimer?.cancel();
+    _staggerController.dispose();
     _livePositionNotifier.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -457,8 +475,8 @@ class _LyricsViewState extends State<LyricsView> {
         ctx,
         duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
-            : const Duration(milliseconds: 450),
-        curve: Curves.easeInOutCubic,
+            : const Duration(milliseconds: 420),
+        curve: StudioMotion.fastEffectsCurve,
         alignment: 0.38,
       );
     }
@@ -498,8 +516,44 @@ class _LyricsViewState extends State<LyricsView> {
   }
 
   Duration get _effectivePosition {
-    final shifted = widget.position + widget.offset;
+    final base = widget.positionListenable?.value ?? widget.position;
+    final shifted = base + widget.offset;
     return shifted < Duration.zero ? Duration.zero : shifted;
+  }
+
+  void _onExternalPositionChanged() {
+    if (!mounted) return;
+    _livePositionNotifier.value = _effectivePosition;
+    final lines = widget.lyrics?.lines ?? const <LyricLine>[];
+    final activeIndex = _activeLineIndex(lines);
+    if (activeIndex != _lastActiveIndex && activeIndex >= 0) {
+      setState(() {
+        _syncActiveLineIndex(lines, activeIndex);
+      });
+    }
+  }
+
+  void _syncActiveLineIndex(List<LyricLine> lines, int activeIndex) {
+    _staggerDirection = activeIndex >= _lastActiveIndex ? 1 : -1;
+    _lastActiveIndex = activeIndex;
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      _staggerController.forward(from: 0.0);
+    } else {
+      _staggerController.value = 1.0;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _scrollToActiveLine(activeIndex);
+      if (activeIndex < lines.length) {
+        unawaited(
+          SemanticsService.sendAnnouncement(
+            View.of(context),
+            _lineDisplayText(lines[activeIndex]),
+            Directionality.of(context),
+          ),
+        );
+      }
+    });
   }
 
   /// Resolves the text shown for [line] under the current display mode; also
@@ -530,6 +584,10 @@ class _LyricsViewState extends State<LyricsView> {
   @override
   void didUpdateWidget(LyricsView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.positionListenable != widget.positionListenable) {
+      oldWidget.positionListenable?.removeListener(_onExternalPositionChanged);
+      widget.positionListenable?.addListener(_onExternalPositionChanged);
+    }
     _livePositionNotifier.value = _effectivePosition;
     final lines = widget.lyrics?.lines ?? const <LyricLine>[];
     // Evict stale line keys for indices beyond the current line count so the
@@ -537,21 +595,7 @@ class _LyricsViewState extends State<LyricsView> {
     _lineKeys.removeWhere((index, _) => index >= lines.length);
     final activeIndex = _activeLineIndex(lines);
     if (activeIndex != _lastActiveIndex && activeIndex >= 0) {
-      _lastActiveIndex = activeIndex;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        _scrollToActiveLine(activeIndex);
-        final lines = widget.lyrics?.lines;
-        if (lines != null && activeIndex < lines.length) {
-          unawaited(
-            SemanticsService.sendAnnouncement(
-              View.of(context),
-              _lineDisplayText(lines[activeIndex]),
-              Directionality.of(context),
-            ),
-          );
-        }
-      });
+      _syncActiveLineIndex(lines, activeIndex);
     }
   }
 
@@ -949,6 +993,31 @@ class _LyricsViewState extends State<LyricsView> {
                                 ),
                               );
 
+                              final distance = (index - activeIndex).abs();
+                              final staggeredLine =
+                                  (distance <= 12 &&
+                                      !MediaQuery.disableAnimationsOf(context))
+                                  ? AnimatedBuilder(
+                                      animation: _staggerController,
+                                      builder: (context, child) {
+                                        final settled =
+                                            StudioMotion.staggeredLyricProgress(
+                                              _staggerController.value,
+                                              distanceFromActive: distance,
+                                            );
+                                        final dy =
+                                            _staggerDirection *
+                                            (1.0 - settled) *
+                                            (4.0 + distance * 0.75);
+                                        return Transform.translate(
+                                          offset: Offset(0, dy),
+                                          child: child,
+                                        );
+                                      },
+                                      child: karaokeLine,
+                                    )
+                                  : karaokeLine;
+
                               return GestureDetector(
                                 behavior: HitTestBehavior.translucent,
                                 onLongPress: () {
@@ -1051,7 +1120,7 @@ class _LyricsViewState extends State<LyricsView> {
                                         mutedColor: colors.mutedForeground,
                                         showSquircle: false,
                                       ),
-                                    karaokeLine,
+                                    staggeredLine,
                                     if (inInterludeGap)
                                       _InstrumentalCountdownBar(
                                         key: ValueKey('interlude_$index'),

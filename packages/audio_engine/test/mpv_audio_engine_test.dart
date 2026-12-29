@@ -485,6 +485,54 @@ void main() {
       expect(sw.elapsedMilliseconds, greaterThanOrEqualTo(150));
     },
   );
+
+  test('standby deck warms up 15s before end even when crossfade is 0s and swaps seamlessly', () async {
+    await engine.setDspChain(const DspProfile(crossfade: Duration.zero));
+    await engine.loadQueue([
+      AudioSourceItem(trackId: 'a', uri: Uri.file('/a.flac')),
+      AudioSourceItem(
+        trackId: 'b',
+        uri: Uri.parse('https://stream.example/b.opus'),
+        isRemote: true,
+      ),
+    ], initialIndex: 0);
+    expect(playerB.openAtomicCalls, 0);
+
+    // Entering 15s pre-warm window triggers standby open even at 0s crossfade.
+    playerA.emit(
+      _playing(
+        trackId: 'a',
+        position: const Duration(seconds: 186),
+        duration: const Duration(seconds: 200),
+      ),
+    );
+    await _settle();
+
+    expect(playerB.openAtomicCalls, 1);
+    expect(playerB.openedAtomicItem?.trackId, 'b');
+    expect(playerB.openedAtomicPlay, isFalse);
+
+    await engine.skipToNext();
+    expect(playerB.played, greaterThanOrEqualTo(1));
+  });
+
+  test('equal-power crossfade uses sin/cos power curve and BPM-aware duration scaling', () {
+    expect(MpvAudioEngine.equalPowerVolumes(0.5).active, closeTo(70.71, 0.5));
+    expect(MpvAudioEngine.equalPowerVolumes(0.5).standby, closeTo(70.71, 0.5));
+
+    final matched = MpvAudioEngine.bpmAwareCrossfadeDuration(
+      base: const Duration(seconds: 4),
+      currentBpm: 120,
+      nextBpm: 122,
+    );
+    final clashed = MpvAudioEngine.bpmAwareCrossfadeDuration(
+      base: const Duration(seconds: 4),
+      currentBpm: 120,
+      nextBpm: 82,
+    );
+    expect(matched.inMilliseconds, greaterThan(4000));
+    expect(clashed.inMilliseconds, lessThan(4000));
+  });
 }
 
 final class FakeMpvPlayer implements MpvPlayer {

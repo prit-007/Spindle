@@ -50,6 +50,10 @@ abstract interface class AudioEngine {
   /// Set the playback volume in percent (`100` is unattenuated), from 0 to 1000.
   Future<void> setVolume(double volume);
 
+  /// Pre-warms the next queued item (e.g. a freshly resolved remote stream
+  /// URL) on the standby deck even when crossfade is 0s.
+  Future<void> prepareNextSource(AudioSourceItem item);
+
   /// Release native resources.
   Future<void> dispose();
 }

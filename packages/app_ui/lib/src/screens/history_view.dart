@@ -209,7 +209,10 @@ class _HistoryViewState extends State<HistoryView> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: widget.controller,
+      listenable: Listenable.merge([
+        widget.controller.libraryListenable,
+        widget.controller.trackListenable,
+      ]),
       builder: (context, _) {
         final entries = _groupedEntries(_entries);
         final colors = context.theme.colors;

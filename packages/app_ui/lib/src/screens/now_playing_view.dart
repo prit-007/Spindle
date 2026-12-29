@@ -16,6 +16,7 @@ import 'package:app_ui/src/widgets/editorial_color_backdrop.dart';
 import 'package:app_ui/src/widgets/eq_panel.dart';
 import 'package:app_ui/src/widgets/eq_profile_dialog.dart';
 import 'package:app_ui/src/widgets/jewel_case_disc_stage.dart';
+import 'package:app_ui/src/widgets/lyrics_contrast_scrim.dart';
 import 'package:app_ui/src/widgets/lyrics_view.dart';
 import 'package:app_ui/src/widgets/lyrics_provider_picker.dart';
 import 'package:app_ui/src/widgets/immersive_marquee.dart';
@@ -23,6 +24,7 @@ import 'package:app_ui/src/widgets/radio_broadcast_stage.dart';
 import 'package:app_ui/src/widgets/signal_path_graph.dart';
 import 'package:app_ui/src/widgets/signal_path_panel.dart';
 import 'package:app_ui/src/widgets/solid_play_icon.dart';
+import 'package:app_ui/src/widgets/squiggly_seekbar.dart';
 import 'package:app_ui/src/widgets/track_action_sheet.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
 import 'package:app_ui/src/widgets/up_next_queue_sheet.dart';
@@ -120,6 +122,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
   /// is NOT rebuilt every frame during the drag gesture.
   final ValueNotifier<double> _dragOffsetY = ValueNotifier<double>(0);
   String? _lastTrackId;
+  String? _prefetchedArtworkTrackId;
   int _lastQueueIndex = -1;
   Track? _dislikedPromptTrack;
   late final PageController _artPageController;
@@ -162,6 +165,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
     _artPageController = PageController(initialPage: initialPage);
     _smoothedProgress = SmoothedProgress(vsync: this);
     _smoothedProgress.addListener(_pushLyricsPosition);
+    _seekPreview.addListener(_syncSeekToLyrics);
     controller.addListener(_syncTrackPage);
     controller.playbackListenable.addListener(_syncProgress);
     _syncTrackPage();
@@ -181,9 +185,15 @@ class _NowPlayingViewState extends State<NowPlayingView>
     }
   }
 
-  /// Coalesces high-frequency playhead updates into ~12 fps lyric rebuilds.
+  void _syncSeekToLyrics() {
+    final preview = _seekPreview.value;
+    _lyricsPosition.value = preview ?? _smoothedProgress.compensatedPosition;
+  }
+
+  /// Coalesces high-frequency playhead updates into ~12 fps lyric rebuilds,
+  /// using the display-latency-compensated position.
   void _pushLyricsPosition() {
-    final next = _smoothedProgress.value;
+    final next = _smoothedProgress.compensatedPosition;
     if ((next - _lyricsPosition.value).abs() <
         const Duration(milliseconds: 80)) {
       return;
@@ -195,9 +205,10 @@ class _NowPlayingViewState extends State<NowPlayingView>
     if (building) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        if ((_smoothedProgress.value - _lyricsPosition.value).abs() >=
+        final compensated = _smoothedProgress.compensatedPosition;
+        if ((compensated - _lyricsPosition.value).abs() >=
             const Duration(milliseconds: 80)) {
-          _lyricsPosition.value = _smoothedProgress.value;
+          _lyricsPosition.value = compensated;
         }
       });
       return;
@@ -246,6 +257,25 @@ class _NowPlayingViewState extends State<NowPlayingView>
       speed: controller.dspProfile.playbackSpeed,
       isPlaying: playback.isPlaying,
     );
+    _maybePrecacheNextArtwork(playback.position, duration);
+  }
+
+  void _maybePrecacheNextArtwork(Duration position, Duration duration) {
+    if (!mounted || duration <= Duration.zero) return;
+    final remaining = duration - position;
+    if (remaining <= Duration.zero || remaining > const Duration(seconds: 6)) {
+      return;
+    }
+    final queue = controller.queue;
+    final nextIdx = queue.currentIndex + 1;
+    if (nextIdx < 0 || nextIdx >= queue.tracks.length) return;
+    final nextTrack = queue.tracks[nextIdx];
+    if (_prefetchedArtworkTrackId == nextTrack.id) return;
+    _prefetchedArtworkTrackId = nextTrack.id;
+    final artUri =
+        controller.resolvedArtworkUri(nextTrack) ??
+        controller.resolvedThumbnailUri(nextTrack);
+    unawaited(TrackArtwork.precache(context, artUri, size: 320));
   }
 
   @override
@@ -1318,7 +1348,12 @@ class _NowPlayingViewState extends State<NowPlayingView>
             mainAxisSize: MainAxisSize.min,
             children: [
               ListenableBuilder(
-                listenable: controller,
+                listenable: Listenable.merge([
+                  controller.trackListenable,
+                  controller.playbackListenable,
+                  controller.queueListenable,
+                  controller.bookmarksListenable,
+                ]),
                 builder: (context, _) {
                   final current = controller.currentTrack ?? track;
                   return _transport(
@@ -1419,7 +1454,11 @@ class _NowPlayingViewState extends State<NowPlayingView>
                   child: Center(
                     child: SingleChildScrollView(
                       child: ListenableBuilder(
-                        listenable: controller,
+                        listenable: Listenable.merge([
+                          controller.trackListenable,
+                          controller.lyricsListenable,
+                          controller.archiveMetaListenable,
+                        ]),
                         builder: (context, _) {
                           final current = controller.currentTrack ?? track;
                           return CinemaLyricStage(
@@ -1548,7 +1587,11 @@ class _NowPlayingViewState extends State<NowPlayingView>
                         child: Center(
                           child: SingleChildScrollView(
                             child: ListenableBuilder(
-                              listenable: controller,
+                              listenable: Listenable.merge([
+                                controller.trackListenable,
+                                controller.lyricsListenable,
+                                controller.archiveMetaListenable,
+                              ]),
                               builder: (context, _) {
                                 final current =
                                     controller.currentTrack ?? track;
@@ -2113,7 +2156,10 @@ class _NowPlayingViewState extends State<NowPlayingView>
       builder: (context, isLoadingSnapshot) {
         final isLoading = isLoadingSnapshot.data ?? false;
         return ListenableBuilder(
-          listenable: controller,
+          listenable: Listenable.merge([
+            controller.trackListenable,
+            controller.lyricsListenable,
+          ]),
           builder: (context, _) => Column(
             children: [
               Expanded(
@@ -2124,35 +2170,29 @@ class _NowPlayingViewState extends State<NowPlayingView>
                     horizontal: _immersiveLyrics ? 8 : 0,
                     vertical: _immersiveLyrics ? 6 : 0,
                   ),
-                  child: ListenableBuilder(
-                    listenable: Listenable.merge([
-                      _lyricsPosition,
-                      _seekPreview,
-                    ]),
-                    builder: (context, _) => LyricsView(
-                      lyrics: controller.currentLyrics,
-                      position: _seekPreview.value ?? _lyricsPosition.value,
-                      isLoading: isLoading,
-                      offset: controller.lyricOffset,
-                      onNudgeOffset: controller.nudgeLyricOffset,
-                      onResetOffset: controller.resetLyricOffset,
-                      onSeekToLine: controller.seek,
-                      onFetchOnline: controller.refreshLyrics,
-                      onSearchOnline: (title, artist) async {
-                        await controller.searchLyricsOnline(
-                          title,
-                          artist: artist,
-                        );
-                      },
-                      initialTitle: controller.currentTrack?.title,
-                      initialArtist: controller.currentTrack?.artist,
-                      logger: controller.logger,
-                      displayMode: controller.lyricsDisplayMode,
-                      textSize: _lyricsTextSize,
-                      onDisplayModeChanged: controller.setLyricsDisplayMode,
-                      onTextSizeChanged: (size) =>
-                          setState(() => _lyricsTextSize = size),
-                    ),
+                  child: LyricsView(
+                    lyrics: controller.currentLyrics,
+                    positionListenable: _lyricsPosition,
+                    isLoading: isLoading,
+                    offset: controller.lyricOffset,
+                    onNudgeOffset: controller.nudgeLyricOffset,
+                    onResetOffset: controller.resetLyricOffset,
+                    onSeekToLine: controller.seek,
+                    onFetchOnline: controller.refreshLyrics,
+                    onSearchOnline: (title, artist) async {
+                      await controller.searchLyricsOnline(
+                        title,
+                        artist: artist,
+                      );
+                    },
+                    initialTitle: controller.currentTrack?.title,
+                    initialArtist: controller.currentTrack?.artist,
+                    logger: controller.logger,
+                    displayMode: controller.lyricsDisplayMode,
+                    textSize: _lyricsTextSize,
+                    onDisplayModeChanged: controller.setLyricsDisplayMode,
+                    onTextSizeChanged: (size) =>
+                        setState(() => _lyricsTextSize = size),
                   ),
                 ),
               ),
@@ -2461,39 +2501,59 @@ class _NowPlayingViewState extends State<NowPlayingView>
                   );
                 },
               ),
-              WaveformSeekbar(
-                peaks: peaks,
-                progress: _smoothedProgress.fractionListenable.value,
-                progressListenable: _smoothedProgress.fractionListenable,
-                duration: effectiveDuration,
-                isPlaying: playback.isPlaying,
-                isBuffering: playback.status == PlaybackStatus.loading,
-                isLiveStream: track.isLiveStream,
-                abLoopStart: controller.abLoopStart,
-                abLoopEnd: controller.abLoopEnd,
-                bookmarks: controller.currentTrackBookmarks,
-                height: waveHeight,
-                color: colors.foreground.withValues(alpha: 0.25),
-                playedColor: accent,
-                onSeek: (track.isLiveStream || totalMs <= 0)
-                    ? null
-                    : (fraction) {
-                        final target = Duration(
-                          milliseconds: (totalMs * fraction).round(),
-                        );
-                        controller.logger.info(
-                          'Now Playing: seek to ${_formatDuration(target)}',
-                        );
-                        controller.seek(target);
-                      },
-                onScrubStart: (position) {
-                  controller.logger.info('Now Playing: scrub start');
-                  _seekPreview.begin(position);
-                },
-                onScrubUpdate: _seekPreview.update,
-                onScrubEnd: _seekPreview.hold,
-                onScrubCancel: (_) => _seekPreview.cancel(),
-              ),
+              if (track.sourceId != 'local' &&
+                  (track.waveformPeaks == null || track.waveformPeaks!.isEmpty))
+                SquigglySeekbar(
+                  key: const Key('now_playing_squiggly_seekbar'),
+                  progressListenable: _smoothedProgress.fractionListenable,
+                  duration: effectiveDuration,
+                  color: accent,
+                  isPlaying: playback.isPlaying,
+                  isBuffering: playback.status == PlaybackStatus.loading,
+                  seekPreview: _seekPreview,
+                  onSeek: (track.isLiveStream || totalMs <= 0)
+                      ? null
+                      : (target) {
+                          controller.logger.info(
+                            'Now Playing: seek to ${_formatDuration(target)}',
+                          );
+                          controller.seek(target);
+                        },
+                )
+              else
+                WaveformSeekbar(
+                  peaks: peaks,
+                  progress: _smoothedProgress.fractionListenable.value,
+                  progressListenable: _smoothedProgress.fractionListenable,
+                  duration: effectiveDuration,
+                  isPlaying: playback.isPlaying,
+                  isBuffering: playback.status == PlaybackStatus.loading,
+                  isLiveStream: track.isLiveStream,
+                  abLoopStart: controller.abLoopStart,
+                  abLoopEnd: controller.abLoopEnd,
+                  bookmarks: controller.currentTrackBookmarks,
+                  height: waveHeight,
+                  color: colors.foreground.withValues(alpha: 0.25),
+                  playedColor: accent,
+                  onSeek: (track.isLiveStream || totalMs <= 0)
+                      ? null
+                      : (fraction) {
+                          final target = Duration(
+                            milliseconds: (totalMs * fraction).round(),
+                          );
+                          controller.logger.info(
+                            'Now Playing: seek to ${_formatDuration(target)}',
+                          );
+                          controller.seek(target);
+                        },
+                  onScrubStart: (position) {
+                    controller.logger.info('Now Playing: scrub start');
+                    _seekPreview.begin(position);
+                  },
+                  onScrubUpdate: _seekPreview.update,
+                  onScrubEnd: _seekPreview.hold,
+                  onScrubCancel: (_) => _seekPreview.cancel(),
+                ),
               const SizedBox(height: 8),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -3003,11 +3063,24 @@ class _BackdropHostState extends State<_BackdropHost> {
 
   @override
   Widget build(BuildContext context) {
-    return EditorialColorBackdrop(
-      seedColor: _seedColor,
-      cacheKey: _cacheKey,
-      trackNumber: _trackNumber,
-      onBuildForTest: widget.onBuildForTest,
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        EditorialColorBackdrop(
+          seedColor: _seedColor,
+          cacheKey: _cacheKey,
+          trackNumber: _trackNumber,
+          onBuildForTest: widget.onBuildForTest,
+        ),
+        Positioned.fill(
+          child: LyricsContrastScrim(
+            backgroundColors: [
+              Color.lerp(const Color(0xFF0A0B0E), _seedColor, 0.28)!,
+            ],
+            foregroundColor: context.theme.colors.foreground,
+          ),
+        ),
+      ],
     );
   }
 }

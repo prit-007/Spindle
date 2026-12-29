@@ -4,7 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart'
-    show MaterialApp, MaterialPageRoute;
+    show MaterialApp, MaterialPageRoute, ThemeData;
 
 import 'package:app_ui/src/l10n/app_localizations.dart';
 import 'package:app_ui/src/logging/app_logger.dart';
@@ -51,6 +51,37 @@ class _MusicPlayerAppState extends State<MusicPlayerApp>
   late final AppErrorHandler _errorHandler;
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   Timer? _resumedWorkTimer;
+  FThemeData? _cachedTheme;
+  ThemeData? _cachedMaterialTheme;
+  bool? _cachedCompact;
+  PlayerThemePreset? _cachedPreset;
+  Color? _cachedAccent;
+
+  ({FThemeData fTheme, ThemeData materialTheme}) _resolveThemes({
+    required bool compact,
+    required PlayerThemePreset preset,
+    required Color accent,
+  }) {
+    if (_cachedTheme != null &&
+        _cachedMaterialTheme != null &&
+        _cachedCompact == compact &&
+        _cachedPreset == preset &&
+        _cachedAccent == accent) {
+      return (fTheme: _cachedTheme!, materialTheme: _cachedMaterialTheme!);
+    }
+    final fTheme = buildStudioDarkTheme(
+      touch: compact,
+      preset: preset,
+      customAccent: accent,
+    );
+    final materialTheme = fTheme.toApproximateMaterialTheme();
+    _cachedCompact = compact;
+    _cachedPreset = preset;
+    _cachedAccent = accent;
+    _cachedTheme = fTheme;
+    _cachedMaterialTheme = materialTheme;
+    return (fTheme: fTheme, materialTheme: materialTheme);
+  }
 
   void _disposeBridgeOnce() {
     if (_bridgeDisposed) return;
@@ -150,109 +181,116 @@ class _MusicPlayerAppState extends State<MusicPlayerApp>
   @override
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width < 840;
-    return ListenableBuilder(
-      listenable: _controller,
-      builder: (context, _) {
-        final baseAccent =
-            _controller.customAccentColor ??
-            (_controller.themePreset == PlayerThemePreset.walkmanRetro
-                ? const Color(0xFFF59E0B)
-                : const Color(0xFF38BDF8));
-        final targetAccent = _controller.activeAccentColor(baseAccent);
-        final disableAnimations = MediaQuery.disableAnimationsOf(context);
-        return TweenAnimationBuilder<Color?>(
-          tween: ColorTween(begin: targetAccent, end: targetAccent),
-          duration: disableAnimations
-              ? Duration.zero
-              : const Duration(milliseconds: 420),
-          curve: Curves.easeOutCubic,
-          builder: (context, animatedAccent, _) {
-            final theme = buildStudioDarkTheme(
-              touch: compact,
+    final initialAccent =
+        _controller.customAccentColor ??
+        (_controller.themePreset == PlayerThemePreset.walkmanRetro
+            ? const Color(0xFFF59E0B)
+            : const Color(0xFF38BDF8));
+    final initialThemes = _resolveThemes(
+      compact: compact,
+      preset: _controller.themePreset,
+      accent: _controller.activeAccentColor(initialAccent),
+    );
+    return MaterialApp(
+      title: 'Spindle',
+      debugShowCheckedModeBanner: false,
+      navigatorKey: _navigatorKey,
+      theme: initialThemes.materialTheme,
+      localizationsDelegates: [
+        ...FLocalizations.localizationsDelegates,
+        AppLocalizations.delegate,
+      ],
+      supportedLocales: [
+        ...FLocalizations.supportedLocales,
+        const Locale('en'),
+        const Locale('hi'),
+        const Locale('gu'),
+      ],
+      localeResolutionCallback: (locale, supportedLocales) {
+        if (locale == null) return const Locale('en');
+        for (final supported in supportedLocales) {
+          if (supported == locale) return supported;
+        }
+        for (final supported in supportedLocales) {
+          if (supported.languageCode == locale.languageCode) {
+            return supported;
+          }
+        }
+        return const Locale('en');
+      },
+      onGenerateRoute: (settings) {
+        if (settings.name == '/logs') {
+          return MaterialPageRoute<void>(
+            builder: (_) => LogsView(logger: _logger),
+            settings: settings,
+          );
+        }
+        return null;
+      },
+      builder: (context, child) {
+        final mq = MediaQuery.of(context);
+        final isCompact = mq.size.width < 840;
+        return ListenableBuilder(
+          listenable: _controller,
+          builder: (context, inner) {
+            final baseAccent =
+                _controller.customAccentColor ??
+                (_controller.themePreset == PlayerThemePreset.walkmanRetro
+                    ? const Color(0xFFF59E0B)
+                    : const Color(0xFF38BDF8));
+            final targetAccent = _controller.activeAccentColor(baseAccent);
+            final themes = _resolveThemes(
+              compact: isCompact,
               preset: _controller.themePreset,
-              customAccent: animatedAccent ?? targetAccent,
+              accent: targetAccent,
             );
-            return MaterialApp(
-              title: 'Spindle',
-              debugShowCheckedModeBanner: false,
-              navigatorKey: _navigatorKey,
-              theme: theme.toApproximateMaterialTheme(),
-              localizationsDelegates: [
-                ...FLocalizations.localizationsDelegates,
-                AppLocalizations.delegate,
-              ],
-              supportedLocales: [
-                ...FLocalizations.supportedLocales,
-                const Locale('en'),
-                const Locale('hi'),
-                const Locale('gu'),
-              ],
-              localeResolutionCallback: (locale, supportedLocales) {
-                if (locale == null) return const Locale('en');
-                for (final supported in supportedLocales) {
-                  if (supported == locale) return supported;
-                }
-                for (final supported in supportedLocales) {
-                  if (supported.languageCode == locale.languageCode) {
-                    return supported;
-                  }
-                }
-                return const Locale('en');
-              },
-              onGenerateRoute: (settings) {
-                if (settings.name == '/logs') {
-                  return MaterialPageRoute<void>(
-                    builder: (_) => LogsView(logger: _logger),
-                    settings: settings,
-                  );
-                }
-                return null;
-              },
-              builder: (context, child) {
-                final mq = MediaQuery.of(context);
-                return MediaQuery(
-                  data: mq.copyWith(
-                    disableAnimations:
-                        mq.disableAnimations || _controller.reduceMotion,
-                  ),
-                  child: FTheme(
-                    data: theme,
-                    child: child ?? const SizedBox.shrink(),
-                  ),
-                );
-              },
-              home: _controller.isFirstRun
-                  ? OnboardingView(
-                      key: const Key('onboarding_view'),
-                      onComplete: () async {
-                        await _controller.completeOnboarding();
-                      },
-                      onRequestStoragePermission: () async {
-                        // Simulated permission grant for first-run wiring.
-                        // Real platform permission handling is delegated to the
-                        // host app's storage permission flow.
-                        return StoragePermissionState.granted;
-                      },
-                      onPickFolder: () async {
-                        // Folder picking is handled by the host app's storage
-                        // access flow; returning null keeps onboarding completable
-                        // via "Skip for now".
-                        return null;
-                      },
-                      onOpenSystemSettings: () async {
-                        // Open system settings for storage permission.
-                        // Platform-specific channel handled by the host app.
-                        return;
-                      },
-                    )
-                  : AdaptiveShell(
-                      controller: _controller,
-                      onRootBack: widget.onRootBack,
-                    ),
+            return MediaQuery(
+              data: mq.copyWith(
+                disableAnimations:
+                    mq.disableAnimations || _controller.reduceMotion,
+              ),
+              child: FTheme(
+                data: themes.fTheme,
+                child: inner ?? const SizedBox.shrink(),
+              ),
             );
           },
+          child: child,
         );
       },
+      home: ListenableBuilder(
+        listenable: _controller,
+        builder: (context, _) {
+          return _controller.isFirstRun
+              ? OnboardingView(
+                  key: const Key('onboarding_view'),
+                  onComplete: () async {
+                    await _controller.completeOnboarding();
+                  },
+                  onRequestStoragePermission: () async {
+                    // Simulated permission grant for first-run wiring.
+                    // Real platform permission handling is delegated to the
+                    // host app's storage permission flow.
+                    return StoragePermissionState.granted;
+                  },
+                  onPickFolder: () async {
+                    // Folder picking is handled by the host app's storage
+                    // access flow; returning null keeps onboarding completable
+                    // via "Skip for now".
+                    return null;
+                  },
+                  onOpenSystemSettings: () async {
+                    // Open system settings for storage permission.
+                    // Platform-specific channel handled by the host app.
+                    return;
+                  },
+                )
+              : AdaptiveShell(
+                  controller: _controller,
+                  onRootBack: widget.onRootBack,
+                );
+        },
+      ),
     );
   }
 }

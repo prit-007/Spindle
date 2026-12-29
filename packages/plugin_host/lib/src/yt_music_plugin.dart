@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:core_domain/core_domain.dart';
 
@@ -16,6 +17,7 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     String instanceBaseUrl = defaultInstanceUrl,
     List<String>? fallbackInstanceUrls,
     AllowlistedHttpClient? httpClient,
+    this.cipherCacheFile,
   }) : _baseUri = Uri.parse(instanceBaseUrl),
        _mirrorUris = _buildMirrorUris(
          instanceBaseUrl,
@@ -71,8 +73,10 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
   final Uri _baseUri;
   final List<Uri> _mirrorUris;
   final AllowlistedHttpClient _http;
+  final File? cipherCacheFile;
   late final YouTubeCipherSolver _cipherSolver = YouTubeCipherSolver(
     httpClient: _http,
+    cacheFile: cipherCacheFile,
   );
 
   @override

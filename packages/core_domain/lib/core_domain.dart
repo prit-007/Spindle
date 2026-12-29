@@ -38,6 +38,7 @@ export 'src/models/tag_proposal.dart';
 export 'src/models/track.dart';
 export 'src/queue/playback_coordinator.dart';
 export 'src/queue/queue_controller.dart';
+export 'src/radio/offline_dashboard_ranker.dart';
 export 'src/radio/radio_recommender.dart';
 export 'src/search/semantic_search.dart';
 export 'src/services/auto_eq_parser.dart';

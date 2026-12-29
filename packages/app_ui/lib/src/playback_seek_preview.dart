@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 /// Shared scrub-preview state for the now-playing surface.
@@ -13,9 +15,17 @@ import 'package:flutter/foundation.dart';
 /// widget rebuild — keeping the 90 fps frame budget intact.
 class PlaybackSeekPreview extends ValueNotifier<Duration?> {
   /// Creates a preview, idle by default.
-  PlaybackSeekPreview([super.initial]);
+  PlaybackSeekPreview([
+    super.initial,
+    this.holdTimeout = const Duration(milliseconds: 600),
+  ]);
+
+  /// Maximum time [hold] keeps a released seek position before auto-releasing
+  /// if the audio engine hasn't reported the new position yet.
+  final Duration holdTimeout;
 
   bool _held = false;
+  Timer? _holdTimer;
 
   /// Whether a scrub is currently in progress.
   bool get isScrubbing => value != null;
@@ -25,6 +35,7 @@ class PlaybackSeekPreview extends ValueNotifier<Duration?> {
 
   /// Starts a scrub at [position].
   void begin(Duration position) {
+    _holdTimer?.cancel();
     _held = false;
     value = _clamp(position);
   }
@@ -37,11 +48,17 @@ class PlaybackSeekPreview extends ValueNotifier<Duration?> {
     value = _clamp(position);
   }
 
-  /// Holds [position] after scrub release until playback reports it reached.
-  /// Prevents a one-frame snap-back to stale pre-seek position.
+  /// Holds [position] after scrub release until playback reports it reached
+  /// or [holdTimeout] elapses. Prevents a one-frame snap-back to stale
+  /// pre-seek position.
   void hold(Duration position) {
+    _holdTimer?.cancel();
     _held = true;
     value = _clamp(position);
+    _holdTimer = Timer(holdTimeout, () {
+      _held = false;
+      value = null;
+    });
   }
 
   /// Clears a held preview once playback is within tolerance of the target.
@@ -52,6 +69,7 @@ class PlaybackSeekPreview extends ValueNotifier<Duration?> {
     if (!_held || value == null) return;
     final diff = (playbackPosition - value!).inMilliseconds.abs();
     if (diff <= 500) {
+      _holdTimer?.cancel();
       _held = false;
       value = null;
     }
@@ -60,6 +78,7 @@ class PlaybackSeekPreview extends ValueNotifier<Duration?> {
   /// Ends the scrub, returning the final position (or null if none) and
   /// clearing the preview so consumers revert to live playback.
   Duration? commit() {
+    _holdTimer?.cancel();
     final finalPosition = value;
     _held = false;
     value = null;
@@ -68,8 +87,15 @@ class PlaybackSeekPreview extends ValueNotifier<Duration?> {
 
   /// Ends the scrub without a commit, clearing the preview.
   void cancel() {
+    _holdTimer?.cancel();
     _held = false;
     value = null;
+  }
+
+  @override
+  void dispose() {
+    _holdTimer?.cancel();
+    super.dispose();
   }
 
   static Duration _clamp(Duration position) =>
