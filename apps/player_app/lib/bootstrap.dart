@@ -331,12 +331,15 @@ Future<void> main() async {
   final localeGl = localeParts.length > 1 && localeParts[1].isNotEmpty
       ? localeParts[1].toUpperCase()
       : 'US';
+  final nTransformEvaluator = MornyeNTransformEvaluator();
   final ytMusicPlugin = YtMusicPlugin(
     hl: localeHl,
     gl: localeGl,
     cipherCacheFile: File(
       '${supportDir.path}${Platform.pathSeparator}yt_cipher_cache.json',
     ),
+    nTransformEvaluator: nTransformEvaluator.call,
+    onDiagnosticLog: logger.warning,
   );
   final internetArchivePlugin = InternetArchivePlugin();
   final repoClient = PluginRepositoryClient();
@@ -360,6 +363,9 @@ Future<void> main() async {
         (track.sourceId == 'manual_radio' ||
             track.sourceId.startsWith('custom_radio_'))) {
       return track;
+    }
+    if (track.sourceId == 'ytmusic' && track.uri != null) {
+      ytMusicPlugin.invalidateStreamCache(track.id);
     }
     final resolved = await pluginHost.resolveWithFailover(
       track,
@@ -765,7 +771,8 @@ Future<void> main() async {
       );
       return result;
     },
-    onDownloadTrack: (track, onProgress) async {
+    onListTrackQualities: pluginHost.listStreamsForTrack,
+    onDownloadTrackWithQuality: (track, quality, onProgress) async {
       final downloadsDir = Directory(
         '${supportDir.path}${Platform.pathSeparator}downloads',
       );
@@ -773,32 +780,39 @@ Future<void> main() async {
         downloadsDir.createSync(recursive: true);
       }
       final safeId = track.id.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
-      final cached = audioPreloadCache.cachedAudioFor(track.id);
-      if (cached != null) {
-        final outFile = File(
-          '${downloadsDir.path}${Platform.pathSeparator}$safeId.${cached.codec}',
-        );
-        final tmpFile = File('${outFile.path}.tmp');
-        await cached.audioFile.copy(tmpFile.path);
-        await tmpFile.rename(outFile.path);
-        if (cached.lrcFile != null && await cached.lrcFile!.exists()) {
-          await cached.lrcFile!.copy(
-            '${downloadsDir.path}${Platform.pathSeparator}$safeId.lrc',
+      if (quality == AudioQuality.high) {
+        final cached = audioPreloadCache.cachedAudioFor(track.id);
+        if (cached != null) {
+          final outFile = File(
+            '${downloadsDir.path}${Platform.pathSeparator}$safeId.${cached.codec}',
           );
+          final tmpFile = File('${outFile.path}.tmp');
+          await cached.audioFile.copy(tmpFile.path);
+          await tmpFile.rename(outFile.path);
+          if (cached.lrcFile != null && await cached.lrcFile!.exists()) {
+            await cached.lrcFile!.copy(
+              '${downloadsDir.path}${Platform.pathSeparator}$safeId.lrc',
+            );
+          }
+          onProgress(1.0);
+          final promoted = track.copyWith(
+            sourceId: 'local',
+            uri: outFile.uri,
+            format: cached.codec,
+          );
+          await libraryRepository.upsertTracks([promoted]);
+          return promoted;
         }
-        onProgress(1.0);
-        final promoted = track.copyWith(
-          sourceId: 'local',
-          uri: outFile.uri,
-          format: cached.codec,
-        );
-        await libraryRepository.upsertTracks([promoted]);
-        return promoted;
       }
 
-      final resolved = await pluginHost.resolveWithFailover(track);
+      final resolved = await pluginHost.resolveDownloadWithFailover(
+        track,
+        preferred: quality,
+      );
       final uri = resolved.uri;
-      final rawExt = (track.format ?? 'm4a').toLowerCase().trim();
+      final rawExt = (resolved.codec ?? track.format ?? 'm4a')
+          .toLowerCase()
+          .trim();
       final ext = RegExp(r'^[a-z0-9]{2,5}$').hasMatch(rawExt) ? rawExt : 'm4a';
       final outFile = File(
         '${downloadsDir.path}${Platform.pathSeparator}$safeId.$ext',
@@ -812,6 +826,9 @@ Future<void> main() async {
         final client = HttpClient();
         try {
           final request = await client.getUrl(uri);
+          for (final entry in resolved.headers.entries) {
+            request.headers.set(entry.key, entry.value);
+          }
           final response = await request.close();
           if (response.statusCode < 200 || response.statusCode >= 300) {
             throw HttpException(
@@ -886,6 +903,9 @@ Future<void> main() async {
       final savedTrack = track.copyWith(
         sourceId: 'local',
         uri: Uri.file(outFile.path),
+        format: ext,
+        bitrate: resolved.bitrateKbps ?? track.bitrate,
+        sampleRate: resolved.sampleRateHz ?? track.sampleRate,
         artworkUri: localArtworkUri,
         thumbnailUri: localThumbUri,
       );

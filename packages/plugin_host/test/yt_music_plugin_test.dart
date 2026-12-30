@@ -672,5 +672,227 @@ void main() {
       expect(seenVisitorHeaders, [null, 'CgtcachedVisitor123']);
       expect(seenContinuations, [null, 'radio_cont_token_1']);
     });
+
+    test('YouTubeCipherSolver extracts sts and applies n-transform via jsEvaluator', () async {
+      const baseJs = '''
+var ab={c1:function(a){a.reverse()},c2:function(a,b){a.splice(0,b)},c3:function(a,b){var c=a[0];a[0]=a[b%a.length];a[b%a.length]=c}};
+var sigFn=function(a){a=a.split("");ab.c1(a);ab.c2(a,1);return a.join("")};
+var nFn=function(a){return a+"_ok"};
+if(b=c.get("n"))&&(b=nFn(b),c.set("n",b));
+signatureTimestamp:20123
+''';
+      final mockClient = MockClient((request) async {
+        if (request.url.path == '/embed/vidCipherN1') {
+          return http.Response(
+            '{"PLAYER_JS_URL":"/s/player/abc12345/base.js"}',
+            200,
+          );
+        }
+        if (request.url.path == '/s/player/abc12345/base.js') {
+          return http.Response(baseJs, 200);
+        }
+        return http.Response('{}', 404);
+      });
+
+      final solver = YouTubeCipherSolver(
+        httpClient: AllowlistedHttpClient(
+          allowedDomains: const {'www.youtube.com'},
+          inner: mockClient,
+        ),
+        jsEvaluator: (fnSource, nValue) async {
+          expect(fnSource, contains('nFn'));
+          return '${nValue}_dec';
+        },
+      );
+
+      final sts = await solver.resolveSignatureTimestamp('vidCipherN1');
+      expect(sts, 20123);
+
+      final directOut = await solver.transformStreamUrl(
+        videoId: 'vidCipherN1',
+        url: Uri.parse(
+          'https://rr1.googlevideo.com/videoplayback?n=rawN&itag=251',
+        ),
+      );
+      expect(directOut.queryParameters['n'], 'rawN_dec');
+
+      final cipherOut = await solver.decipherFormatUrl(
+        videoId: 'vidCipherN1',
+        signatureCipher: 's=ABCD&sp=sig&url=https%3A%2F%2Frr1.googlevideo.com%2Fvideoplayback%3Fn%3DrawN2%26itag%3D251',
+      );
+      expect(cipherOut?.queryParameters['sig'], 'CBA');
+      expect(cipherOut?.queryParameters['n'], 'rawN2_dec');
+    });
+
+    test('YtMusicPlugin sends client headers, visitorData, sts, cooldowns, and prefixed IDs', () async {
+      final playerRequests = <Map<String, dynamic>>[];
+      final mockClient = MockClient((request) async {
+        if (request.url.host == 'music.youtube.com' &&
+            request.url.path == '/youtubei/v1/search') {
+          return http.Response(
+            jsonEncode({
+              'responseContext': {'visitorData': 'CgtVis123'},
+              'contents': {
+                'tabbedSearchResultsRenderer': {
+                  'tabs': [
+                    {
+                      'tabRenderer': {
+                        'content': {
+                          'sectionListRenderer': {
+                            'contents': [
+                              {
+                                'musicShelfRenderer': {
+                                  'contents': [
+                                    {
+                                      'musicResponsiveListItemRenderer': {
+                                        'playlistItemData': {
+                                          'videoId': 'prefixedId9',
+                                        },
+                                        'flexColumns': [
+                                          {
+                                            'musicResponsiveListItemFlexColumnRenderer':
+                                                {
+                                                  'text': {
+                                                    'runs': [
+                                                      {'text': 'Test Song'},
+                                                    ],
+                                                  },
+                                                },
+                                          },
+                                          {
+                                            'musicResponsiveListItemFlexColumnRenderer':
+                                                {
+                                                  'text': {
+                                                    'runs': [
+                                                      {'text': 'Test Artist'},
+                                                      {'text': ' • '},
+                                                      {'text': '3:20'},
+                                                    ],
+                                                  },
+                                                },
+                                          },
+                                        ],
+                                      },
+                                    },
+                                  ],
+                                },
+                              },
+                            ],
+                          },
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            }),
+            200,
+            headers: const {
+              'content-type': 'application/json; charset=utf-8',
+              'x-goog-visitor-id': 'CgtVis123',
+            },
+          );
+        }
+        if (request.url.path == '/embed/prefixedId9') {
+          return http.Response(
+            '{"PLAYER_JS_URL":"/s/player/xyz999/base.js","sts":20155}',
+            200,
+          );
+        }
+        if (request.url.path == '/s/player/xyz999/base.js') {
+          return http.Response('signatureTimestamp:20155', 200);
+        }
+        if (request.url.path == '/youtubei/v1/player') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final client =
+              (body['context'] as Map<String, dynamic>)['client']
+                  as Map<String, dynamic>;
+          final clientName = client['clientName'].toString();
+          playerRequests.add({
+            'host': request.url.host,
+            'clientName': clientName,
+            'clientVersion': client['clientVersion'],
+            'xClientName': request.headers['X-YouTube-Client-Name'],
+            'xClientVersion': request.headers['X-YouTube-Client-Version'],
+            'xVisitor': request.headers['X-Goog-Visitor-Id'],
+            'visitorData': client['visitorData'],
+            'sts':
+                ((body['playbackContext']
+                        as Map<String, dynamic>?)?['contentPlaybackContext']
+                    as Map<String, dynamic>?)?['signatureTimestamp'],
+          });
+          if (clientName == 'ANDROID_MUSIC') {
+            final expire =
+                (DateTime.now().millisecondsSinceEpoch ~/ 1000) + 3600;
+            return http.Response(
+              jsonEncode({
+                'playabilityStatus': {'status': 'OK'},
+                'streamingData': {
+                  'adaptiveFormats': [
+                    {
+                      'url':
+                          'https://rr2.googlevideo.com/videoplayback?itag=251&expire=$expire',
+                      'mimeType': 'audio/webm; codecs="opus"',
+                      'bitrate': 160000,
+                    },
+                  ],
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response(
+            jsonEncode({
+              'playabilityStatus': {
+                'status': 'LOGIN_REQUIRED',
+                'reason': 'Bot check',
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 404);
+      });
+
+      final logs = <String>[];
+      final plugin = YtMusicPlugin(
+        httpClient: AllowlistedHttpClient(
+          allowedDomains: const {'music.youtube.com', 'www.youtube.com'},
+          inner: mockClient,
+        ),
+        onDiagnosticLog: logs.add,
+      );
+
+      // Capture visitorData from search first.
+      await plugin.searchTracks('test');
+
+      final resolved = await plugin.resolveStream(
+        'ytm:https://music.youtube.com/watch?v=prefixedId9&list=PL1',
+      );
+      expect(resolved.url.host, 'rr2.googlevideo.com');
+      // Mobile clients must not leak desktop Origin/Referer headers.
+      expect(resolved.headers.containsKey('Origin'), isFalse);
+      expect(resolved.headers.containsKey('Referer'), isFalse);
+      expect(resolved.headers['User-Agent'], isNotEmpty);
+
+      // ANDROID_MUSIC must target music.youtube.com, not www.youtube.com.
+      final androidMusicReq = playerRequests.firstWhere(
+        (r) => r['clientName'] == 'ANDROID_MUSIC',
+      );
+      expect(androidMusicReq['host'], 'music.youtube.com');
+      expect(androidMusicReq['xVisitor'], 'CgtVis123');
+      expect(androidMusicReq['visitorData'], 'CgtVis123');
+      expect(androidMusicReq['xClientName'], isNotNull);
+      expect(androidMusicReq['xClientVersion'], isNotNull);
+
+      // Failed clients were logged and placed on cooldown, so cache invalidation
+      // + second resolve jumps straight to ANDROID_MUSIC without retrying them.
+      expect(logs, isNotEmpty);
+      final countBeforeSecond = playerRequests.length;
+      plugin.invalidateStreamCache('prefixedId9');
+      await plugin.resolveStream('prefixedId9');
+      expect(playerRequests.length, countBeforeSecond + 1);
+      expect(playerRequests.last['clientName'], 'ANDROID_MUSIC');
+    });
   });
 }

@@ -322,10 +322,12 @@ final class PlaybackCoordinator {
             return;
           }
         }
-        return;
+        await engine.stop();
+        rethrow;
       }
     }
     if (target.uri == null) {
+      await engine.stop();
       throw StateError('Track ${target.id} has no resolvable URI.');
     }
     if (updateCursor && queue.snapshot.currentIndex != index) {
