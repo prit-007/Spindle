@@ -129,7 +129,12 @@ MyApplication* my_application_new() {
   // the application to be recognized beyond its binary name.
   g_set_prgname(APPLICATION_ID);
 
-  return MY_APPLICATION(g_object_new(my_application_get_type(),
-                                     "application-id", APPLICATION_ID, "flags",
-                                     G_APPLICATION_FLAGS_NONE, nullptr));
+  return MY_APPLICATION(g_object_new(
+      my_application_get_type(), "application-id", APPLICATION_ID, "flags",
+#if GLIB_CHECK_VERSION(2, 74, 0)
+      G_APPLICATION_DEFAULT_FLAGS,
+#else
+      G_APPLICATION_FLAGS_NONE,
+#endif
+      nullptr));
 }

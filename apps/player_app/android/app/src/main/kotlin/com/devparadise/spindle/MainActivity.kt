@@ -130,17 +130,6 @@ class MainActivity : AudioServiceFragmentActivity() {
         becomingNoisyReceiver = receiver
     }
 
-    override fun onDestroy() {
-        becomingNoisyReceiver?.let {
-            try {
-                unregisterReceiver(it)
-            } catch (_: IllegalArgumentException) {
-            }
-        }
-        becomingNoisyReceiver = null
-        super.onDestroy()
-    }
-
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         requestHighRefreshRate()
@@ -549,6 +538,13 @@ class MainActivity : AudioServiceFragmentActivity() {
     }
 
     override fun onDestroy() {
+        becomingNoisyReceiver?.let {
+            try {
+                unregisterReceiver(it)
+            } catch (_: IllegalArgumentException) {
+            }
+        }
+        becomingNoisyReceiver = null
         ioExecutor.shutdown()
         super.onDestroy()
     }
