@@ -141,6 +141,55 @@ class PlaybackSettingsPage extends StatelessWidget {
               ),
             ),
             FTile(
+              key: const Key('settings_exclusive_mode_tile'),
+              prefix: const Icon(FLucideIcons.disc3, size: 17),
+              title: const Text('Exclusive hardware output'),
+              subtitle: const Text(
+                'Bypass OS mixer (WASAPI / CoreAudio hog / ALSA direct) for USB DACs',
+              ),
+              suffix: FSwitch(
+                value: controller.exclusiveModeEnabled,
+                onChange: (v) => unawaited(controller.setExclusiveMode(v)),
+              ),
+            ),
+            FTile(
+              key: const Key('settings_output_device_tile'),
+              prefix: const Icon(FLucideIcons.speaker, size: 17),
+              title: const Text('Audio output device'),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    controller.selectedOutputDeviceId ??
+                        'System default (auto)',
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final dev in controller.availableOutputDevices)
+                        FButton(
+                          size: FButtonSizeVariant.xs,
+                          mainAxisSize: MainAxisSize.min,
+                          variant:
+                              (controller.selectedOutputDeviceId ?? 'auto') ==
+                                  dev.id
+                              ? FButtonVariant.primary
+                              : FButtonVariant.outline,
+                          onPress: () => unawaited(
+                            controller.setAudioOutputDevice(
+                              dev.id == 'auto' ? null : dev.id,
+                            ),
+                          ),
+                          child: Text(dev.description),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            FTile(
               prefix: const Icon(FLucideIcons.volume2, size: 17),
               title: const Text('Loudness normalization'),
               subtitle: const Text('Balance track loudness using ReplayGain'),

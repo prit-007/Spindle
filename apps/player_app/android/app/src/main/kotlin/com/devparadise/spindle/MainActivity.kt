@@ -4,11 +4,15 @@ import android.Manifest
 import android.app.Activity
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.BroadcastReceiver
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.media.MediaScannerConnection
 import android.net.Uri
@@ -34,11 +38,16 @@ class MainActivity : AudioServiceFragmentActivity() {
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingFolderResult: MethodChannel.Result? = null
     private var pendingBackupPickerResult: MethodChannel.Result? = null
+    private var mediaChannel: MethodChannel? = null
+    private var becomingNoisyReceiver: BroadcastReceiver? = null
     private val ioExecutor = Executors.newSingleThreadExecutor()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+        mediaChannel = channel
+        registerBecomingNoisyReceiver()
+        channel
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "requestAudioPermission" -> handleRequestPermission(result)
@@ -101,6 +110,35 @@ class MainActivity : AudioServiceFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun registerBecomingNoisyReceiver() {
+        if (becomingNoisyReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                    mediaChannel?.invokeMethod("onBecomingNoisy", null)
+                }
+            }
+        }
+        val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(receiver, filter)
+        }
+        becomingNoisyReceiver = receiver
+    }
+
+    override fun onDestroy() {
+        becomingNoisyReceiver?.let {
+            try {
+                unregisterReceiver(it)
+            } catch (_: IllegalArgumentException) {
+            }
+        }
+        becomingNoisyReceiver = null
+        super.onDestroy()
     }
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
@@ -226,6 +264,15 @@ class MainActivity : AudioServiceFragmentActivity() {
             return
         }
         val treeUri = data.data!!
+        try {
+            val takeFlags = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
+            contentResolver.takePersistableUriPermission(
+                treeUri,
+                if (takeFlags != 0) takeFlags else Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        } catch (_: SecurityException) {
+            // Best-effort persistable SAF permission; continue resolving path.
+        }
         val docId = DocumentsContract.getTreeDocumentId(treeUri)
         val parts = docId.split(":", limit = 2)
         val resolvedPath = if (parts.size == 2 && parts[0] == "primary") {

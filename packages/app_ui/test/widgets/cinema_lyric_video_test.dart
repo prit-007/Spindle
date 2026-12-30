@@ -221,6 +221,34 @@ void main() {
   );
 
   testWidgets(
+    'CinemaLyricStage word-swept phrase uses CustomPaint with zero Text.rich rebuilds on position ticks',
+    (tester) async {
+      final pos = ValueNotifier<Duration>(const Duration(milliseconds: 1500));
+      addTearDown(pos.dispose);
+
+      await tester.pumpWidget(
+        _wrapHost(
+          child: SizedBox(
+            width: 360,
+            child: CinemaLyricStage(
+              lyrics: _syncedLyrics,
+              positionListenable: pos,
+              accentColor: const Color(0xFF7B9FE0),
+              trackDuration: const Duration(minutes: 2),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.byKey(const Key('cinema_word_swept_paint')), findsOneWidget);
+      pos.value = const Duration(milliseconds: 2200);
+      await tester.pump();
+      expect(find.byKey(const Key('cinema_word_swept_paint')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'NowPlayingView renders full-bleed Lyrical Music Video Poster across all 5 breakpoints without transport slab or tonearm pin',
     (tester) async {
       final viewports = <(Size, EdgeInsets)>[

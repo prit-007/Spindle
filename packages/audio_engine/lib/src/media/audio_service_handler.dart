@@ -15,7 +15,19 @@ final class AudioServiceHandler extends BaseAudioHandler {
     Future<void> Function()? onNext,
     Future<void> Function()? onPrevious,
     int? Function()? currentIndex,
-  }) : this._(engine, mediaItemFor, onNext, onPrevious, currentIndex);
+    BrowseNode Function()? browseTreeProvider,
+    Future<void> Function(String mediaId)? onPlayMediaId,
+    Future<List<MediaItem>> Function(String query)? onSearchTracks,
+  }) : this._(
+         engine,
+         mediaItemFor,
+         onNext,
+         onPrevious,
+         currentIndex,
+         browseTreeProvider,
+         onPlayMediaId,
+         onSearchTracks,
+       );
 
   AudioServiceHandler._(
     this._engine,
@@ -23,6 +35,9 @@ final class AudioServiceHandler extends BaseAudioHandler {
     this._onNext,
     this._onPrevious,
     this._currentIndex,
+    this._browseTreeProvider,
+    this._onPlayMediaId,
+    this._onSearchTracks,
   ) {
     _publish(_engine.currentState);
     _subscription = _engine.stateStream.listen(_publish);
@@ -33,6 +48,9 @@ final class AudioServiceHandler extends BaseAudioHandler {
   final Future<void> Function()? _onNext;
   final Future<void> Function()? _onPrevious;
   final int? Function()? _currentIndex;
+  final BrowseNode Function()? _browseTreeProvider;
+  final Future<void> Function(String mediaId)? _onPlayMediaId;
+  final Future<List<MediaItem>> Function(String query)? _onSearchTracks;
   late final StreamSubscription<PlaybackSnapshot> _subscription;
   String? _lastTrackId;
   bool _disposed = false;
@@ -77,6 +95,67 @@ final class AudioServiceHandler extends BaseAudioHandler {
         ),
       );
     }
+  }
+
+  @override
+  Future<List<MediaItem>> getChildren(
+    String parentMediaId, [
+    Map<String, dynamic>? options,
+  ]) async {
+    final root = _browseTreeProvider?.call();
+    if (root == null) return const [];
+    final target =
+        (parentMediaId == AudioService.browsableRootId ||
+            parentMediaId == 'root')
+        ? root
+        : _findBrowseNode(root, parentMediaId);
+    if (target == null) return const [];
+    return [
+      for (final child in target.children)
+        MediaItem(
+          id: child.id,
+          title: child.title,
+          artist: child.subtitle,
+          playable: child.isPlayable,
+        ),
+    ];
+  }
+
+  @override
+  Future<void> playFromMediaId(
+    String mediaId, [
+    Map<String, dynamic>? extras,
+  ]) async {
+    await _onPlayMediaId?.call(mediaId);
+  }
+
+  @override
+  Future<List<MediaItem>> search(
+    String query, [
+    Map<String, dynamic>? extras,
+  ]) async {
+    if (_onSearchTracks == null) return const [];
+    return _onSearchTracks(query);
+  }
+
+  @override
+  Future<void> playFromSearch(
+    String query, [
+    Map<String, dynamic>? extras,
+  ]) async {
+    final results = await search(query, extras);
+    if (results.isNotEmpty) {
+      await playFromMediaId(results.first.id, extras);
+    }
+  }
+
+  static BrowseNode? _findBrowseNode(BrowseNode node, String id) {
+    if (node.id == id) return node;
+    for (final child in node.children) {
+      final found = _findBrowseNode(child, id);
+      if (found != null) return found;
+    }
+    return null;
   }
 
   /// Stops mirroring the engine and closes the media-session subjects.

@@ -143,6 +143,9 @@ final class PlayerController extends ChangeNotifier {
     this.onCheckForUpdates,
     this.onInstallUpdate,
     this.onSaveUpdatePrefs,
+    this.availableOutputDevicesProvider,
+    this.onSetOutputDevice,
+    this.onSetExclusiveMode,
     this.currentAppVersion = '1.6.1',
     this.isFdroidBuild = false,
     bool initialAutoCheckUpdates = true,
@@ -399,6 +402,29 @@ final class PlayerController extends ChangeNotifier {
   final Future<void> Function(Track station)? onAddRadioStation;
   final Future<void> Function(String stationId)? onRemoveRadioStation;
   final Future<Track> Function(Track track)? onResolveTrackStream;
+  final List<AudioOutputDevice> Function()? availableOutputDevicesProvider;
+  final Future<void> Function(String? deviceId)? onSetOutputDevice;
+  final Future<void> Function(bool enabled)? onSetExclusiveMode;
+
+  /// Available audio output devices (PipeWire/WASAPI/CoreAudio/AAudio).
+  List<AudioOutputDevice> get availableOutputDevices =>
+      availableOutputDevicesProvider?.call() ??
+      const [AudioOutputDevice(id: 'auto', description: 'System default')];
+
+  /// Currently selected output device id (`null` / `'auto'` for system default).
+  String? get selectedOutputDeviceId => _audioOutputDevice;
+
+  /// Whether exclusive / hog mode is enabled on the native audio backend.
+  bool get exclusiveModeEnabled => _exclusiveModeEnabled;
+
+  /// Toggles exclusive / hog mode (WASAPI / CoreAudio / ALSA direct).
+  Future<void> setExclusiveMode(bool enabled) async {
+    _exclusiveModeEnabled = enabled;
+    logger.info('Audio: exclusive output ${enabled ? "on" : "off"}');
+    _notifySettings();
+    await onSetExclusiveMode?.call(enabled);
+  }
+
   final Future<List<Track>> Function()? onFetchSuggestedTracks;
   final Future<void> Function(String deviceId, DspProfile profile)?
   onSaveDeviceDsp;
@@ -4281,6 +4307,8 @@ final class PlayerController extends ChangeNotifier {
     await _coordinator?.setDspProfile(_dspProfile);
   }
 
+  bool _exclusiveModeEnabled = false;
+
   Future<void> setAudioOutputDevice(String? deviceId) async {
     logger.info('Audio: output device set to ${deviceId ?? 'Auto'}');
     _audioOutputDevice = deviceId;
@@ -4292,7 +4320,8 @@ final class PlayerController extends ChangeNotifier {
         await _coordinator?.setDspProfile(_dspProfile);
       }
     }
-    _notify();
+    _notifySettings();
+    await onSetOutputDevice?.call(deviceId);
     await _coordinator?.setAudioOutputDevice(deviceId);
   }
 

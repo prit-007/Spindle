@@ -16,6 +16,7 @@ export 'src/errors/playback_recovery_policy.dart';
 export 'src/models/lyrics.dart';
 export 'src/models/lyrics_provider.dart';
 export 'src/models/android_auto_tree.dart';
+export 'src/models/audio_output_device.dart';
 export 'src/models/app_release_info.dart';
 export 'src/models/backup_metadata.dart';
 export 'src/models/cache_stats.dart';

@@ -446,9 +446,45 @@ class _ActiveEditorialPhrase extends StatelessWidget {
     final listenable = seekPreviewListenable == null
         ? positionListenable
         : Listenable.merge([positionListenable, seekPreviewListenable!]);
-    return ListenableBuilder(
-      listenable: listenable,
-      builder: (context, _) {
+    final phraseContent = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: align,
+      children: [
+        activeLine.words.isNotEmpty
+            ? _WordSweptEditorialPhrase(
+                words: activeLine.words,
+                positionListenable: positionListenable,
+                seekPreviewListenable: seekPreviewListenable,
+                lyricOffset: lyricOffset,
+                repaintListenable: listenable,
+                style: displayStyle,
+                textAlign: textAlign,
+                accentColor: accentColor,
+                lowercase: moodSpec.quietLowercase,
+              )
+            : Text(formatted, textAlign: textAlign, style: displayStyle),
+        if (isGolden)
+          Container(
+            key: const Key('cinema_golden_underline'),
+            margin: const EdgeInsets.only(top: 6),
+            width: 96,
+            height: 1.5,
+            decoration: BoxDecoration(
+              color: CinemaLyricStage._goldenUnderlineColor,
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+      ],
+    );
+
+    if (disableAnimations) {
+      return phraseContent;
+    }
+
+    return AnimatedBuilder(
+      animation: listenable,
+      child: phraseContent,
+      builder: (context, child) {
         final rawPos = seekPreviewListenable?.value ?? positionListenable.value;
         final pos = rawPos + lyricOffset;
         final phraseTotalMs = math.max(
@@ -460,42 +496,11 @@ class _ActiveEditorialPhrase extends StatelessWidget {
               0.0,
               1.0,
             );
-        final driftX = disableAnimations
-            ? 0.0
-            : (phraseProgress - 0.5) *
-                  moodSpec.microDriftPx *
-                  (textAlign == TextAlign.right ? -1.0 : 1.0);
-
-        return Transform.translate(
-          offset: Offset(driftX, 0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: align,
-            children: [
-              activeLine.words.isNotEmpty
-                  ? _WordSweptEditorialPhrase(
-                      words: activeLine.words,
-                      position: pos,
-                      style: displayStyle,
-                      textAlign: textAlign,
-                      accentColor: accentColor,
-                      lowercase: moodSpec.quietLowercase,
-                    )
-                  : Text(formatted, textAlign: textAlign, style: displayStyle),
-              if (isGolden)
-                Container(
-                  key: const Key('cinema_golden_underline'),
-                  margin: const EdgeInsets.only(top: 6),
-                  width: 96,
-                  height: 1.5,
-                  decoration: BoxDecoration(
-                    color: CinemaLyricStage._goldenUnderlineColor,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-            ],
-          ),
-        );
+        final driftX =
+            (phraseProgress - 0.5) *
+            moodSpec.microDriftPx *
+            (textAlign == TextAlign.right ? -1.0 : 1.0);
+        return Transform.translate(offset: Offset(driftX, 0), child: child);
       },
     );
   }
@@ -652,10 +657,13 @@ class _InstrumentalBridgeCardState extends State<_InstrumentalBridgeCard>
   }
 }
 
-class _WordSweptEditorialPhrase extends StatelessWidget {
+class _WordSweptEditorialPhrase extends StatefulWidget {
   const _WordSweptEditorialPhrase({
     required this.words,
-    required this.position,
+    required this.positionListenable,
+    required this.seekPreviewListenable,
+    required this.lyricOffset,
+    required this.repaintListenable,
     required this.style,
     required this.textAlign,
     required this.accentColor,
@@ -663,63 +671,177 @@ class _WordSweptEditorialPhrase extends StatelessWidget {
   });
 
   final List<LyricWord> words;
-  final Duration position;
+  final ValueListenable<Duration> positionListenable;
+  final ValueListenable<Duration?>? seekPreviewListenable;
+  final Duration lyricOffset;
+  final Listenable repaintListenable;
   final TextStyle style;
   final TextAlign textAlign;
   final Color accentColor;
   final bool lowercase;
 
   @override
-  Widget build(BuildContext context) {
-    final posMs = position.inMilliseconds;
-    return Text.rich(
-      textAlign: textAlign,
-      TextSpan(
-        children: [
-          for (var i = 0; i < words.length; i++) ...[
-            _buildWordSpan(words[i], posMs),
-            if (i + 1 < words.length && !words[i].text.endsWith(' '))
-              TextSpan(text: ' ', style: style),
-          ],
-        ],
+  State<_WordSweptEditorialPhrase> createState() =>
+      _WordSweptEditorialPhraseState();
+}
+
+class _WordSweptEditorialPhraseState extends State<_WordSweptEditorialPhrase> {
+  TextPainter? _cachedPainter;
+  List<({int startMs, int endMs, int textStart, int textEnd})> _wordRanges =
+      const [];
+  double? _cachedWidth;
+  List<LyricWord>? _cachedWords;
+  TextStyle? _cachedStyle;
+  TextAlign? _cachedAlign;
+  bool? _cachedLowercase;
+
+  void _ensureLayout(double maxWidth) {
+    if (_cachedPainter != null &&
+        _cachedWidth == maxWidth &&
+        identical(_cachedWords, widget.words) &&
+        _cachedStyle == widget.style &&
+        _cachedAlign == widget.textAlign &&
+        _cachedLowercase == widget.lowercase) {
+      return;
+    }
+    final buffer = StringBuffer();
+    final ranges = <({int startMs, int endMs, int textStart, int textEnd})>[];
+    for (var i = 0; i < widget.words.length; i++) {
+      final word = widget.words[i];
+      final raw = widget.lowercase ? word.text.toLowerCase() : word.text;
+      final start = buffer.length;
+      buffer.write(raw);
+      final end = buffer.length;
+      ranges.add((
+        startMs: word.start.inMilliseconds,
+        endMs: word.end.inMilliseconds,
+        textStart: start,
+        textEnd: end,
+      ));
+      if (i + 1 < widget.words.length && !word.text.endsWith(' ')) {
+        buffer.write(' ');
+      }
+    }
+
+    final painter = TextPainter(
+      text: TextSpan(
+        text: buffer.toString(),
+        style: widget.style.copyWith(color: const Color(0xFFF6F6F9)),
       ),
-    );
+      textAlign: widget.textAlign,
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: maxWidth);
+
+    _cachedPainter = painter;
+    _wordRanges = ranges;
+    _cachedWidth = maxWidth;
+    _cachedWords = widget.words;
+    _cachedStyle = widget.style;
+    _cachedAlign = widget.textAlign;
+    _cachedLowercase = widget.lowercase;
   }
 
-  TextSpan _buildWordSpan(LyricWord word, int posMs) {
-    final wordText = lowercase ? word.text.toLowerCase() : word.text;
-    final startMs = word.start.inMilliseconds;
-    final endMs = word.end.inMilliseconds;
-    final dur = math.max(1, endMs - startMs);
-    final p = ((posMs - startMs) / dur).clamp(0.0, 1.0);
-    if (p <= 0.0) {
-      return TextSpan(
-        text: wordText,
-        style: style.copyWith(
-          color: const Color(0xFFF6F6F9).withValues(alpha: 0.38),
-        ),
-      );
-    }
-    if (p >= 1.0) {
-      return TextSpan(
-        text: wordText,
-        style: style.copyWith(color: const Color(0xFFF6F6F9)),
-      );
-    }
-    return TextSpan(
-      text: wordText,
-      style: style.copyWith(
-        foreground: Paint()
-          ..shader = LinearGradient(
-            stops: [0.0, p, math.min(1.0, p + 0.06), 1.0],
-            colors: [
-              const Color(0xFFF6F6F9),
-              accentColor,
-              const Color(0xFFF6F6F9).withValues(alpha: 0.38),
-              const Color(0xFFF6F6F9).withValues(alpha: 0.38),
-            ],
-          ).createShader(const Rect.fromLTWH(0, 0, 180, 40)),
-      ),
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxWidth = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : 360.0;
+        _ensureLayout(maxWidth);
+        final size = _cachedPainter!.size;
+        return RepaintBoundary(
+          child: CustomPaint(
+            key: const Key('cinema_word_swept_paint'),
+            size: Size(maxWidth, size.height),
+            painter: _WordSweptPhrasePainter(
+              painter: _cachedPainter!,
+              wordRanges: _wordRanges,
+              positionListenable: widget.positionListenable,
+              seekPreviewListenable: widget.seekPreviewListenable,
+              lyricOffset: widget.lyricOffset,
+              repaintListenable: widget.repaintListenable,
+              accentColor: widget.accentColor,
+            ),
+          ),
+        );
+      },
     );
   }
+}
+
+class _WordSweptPhrasePainter extends CustomPainter {
+  _WordSweptPhrasePainter({
+    required this.painter,
+    required this.wordRanges,
+    required this.positionListenable,
+    required this.seekPreviewListenable,
+    required this.lyricOffset,
+    required Listenable repaintListenable,
+    required this.accentColor,
+  }) : super(repaint: repaintListenable);
+
+  final TextPainter painter;
+  final List<({int startMs, int endMs, int textStart, int textEnd})> wordRanges;
+  final ValueListenable<Duration> positionListenable;
+  final ValueListenable<Duration?>? seekPreviewListenable;
+  final Duration lyricOffset;
+  final Color accentColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rawPos = seekPreviewListenable?.value ?? positionListenable.value;
+    final posMs = (rawPos + lyricOffset).inMilliseconds;
+
+    // Base dim text pass
+    canvas.saveLayer(
+      Offset.zero & size,
+      Paint()..color = const Color(0x61FFFFFF),
+    );
+    painter.paint(canvas, Offset.zero);
+    canvas.restore();
+
+    // Lit word boxes clipped cleanly to word progress
+    for (final range in wordRanges) {
+      final dur = math.max(1, range.endMs - range.startMs);
+      final p = ((posMs - range.startMs) / dur).clamp(0.0, 1.0);
+      if (p <= 0.0) continue;
+
+      final boxes = painter.getBoxesForSelection(
+        TextSelection(baseOffset: range.textStart, extentOffset: range.textEnd),
+      );
+      for (final box in boxes) {
+        final rect = box.toRect().inflate(1.5);
+        final litRect = Rect.fromLTWH(
+          rect.left,
+          rect.top,
+          rect.width * p,
+          rect.height,
+        );
+        canvas.save();
+        canvas.clipRect(litRect);
+        painter.paint(canvas, Offset.zero);
+        if (p < 1.0) {
+          canvas.drawRect(
+            Rect.fromLTWH(
+              math.max(rect.left, litRect.right - 6),
+              rect.top,
+              6,
+              rect.height,
+            ),
+            Paint()
+              ..color = accentColor.withValues(alpha: 0.45)
+              ..blendMode = BlendMode.srcATop,
+          );
+        }
+        canvas.restore();
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _WordSweptPhrasePainter oldDelegate) =>
+      oldDelegate.painter != painter ||
+      oldDelegate.accentColor != accentColor ||
+      oldDelegate.lyricOffset != lyricOffset;
 }

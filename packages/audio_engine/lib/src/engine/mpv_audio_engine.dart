@@ -300,10 +300,31 @@ final class MpvAudioEngine implements AudioEngine {
     await _activeDeck.setVolume(volume.clamp(0, 1000));
   }
 
+  String? _selectedOutputDeviceId;
+  bool _exclusiveModeEnabled = false;
+
+  /// Available audio output devices reported by the active deck.
+  List<AudioOutputDevice> get availableOutputDevices =>
+      _activeDeck.availableAudioDevices;
+
+  /// Currently selected output device id (`null` / `'auto'` for system default).
+  String? get selectedOutputDeviceId => _selectedOutputDeviceId;
+
+  /// Whether exclusive / hog mode is enabled on the audio backend.
+  bool get exclusiveModeEnabled => _exclusiveModeEnabled;
+
   @override
   Future<void> setAudioOutputDevice(String? deviceId) async {
+    _selectedOutputDeviceId = deviceId;
     await _deckA.setAudioDevice(deviceId);
     await _deckB?.setAudioDevice(deviceId);
+  }
+
+  /// Toggles exclusive / hog mode (WASAPI / CoreAudio / ALSA direct) on both decks.
+  Future<void> setExclusiveMode(bool enabled) async {
+    _exclusiveModeEnabled = enabled;
+    await _deckA.setExclusiveMode(enabled);
+    await _deckB?.setExclusiveMode(enabled);
   }
 
   @override
