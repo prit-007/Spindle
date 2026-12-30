@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
+
 import 'package:app_ui/src/haptics.dart';
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/playback_seek_preview.dart';
@@ -390,7 +392,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
                             SizedBox(
                               height: compactDeck
                                   ? 124
-                                  : (wideOrLandscape ? 222 : 206),
+                                  : (wideOrLandscape ? 222 : 246),
                             ),
                           ],
                         ),
@@ -727,8 +729,12 @@ class _NowPlayingViewState extends State<NowPlayingView>
 
   Widget _topBar(BuildContext context, Track track) {
     final colors = context.theme.colors;
+    final isCompactPortrait = MediaQuery.sizeOf(context).width < 600;
+    final leftPad = !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS
+        ? 76.0
+        : 12.0;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      padding: EdgeInsets.fromLTRB(leftPad, 8, 12, 0),
       child: Row(
         children: [
           if (onClose != null)
@@ -796,45 +802,47 @@ class _NowPlayingViewState extends State<NowPlayingView>
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              SizedBox(
-                width: 40,
-                height: 44,
-                child: FButton.icon(
-                  key: const Key('open_queue_sheet'),
-                  variant: FButtonVariant.ghost,
-                  size: FButtonSizeVariant.sm,
-                  onPress: () => showUpNextQueueSheet(
-                    context: context,
-                    controller: controller,
-                    onOpenAlbum: widget.onOpenAlbum,
+              if (!isCompactPortrait) ...[
+                SizedBox(
+                  width: 40,
+                  height: 44,
+                  child: FButton.icon(
+                    key: const Key('open_queue_sheet'),
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.sm,
+                    onPress: () => showUpNextQueueSheet(
+                      context: context,
+                      controller: controller,
+                      onOpenAlbum: widget.onOpenAlbum,
+                    ),
+                    child: const Icon(FLucideIcons.listMusic, size: 17),
                   ),
-                  child: const Icon(FLucideIcons.listMusic, size: 17),
                 ),
-              ),
-              SizedBox(
-                width: 40,
-                height: 44,
-                child: FButton.icon(
-                  key: const Key('open_tools_sheet'),
-                  variant: FButtonVariant.ghost,
-                  size: FButtonSizeVariant.sm,
-                  onPress: () => _openAudioAndDetailsSheet(context, track),
-                  child: const Icon(FLucideIcons.slidersHorizontal, size: 17),
+                SizedBox(
+                  width: 40,
+                  height: 44,
+                  child: FButton.icon(
+                    key: const Key('open_tools_sheet'),
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.sm,
+                    onPress: () => _openAudioAndDetailsSheet(context, track),
+                    child: const Icon(FLucideIcons.slidersHorizontal, size: 17),
+                  ),
                 ),
-              ),
-              SizedBox(
-                width: 40,
-                height: 44,
-                child: FButton.icon(
-                  key: const Key('start_radio_button'),
-                  variant: FButtonVariant.ghost,
-                  size: FButtonSizeVariant.sm,
-                  onPress: () => controller.startRadio(),
-                  child: const Icon(FLucideIcons.radio, size: 18),
+                SizedBox(
+                  width: 40,
+                  height: 44,
+                  child: FButton.icon(
+                    key: const Key('start_radio_button'),
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.sm,
+                    onPress: () => controller.startRadio(),
+                    child: const Icon(FLucideIcons.radio, size: 18),
+                  ),
                 ),
-              ),
+              ],
               SizedBox(
-                width: 40,
+                width: 44,
                 height: 44,
                 child: FButton.icon(
                   key: const Key('now_playing_more_button'),
@@ -1092,7 +1100,9 @@ class _NowPlayingViewState extends State<NowPlayingView>
               behavior: HitTestBehavior.opaque,
               onTap: () => _openXRaySheet(context, track),
               child: Text(
-                badge,
+                controller.dspProfile.bitPerfect
+                    ? 'Bit-Perfect • $badge'
+                    : badge,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -1189,73 +1199,116 @@ class _NowPlayingViewState extends State<NowPlayingView>
                 ],
               ),
             ),
-            FButton.icon(
-              key: const Key('now_playing_like_btn'),
-              variant: FButtonVariant.ghost,
-              size: FButtonSizeVariant.xs,
-              onPress: () => controller.toggleFavorite(track),
-              child: Icon(
-                FLucideIcons.thumbsUp,
-                size: 16,
-                color: controller.isFavorite(track.id)
-                    ? colors.primary
-                    : colors.mutedForeground,
-              ),
-            ),
-            FButton.icon(
-              key: const Key('now_playing_dislike_btn'),
-              variant: FButtonVariant.ghost,
-              size: FButtonSizeVariant.xs,
-              onPress: () => _handleDislike(track),
-              child: Icon(
-                FLucideIcons.thumbsDown,
-                size: 16,
-                color: controller.isDisliked(track.id)
-                    ? colors.destructive
-                    : colors.mutedForeground,
-              ),
-            ),
-            if (track.sourceId != 'local' && !track.isLiveStream)
-              Builder(
-                builder: (context) {
-                  final dlProg = controller.downloadProgressFor(track.id);
-                  final isDl = controller.isTrackDownloaded(track.id);
-                  if (dlProg != null) {
-                    return FBadge(
-                      key: const Key('np_download_track_btn'),
-                      variant: FBadgeVariant.secondary,
-                      child: Text('${(dlProg * 100).round()}%'),
-                    );
-                  }
-                  return FButton.icon(
-                    key: const Key('np_download_track_btn'),
-                    variant: FButtonVariant.ghost,
-                    size: FButtonSizeVariant.xs,
-                    onPress: isDl
-                        ? null
-                        : () => unawaited(controller.downloadTrack(track)),
-                    child: Icon(
-                      isDl ? FLucideIcons.circleCheck : FLucideIcons.download,
-                      size: 15,
-                      color: isDl ? colors.primary : colors.mutedForeground,
-                    ),
-                  );
-                },
-              ),
-            if (!compact)
+            if (compact) ...[
               FButton.icon(
-                key: const Key('cinema_note_btn'),
+                key: const Key('now_playing_like_btn'),
                 variant: FButtonVariant.ghost,
                 size: FButtonSizeVariant.xs,
-                onPress: () => _openPersonalNoteDialog(context, track),
+                onPress: () => controller.toggleFavorite(track),
                 child: Icon(
-                  FLucideIcons.notebookPen,
-                  size: 15,
-                  color: colors.mutedForeground,
+                  FLucideIcons.thumbsUp,
+                  size: 16,
+                  color: controller.isFavorite(track.id)
+                      ? colors.primary
+                      : colors.mutedForeground,
                 ),
               ),
+              FButton.icon(
+                key: const Key('now_playing_dislike_btn'),
+                variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.xs,
+                onPress: () => _handleDislike(track),
+                child: Icon(
+                  FLucideIcons.thumbsDown,
+                  size: 16,
+                  color: controller.isDisliked(track.id)
+                      ? colors.destructive
+                      : colors.mutedForeground,
+                ),
+              ),
+              if (track.sourceId != 'local' && !track.isLiveStream)
+                _downloadActionButton(track, colors, compact: true),
+            ],
           ],
         ),
+        if (!compact) ...[
+          const SizedBox(height: 8),
+          Container(
+            key: const Key('now_playing_action_group'),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: const Color(0xFF13151A).withValues(alpha: 0.72),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: const Color(0xFF242832)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 48,
+                  height: 44,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => controller.toggleFavorite(track),
+                    child: Center(
+                      child: FButton.icon(
+                        key: const Key('now_playing_like_btn'),
+                        variant: FButtonVariant.ghost,
+                        size: FButtonSizeVariant.sm,
+                        onPress: () => controller.toggleFavorite(track),
+                        child: Icon(
+                          FLucideIcons.thumbsUp,
+                          size: 18,
+                          color: controller.isFavorite(track.id)
+                              ? colors.primary
+                              : colors.mutedForeground,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 48,
+                  height: 44,
+                  child: FButton.icon(
+                    key: const Key('now_playing_dislike_btn'),
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.sm,
+                    onPress: () => _handleDislike(track),
+                    child: Icon(
+                      FLucideIcons.thumbsDown,
+                      size: 18,
+                      color: controller.isDisliked(track.id)
+                          ? colors.destructive
+                          : colors.mutedForeground,
+                    ),
+                  ),
+                ),
+                if (track.sourceId != 'local' && !track.isLiveStream)
+                  SizedBox(
+                    width: 48,
+                    height: 44,
+                    child: _downloadActionButton(track, colors, compact: false),
+                  ),
+                SizedBox(
+                  width: 48,
+                  height: 44,
+                  child: FButton.icon(
+                    key: const Key('cinema_note_btn'),
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.sm,
+                    onPress: () => _openPersonalNoteDialog(context, track),
+                    child: Icon(
+                      FLucideIcons.notebookPen,
+                      size: 17,
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         if (!compact &&
             controller.queue.currentIndex + 1 <
                 controller.queue.tracks.length) ...[
@@ -1356,6 +1409,35 @@ class _NowPlayingViewState extends State<NowPlayingView>
     );
   }
 
+  Widget _downloadActionButton(
+    Track track,
+    FColors colors, {
+    required bool compact,
+  }) {
+    final dlProg = controller.downloadProgressFor(track.id);
+    final isDl = controller.isTrackDownloaded(track.id);
+    if (dlProg != null) {
+      return Center(
+        child: FBadge(
+          key: const Key('np_download_track_btn'),
+          variant: FBadgeVariant.secondary,
+          child: Text('${(dlProg * 100).round()}%'),
+        ),
+      );
+    }
+    return FButton.icon(
+      key: const Key('np_download_track_btn'),
+      variant: FButtonVariant.ghost,
+      size: compact ? FButtonSizeVariant.xs : FButtonSizeVariant.sm,
+      onPress: isDl ? null : () => unawaited(controller.downloadTrack(track)),
+      child: Icon(
+        isDl ? FLucideIcons.circleCheck : FLucideIcons.download,
+        size: compact ? 15 : 17,
+        color: isDl ? colors.primary : colors.mutedForeground,
+      ),
+    );
+  }
+
   Widget _cinemaFloatingChrome(
     BuildContext context,
     Track track, {
@@ -1373,9 +1455,9 @@ class _NowPlayingViewState extends State<NowPlayingView>
         child: Container(
           padding: EdgeInsets.fromLTRB(
             compact ? 6 : 16,
-            compact ? 6 : 8,
+            compact ? 4 : 8,
             compact ? 6 : 16,
-            compact ? 6 : 10,
+            compact ? 4 : 10,
           ),
           decoration: BoxDecoration(
             color: const Color(0xFF0A0B0E).withValues(alpha: 0.78),
@@ -1402,56 +1484,96 @@ class _NowPlayingViewState extends State<NowPlayingView>
                   );
                 },
               ),
-              const SizedBox(height: 6),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _panelToggleBar(context, isDesktopDual: isDesktopDual),
-                    const SizedBox(width: 6),
-                    FButton(
-                      key: const Key('sleep_timer_pill'),
-                      size: FButtonSizeVariant.xs,
-                      mainAxisSize: MainAxisSize.min,
-                      variant: controller.sleepTimerRemaining != null
-                          ? FButtonVariant.primary
-                          : FButtonVariant.outline,
-                      onPress: () {
-                        if (controller.sleepTimerRemaining != null) {
-                          controller.cancelSleepTimer();
-                        } else {
-                          controller.startSleepTimer(
-                            const Duration(minutes: 15),
-                          );
-                        }
-                      },
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(FLucideIcons.moon, size: 12),
-                          const SizedBox(width: 4),
-                          Text(
-                            controller.sleepTimerRemaining != null
-                                ? _formatDuration(
-                                    controller.sleepTimerRemaining!,
-                                  )
-                                : 'Sleep',
-                            style: const TextStyle(fontSize: 11),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 6),
+              SizedBox(height: compact ? 2 : 6),
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  _panelToggleBar(context, isDesktopDual: isDesktopDual),
+                  if (MediaQuery.sizeOf(context).width < 600) ...[
                     FButton.icon(
-                      key: const Key('cinema_save_frame_btn'),
+                      key: const Key('open_queue_sheet'),
                       variant: FButtonVariant.ghost,
                       size: FButtonSizeVariant.xs,
-                      onPress: () => unawaited(_saveFramePng(track)),
-                      child: const Icon(FLucideIcons.camera, size: 15),
+                      onPress: () => showUpNextQueueSheet(
+                        context: context,
+                        controller: controller,
+                        onOpenAlbum: widget.onOpenAlbum,
+                      ),
+                      child: const Icon(FLucideIcons.listMusic, size: 15),
+                    ),
+                    FButton.icon(
+                      key: const Key('open_tools_sheet'),
+                      variant: FButtonVariant.ghost,
+                      size: FButtonSizeVariant.xs,
+                      onPress: () => _openAudioAndDetailsSheet(context, track),
+                      child: const Icon(
+                        FLucideIcons.slidersHorizontal,
+                        size: 15,
+                      ),
+                    ),
+                    FButton.icon(
+                      key: const Key('start_radio_button'),
+                      variant: FButtonVariant.ghost,
+                      size: FButtonSizeVariant.xs,
+                      onPress: () => controller.startRadio(),
+                      child: const Icon(FLucideIcons.radio, size: 15),
                     ),
                   ],
-                ),
+                  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
+                    FButton.icon(
+                      key: const Key('now_playing_airplay_btn'),
+                      variant: FButtonVariant.ghost,
+                      size: FButtonSizeVariant.xs,
+                      onPress: () {
+                        unawaited(
+                          const MethodChannel('spindle/ios_audio_session')
+                              .invokeMethod<void>('showAirPlayPicker')
+                              .catchError((_) {}),
+                        );
+                      },
+                      child: const Icon(FLucideIcons.cast, size: 15),
+                    ),
+                  FButton(
+                    key: const Key('sleep_timer_pill'),
+                    size: FButtonSizeVariant.xs,
+                    mainAxisSize: MainAxisSize.min,
+                    variant: controller.sleepTimerRemaining != null
+                        ? FButtonVariant.primary
+                        : FButtonVariant.outline,
+                    onPress: () {
+                      if (controller.sleepTimerRemaining != null) {
+                        controller.cancelSleepTimer();
+                      } else {
+                        controller.startSleepTimer(const Duration(minutes: 15));
+                      }
+                    },
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(FLucideIcons.moon, size: 12),
+                        const SizedBox(width: 4),
+                        Text(
+                          controller.sleepTimerRemaining != null
+                              ? _formatDuration(controller.sleepTimerRemaining!)
+                              : 'Sleep',
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                      ],
+                    ),
+                  ),
+                  FButton.icon(
+                    key: const Key('cinema_save_frame_btn'),
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.xs,
+                    onPress: () => unawaited(_saveFramePng(track)),
+                    child: const Icon(FLucideIcons.camera, size: 15),
+                  ),
+                  if (isDesktopDual)
+                    _InlineVolumeControl(controller: controller),
+                ],
               ),
             ],
           ),
@@ -1671,7 +1793,11 @@ class _NowPlayingViewState extends State<NowPlayingView>
           ),
           if (!_showFullLyricsOverlay && !_showQueue) ...[
             const SizedBox(height: 6),
-            _cinemaMetadataFooter(context, track, compact: true),
+            _cinemaMetadataFooter(
+              context,
+              track,
+              compact: MediaQuery.sizeOf(context).height < 520,
+            ),
           ],
         ],
       ),
@@ -2507,17 +2633,27 @@ class _NowPlayingViewState extends State<NowPlayingView>
     return LayoutBuilder(
       builder: (context, constraints) {
         final w = constraints.maxWidth.isFinite ? constraints.maxWidth : 360.0;
-        final waveHeight = (w * 0.105).clamp(30.0, 48.0);
-        final playSize = (w * 0.18).clamp(54.0, 72.0);
+        final shortHeight = MediaQuery.sizeOf(context).height < 480;
+        final waveHeight = (w * 0.105).clamp(
+          shortHeight ? 26.0 : 30.0,
+          shortHeight ? 34.0 : 48.0,
+        );
+        final playSize = shortHeight
+            ? (w * 0.14).clamp(52.0, 58.0)
+            : (w * 0.18).clamp(54.0, 72.0);
         final skipSize = (playSize * 0.72).clamp(40.0, 52.0);
-        final auxSize = (playSize * 0.62).clamp(36.0, 46.0);
+        final auxSize = (playSize * 0.68).clamp(42.0, 48.0);
         final playIconSize = (playSize * 0.42).clamp(22.0, 30.0);
         final skipIconSize = (skipSize * 0.50).clamp(18.0, 26.0);
         final auxIconSize = (auxSize * 0.45).clamp(16.0, 22.0);
 
         return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          padding: EdgeInsets.symmetric(
+            horizontal: 6,
+            vertical: shortHeight ? 0 : 4,
+          ),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
               ValueListenableBuilder<Duration>(
                 valueListenable: _smoothedProgress.clockListenable,
@@ -2699,7 +2835,7 @@ class _NowPlayingViewState extends State<NowPlayingView>
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: shortHeight ? 6 : 12),
               LayoutBuilder(
                 builder: (context, rowBox) {
                   final transportRow = Row(
@@ -3200,6 +3336,72 @@ class _ClickableArtistsLine extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+class _InlineVolumeControl extends StatelessWidget {
+  const _InlineVolumeControl({required this.controller});
+
+  final PlayerController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    return ListenableBuilder(
+      listenable: controller.settingsListenable,
+      builder: (context, _) {
+        final vol = (controller.volume / 100.0).clamp(0.0, 1.0);
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FButton.icon(
+              key: const Key('now_playing_mute_btn'),
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.xs,
+              onPress: controller.toggleMute,
+              child: Icon(
+                vol <= 0.001 ? FLucideIcons.volumeX : FLucideIcons.volume2,
+                size: 15,
+                color: colors.mutedForeground,
+              ),
+            ),
+            GestureDetector(
+              key: const Key('now_playing_volume_slider'),
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (d) => controller.setVolume(
+                (d.localPosition.dx / 84.0).clamp(0.0, 1.0) * 100.0,
+              ),
+              onHorizontalDragUpdate: (d) => controller.setVolume(
+                (d.localPosition.dx / 84.0).clamp(0.0, 1.0) * 100.0,
+              ),
+              child: SizedBox(
+                width: 84,
+                height: 24,
+                child: Center(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: SizedBox(
+                      height: 4,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ColoredBox(color: colors.border),
+                          FractionallySizedBox(
+                            alignment: Alignment.centerLeft,
+                            widthFactor: vol,
+                            child: ColoredBox(color: colors.primary),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

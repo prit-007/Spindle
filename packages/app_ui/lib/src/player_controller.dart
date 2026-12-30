@@ -1694,7 +1694,9 @@ final class PlayerController extends ChangeNotifier {
     }
     logger.info('Audio: bit-perfect ${enabled ? 'on' : 'off'}');
     _dspProfile = _dspProfile.copyWith(bitPerfect: enabled);
+    _exclusiveModeEnabled = enabled;
     _notifySettings();
+    await onSetExclusiveMode?.call(enabled);
     await _coordinator?.setDspProfile(_dspProfile);
   }
 

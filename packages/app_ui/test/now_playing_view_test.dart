@@ -337,4 +337,36 @@ void main() {
       expect(find.textContaining('Next ghost line'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'NowPlayingView portrait uses 44dp+ action group below title and desktop shows inline volume slider',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(_wrap(NowPlayingView(controller: controller)));
+      await tester.pump(const Duration(milliseconds: 150));
+
+      final actionSize = tester.getSize(
+        find.byKey(const Key('now_playing_action_group')),
+      );
+      expect(actionSize.height, greaterThanOrEqualTo(44));
+      expect(find.byKey(const Key('now_playing_volume_slider')), findsNothing);
+
+      // Desktop layout shows inline volume slider.
+      tester.view.physicalSize = const Size(1280, 800);
+      await tester.pumpWidget(_wrap(NowPlayingView(controller: controller)));
+      await tester.pump(const Duration(milliseconds: 150));
+
+      expect(
+        find.byKey(const Key('now_playing_volume_slider')),
+        findsOneWidget,
+      );
+    },
+  );
 }
