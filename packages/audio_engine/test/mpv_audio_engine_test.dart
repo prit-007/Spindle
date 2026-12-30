@@ -533,6 +533,20 @@ void main() {
     expect(matched.inMilliseconds, greaterThan(4000));
     expect(clashed.inMilliseconds, lessThan(4000));
   });
+  test('exposes availableOutputDevices, selectedOutputDeviceId, and setExclusiveMode', () async {
+    playerA.mockDevices = const [
+      AudioOutputDevice(id: 'auto', description: 'Autoselect device'),
+      AudioOutputDevice(id: 'pipewire/dac', description: 'USB DAC'),
+    ];
+    expect(engine.availableOutputDevices, hasLength(2));
+    await engine.setAudioOutputDevice('pipewire/dac');
+    expect(engine.selectedOutputDeviceId, 'pipewire/dac');
+    expect(playerA.devices, contains('pipewire/dac'));
+
+    await engine.setExclusiveMode(true);
+    expect(engine.exclusiveModeEnabled, isTrue);
+    expect(playerA.exclusiveModes, [true]);
+  });
 }
 
 final class FakeMpvPlayer implements MpvPlayer {
@@ -554,6 +568,8 @@ final class FakeMpvPlayer implements MpvPlayer {
   int applyEffectsCalls = 0;
   double playbackSpeed = 1;
   final List<String?> devices = [];
+  final List<bool> exclusiveModes = [];
+  List<AudioOutputDevice> mockDevices = const [];
   final List<double> volumeRamps = [];
   bool disposed = false;
 
@@ -625,6 +641,14 @@ final class FakeMpvPlayer implements MpvPlayer {
     applyEffectsCalls++;
     this.effects = effects;
     this.playbackSpeed = playbackSpeed;
+  }
+
+  @override
+  List<AudioOutputDevice> get availableAudioDevices => mockDevices;
+
+  @override
+  Future<void> setExclusiveMode(bool enabled) async {
+    exclusiveModes.add(enabled);
   }
 
   @override

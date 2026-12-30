@@ -528,5 +528,149 @@ void main() {
         expect(tracks.single.duration, const Duration(minutes: 3, seconds: 45));
       },
     );
+
+    test('fetchRadioPage forwards hl/gl locale, caches X-Goog-Visitor-Id, parses album pageType, and extracts continuation', () async {
+      final seenVisitorHeaders = <String?>[];
+      final seenLocales = <(String?, String?)>[];
+      final seenContinuations = <String?>[];
+
+      final mockClient = MockClient((request) async {
+        if (request.url.host == 'music.youtube.com' &&
+            request.url.path == '/youtubei/v1/next') {
+          seenVisitorHeaders.add(request.headers['X-Goog-Visitor-Id']);
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final client =
+              (body['context'] as Map<String, dynamic>)['client']
+                  as Map<String, dynamic>;
+          seenLocales.add((client['hl']?.toString(), client['gl']?.toString()));
+          seenContinuations.add(body['continuation']?.toString());
+
+          final isSecondPage = body['continuation'] == 'radio_cont_token_1';
+          return http.Response(
+            jsonEncode({
+              'contents': {
+                'singleColumnMusicWatchNextResultsRenderer': {
+                  'tabbedRenderer': {
+                    'watchNextTabbedResultsRenderer': {
+                      'tabs': [
+                        {
+                          'tabRenderer': {
+                            'content': {
+                              'musicQueueRenderer': {
+                                'content': {
+                                  'playlistPanelRenderer': {
+                                    'continuations': [
+                                      {
+                                        'nextRadioContinuationData': {
+                                          'continuation': isSecondPage
+                                              ? 'radio_cont_token_2'
+                                              : 'radio_cont_token_1',
+                                        },
+                                      },
+                                    ],
+                                    'contents': [
+                                      {
+                                        'playlistPanelVideoRenderer': {
+                                          'videoId': isSecondPage
+                                              ? 'vidPageTwo2'
+                                              : 'vidPageOne1',
+                                          'title': {
+                                            'runs': [
+                                              {
+                                                'text': isSecondPage
+                                                    ? 'Second Wave'
+                                                    : 'Pavazha Malli',
+                                              },
+                                            ],
+                                          },
+                                          'longBylineText': {
+                                            'runs': [
+                                              {'text': 'Sai Abhyankkar'},
+                                              {'text': ' • '},
+                                              {
+                                                'text': 'Think Indie',
+                                                'navigationEndpoint': {
+                                                  'browseEndpoint': {
+                                                    'browseId': 'MPREb_1',
+                                                    'browseEndpointContextSupportedConfigs': {
+                                                      'browseEndpointContextMusicConfig':
+                                                          {
+                                                            'pageType': 'MUSIC_PAGE_TYPE_ALBUM',
+                                                          },
+                                                    },
+                                                  },
+                                                },
+                                              },
+                                              {'text': ' • '},
+                                              {'text': '2025'},
+                                            ],
+                                          },
+                                          'lengthText': {
+                                            'runs': [
+                                              {'text': '3:28'},
+                                            ],
+                                          },
+                                        },
+                                      },
+                                    ],
+                                  },
+                                },
+                              },
+                            },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+            }),
+            200,
+            headers: const {
+              'content-type': 'application/json; charset=utf-8',
+              'x-goog-visitor-id': 'CgtcachedVisitor123',
+            },
+          );
+        }
+        return http.Response('{}', 404);
+      });
+
+      final plugin = YtMusicPlugin(
+        hl: 'ta',
+        gl: 'IN',
+        httpClient: AllowlistedHttpClient(
+          allowedDomains: const {'music.youtube.com'},
+          inner: mockClient,
+        ),
+      );
+
+      const seed = Track(
+        id: 'seedVid9999',
+        sourceId: 'ytmusic',
+        title: 'Seed',
+        artist: 'Artist',
+      );
+
+      final page1 = await plugin.fetchRadioPage(seed);
+      expect(page1.tracks, hasLength(1));
+      expect(page1.tracks.single.album, 'Think Indie');
+      expect(
+        page1.tracks.single.duration,
+        const Duration(minutes: 3, seconds: 28),
+      );
+      expect(page1.continuation, 'radio_cont_token_1');
+
+      final page2 = await plugin.fetchRadioPage(
+        seed,
+        continuation: page1.continuation,
+      );
+      expect(page2.tracks, hasLength(1));
+      expect(page2.tracks.single.id, 'vidPageTwo2');
+      expect(page2.continuation, 'radio_cont_token_2');
+
+      expect(seenLocales, [('ta', 'IN'), ('ta', 'IN')]);
+      expect(seenVisitorHeaders, [null, 'CgtcachedVisitor123']);
+      expect(seenContinuations, [null, 'radio_cont_token_1']);
+    });
   });
 }

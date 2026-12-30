@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
@@ -18,7 +19,9 @@ class MorphingSquircleIndicator extends StatefulWidget {
     this.size = 30.0,
     this.color,
     this.isCountdown = false,
+    this.isPlaying = true,
     this.progress,
+    this.progressListenable,
     super.key,
   });
 
@@ -29,9 +32,16 @@ class MorphingSquircleIndicator extends StatefulWidget {
   /// to signal the upcoming vocal entrance.
   final bool isCountdown;
 
+  /// Gates the morphing rotation animation when playback is paused.
+  final bool isPlaying;
+
   /// Optional normalized progress (`0.0..1.0`) for instrumental gap countdowns,
   /// rendered as a crisp circular progress ring around the morphing squircle.
   final double? progress;
+
+  /// Draw-phase progress listenable (`0.0..1.0`) that repaints the progress ring
+  /// without rebuilding parent widgets.
+  final ValueListenable<double>? progressListenable;
 
   @override
   State<MorphingSquircleIndicator> createState() =>
@@ -49,7 +59,33 @@ class _MorphingSquircleIndicatorState extends State<MorphingSquircleIndicator>
       vsync: this,
       duration: const Duration(seconds: 6),
     );
-    unawaited(_controller.repeat());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncAnimation();
+  }
+
+  @override
+  void didUpdateWidget(covariant MorphingSquircleIndicator oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isPlaying != widget.isPlaying) {
+      _syncAnimation();
+    }
+  }
+
+  void _syncAnimation() {
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final shouldAnimate = widget.isPlaying && !disableAnimations;
+    if (shouldAnimate) {
+      if (!_controller.isAnimating) {
+        unawaited(_controller.repeat());
+      }
+    } else if (_controller.isAnimating) {
+      _controller.stop(canceled: false);
+    }
   }
 
   @override
@@ -64,6 +100,8 @@ class _MorphingSquircleIndicatorState extends State<MorphingSquircleIndicator>
     final tint = widget.color ?? colors.primary;
     final disableAnimations =
         MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final hasProgress =
+        widget.progressListenable != null || widget.progress != null;
 
     return RepaintBoundary(
       child: AnimatedScale(
@@ -79,16 +117,19 @@ class _MorphingSquircleIndicatorState extends State<MorphingSquircleIndicator>
               CustomPaint(
                 size: Size.square(widget.size),
                 painter: _MorphingPolarPainter(
-                  animation: disableAnimations ? null : _controller,
+                  animation: (disableAnimations || !widget.isPlaying)
+                      ? null
+                      : _controller,
                   color: tint,
                 ),
               ),
-              if (widget.progress != null)
+              if (hasProgress)
                 Positioned.fill(
                   child: CustomPaint(
                     key: const Key('morphing_squircle_progress_ring'),
                     painter: _SquircleProgressRingPainter(
-                      progress: widget.progress!.clamp(0.0, 1.0),
+                      progress: widget.progress,
+                      progressListenable: widget.progressListenable,
                       color: tint,
                     ),
                   ),
@@ -169,12 +210,14 @@ class _MorphingPolarPainter extends CustomPainter {
 }
 
 class _SquircleProgressRingPainter extends CustomPainter {
-  const _SquircleProgressRingPainter({
-    required this.progress,
+  _SquircleProgressRingPainter({
     required this.color,
-  });
+    this.progress,
+    this.progressListenable,
+  }) : super(repaint: progressListenable);
 
-  final double progress;
+  final double? progress;
+  final ValueListenable<double>? progressListenable;
   final Color color;
 
   @override
@@ -192,7 +235,9 @@ class _SquircleProgressRingPainter extends CustomPainter {
         ..strokeWidth = 2.0,
     );
 
-    final sweep = 2 * math.pi * progress.clamp(0.0, 1.0);
+    final currentProgress = (progressListenable?.value ?? progress ?? 0.0)
+        .clamp(0.0, 1.0);
+    final sweep = 2 * math.pi * currentProgress;
     if (sweep <= 0.001) return;
     canvas.drawArc(
       Rect.fromCircle(center: center, radius: radius),
@@ -209,6 +254,7 @@ class _SquircleProgressRingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SquircleProgressRingPainter oldDelegate) =>
-      (oldDelegate.progress - progress).abs() >= 0.004 ||
+      oldDelegate.progressListenable != progressListenable ||
+      ((oldDelegate.progress ?? 0.0) - (progress ?? 0.0)).abs() >= 0.004 ||
       oldDelegate.color != color;
 }

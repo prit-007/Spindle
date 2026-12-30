@@ -150,6 +150,12 @@ abstract interface class MpvPlayer {
   /// Selects an output device, or automatic routing when null.
   Future<void> setAudioDevice(String? deviceId);
 
+  /// Current output devices reported by the backend (`auto`, `pipewire/...`, etc.).
+  List<AudioOutputDevice> get availableAudioDevices => const [];
+
+  /// Enables or disables exclusive / hog audio output mode where supported.
+  Future<void> setExclusiveMode(bool enabled) async {}
+
   /// Sets the soft volume in percent (`100` is unattenuated), from 0 to 1000.
   Future<void> setVolume(double volume);
 

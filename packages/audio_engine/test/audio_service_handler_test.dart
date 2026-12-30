@@ -149,6 +149,64 @@ void main() {
       AudioProcessingState.idle,
     );
   });
+
+  test(
+    'exposes Android Auto browse tree and handles playFromMediaId and search',
+    () async {
+      String? playedMediaId;
+      String? searchedQuery;
+
+      final autoHandler = AudioServiceHandler(
+        engine: engine,
+        mediaItemFor: (trackId) => MediaItem(id: trackId, title: trackId),
+        browseTreeProvider: () => const BrowseNode(
+          id: AudioService.browsableRootId,
+          title: 'Spindle',
+          isBrowsable: true,
+          children: [
+            BrowseNode(
+              id: 'cat:recent',
+              title: 'Recent',
+              isBrowsable: true,
+              children: [
+                BrowseNode(
+                  id: 'track:t1',
+                  title: 'Night Drive',
+                  subtitle: 'Spindle',
+                  isPlayable: true,
+                ),
+              ],
+            ),
+          ],
+        ),
+        onPlayMediaId: (id) async => playedMediaId = id,
+        onSearchTracks: (query) async {
+          searchedQuery = query;
+          return [MediaItem(id: 'track:t1', title: 'Night Drive')];
+        },
+      );
+      addTearDown(autoHandler.dispose);
+
+      final rootItems = await autoHandler.getChildren(
+        AudioService.browsableRootId,
+      );
+      expect(rootItems, hasLength(1));
+      expect(rootItems.single.id, 'cat:recent');
+      expect(rootItems.single.playable, isFalse);
+
+      final recentItems = await autoHandler.getChildren('cat:recent');
+      expect(recentItems, hasLength(1));
+      expect(recentItems.single.id, 'track:t1');
+      expect(recentItems.single.playable, isTrue);
+
+      await autoHandler.playFromMediaId('track:t1');
+      expect(playedMediaId, 'track:t1');
+
+      final searchItems = await autoHandler.search('night');
+      expect(searchedQuery, 'night');
+      expect(searchItems.single.title, 'Night Drive');
+    },
+  );
 }
 
 final class FakeAudioEngine implements AudioEngine {

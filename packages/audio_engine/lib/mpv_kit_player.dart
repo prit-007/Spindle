@@ -175,6 +175,19 @@ final class MpvKitPlayer implements MpvPlayer {
   }
 
   @override
+  List<AudioOutputDevice> get availableAudioDevices {
+    final devices = _player.state.output.audioDevices;
+    return [
+      for (final d in devices)
+        AudioOutputDevice(id: d.name, description: d.description),
+    ];
+  }
+
+  @override
+  Future<void> setExclusiveMode(bool enabled) =>
+      _player.setAudioExclusive(enabled);
+
+  @override
   Future<void> setAudioDevice(String? deviceId) {
     if (deviceId == null || deviceId.isEmpty || deviceId == 'auto') {
       return _player.setAudioDevice(Device.auto);

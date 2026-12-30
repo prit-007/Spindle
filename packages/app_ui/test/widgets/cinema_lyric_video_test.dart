@@ -137,6 +137,118 @@ void main() {
   );
 
   testWidgets(
+    'CinemaLyricStage aligns bridge progressor with centered lyrics in intro gap',
+    (tester) async {
+      final pos = ValueNotifier<Duration>(const Duration(seconds: 2));
+      addTearDown(pos.dispose);
+
+      const introLyrics = LyricsPayload(
+        lines: [
+          LyricLine(
+            start: Duration(seconds: 8),
+            end: Duration(seconds: 12),
+            text: 'First vocal line',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _wrapHost(
+          child: SizedBox(
+            width: 360,
+            child: CinemaLyricStage(
+              lyrics: introLyrics,
+              positionListenable: pos,
+              accentColor: const Color(0xFF7B9FE0),
+              trackDuration: const Duration(minutes: 2),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      final stageRect = tester.getRect(find.byType(CinemaLyricStage));
+      final pillRect = tester.getRect(
+        find.byKey(const Key('cinema_bridge_pill')),
+      );
+      expect((pillRect.center.dx - stageRect.center.dx).abs(), lessThan(8));
+    },
+  );
+
+  testWidgets(
+    'CinemaLyricStage gates bridge motion on isPlaying and animates pop-out exit',
+    (tester) async {
+      final pos = ValueNotifier<Duration>(const Duration(seconds: 2));
+      addTearDown(pos.dispose);
+
+      const introLyrics = LyricsPayload(
+        lines: [
+          LyricLine(
+            start: Duration(seconds: 8),
+            end: Duration(seconds: 12),
+            text: 'First vocal line',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _wrapHost(
+          child: CinemaLyricStage(
+            lyrics: introLyrics,
+            positionListenable: pos,
+            accentColor: const Color(0xFF7B9FE0),
+            trackDuration: const Duration(minutes: 2),
+            isPlaying: false,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 550));
+
+      final squircle = tester.widget<MorphingSquircleIndicator>(
+        find.byType(MorphingSquircleIndicator),
+      );
+      expect(squircle.isPlaying, isFalse);
+      expect(squircle.progressListenable, isNotNull);
+
+      // Transition into active line — bridge pops out rather than snapping off.
+      pos.value = const Duration(seconds: 9);
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(find.byKey(const Key('cinema_bridge_indicator')), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 850));
+      expect(find.byKey(const Key('cinema_bridge_indicator')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'CinemaLyricStage word-swept phrase uses CustomPaint with zero Text.rich rebuilds on position ticks',
+    (tester) async {
+      final pos = ValueNotifier<Duration>(const Duration(milliseconds: 1500));
+      addTearDown(pos.dispose);
+
+      await tester.pumpWidget(
+        _wrapHost(
+          child: SizedBox(
+            width: 360,
+            child: CinemaLyricStage(
+              lyrics: _syncedLyrics,
+              positionListenable: pos,
+              accentColor: const Color(0xFF7B9FE0),
+              trackDuration: const Duration(minutes: 2),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.byKey(const Key('cinema_word_swept_paint')), findsOneWidget);
+      pos.value = const Duration(milliseconds: 2200);
+      await tester.pump();
+      expect(find.byKey(const Key('cinema_word_swept_paint')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'NowPlayingView renders full-bleed Lyrical Music Video Poster across all 5 breakpoints without transport slab or tonearm pin',
     (tester) async {
       final viewports = <(Size, EdgeInsets)>[

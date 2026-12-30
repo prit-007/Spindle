@@ -324,7 +324,16 @@ Future<void> main() async {
   );
   final artworkClient = ItunesArtworkClient();
   final audiusPlugin = AudiusPlugin();
+  final localeParts = Platform.localeName.split(RegExp(r'[-_]'));
+  final localeHl = localeParts.isNotEmpty && localeParts.first.isNotEmpty
+      ? localeParts.first.toLowerCase()
+      : 'en';
+  final localeGl = localeParts.length > 1 && localeParts[1].isNotEmpty
+      ? localeParts[1].toUpperCase()
+      : 'US';
   final ytMusicPlugin = YtMusicPlugin(
+    hl: localeHl,
+    gl: localeGl,
     cipherCacheFile: File(
       '${supportDir.path}${Platform.pathSeparator}yt_cipher_cache.json',
     ),
@@ -462,7 +471,10 @@ Future<void> main() async {
   controller = PlayerController(
     coordinator: coordinator,
     playlistRepository: playlistRepository,
-    currentAppVersion: '1.6.0',
+    availableOutputDevicesProvider: () => engine.availableOutputDevices,
+    onSetOutputDevice: engine.setAudioOutputDevice,
+    onSetExclusiveMode: engine.setExclusiveMode,
+    currentAppVersion: '1.6.1',
     isFdroidBuild: kIsFdroidBuild,
     initialAutoCheckUpdates: initialUpdatePrefs.autoCheckUpdates,
     initialIncludePrereleaseUpdates: initialUpdatePrefs.includePrereleases,
@@ -1476,6 +1488,54 @@ Future<void> _initializeBackground({
         onNext: coordinator.next,
         onPrevious: coordinator.previous,
         currentIndex: () => coordinator.queue.snapshot.currentIndex,
+        browseTreeProvider: () => AndroidAutoBrowseTree.build(
+          recentTracks: controller.recentlyPlayed,
+          libraryTracks: controller.libraryTracks,
+          playlists: controller.playlists,
+          smartPlaylists: controller.smartPlaylists,
+          radioStations: controller.radioStations,
+        ),
+        onPlayMediaId: (mediaId) async {
+          if (mediaId.startsWith('track:')) {
+            final trackId = mediaId.substring(6);
+            final idx = controller.libraryTracks.indexWhere(
+              (t) => t.id == trackId,
+            );
+            if (idx >= 0) {
+              await controller.playLibraryTrack(idx);
+            }
+          } else if (mediaId.startsWith('album:')) {
+            final album = mediaId.substring(6);
+            final albumTracks = controller.libraryTracks
+                .where((t) => (t.album ?? '').trim() == album)
+                .toList(growable: false);
+            if (albumTracks.isNotEmpty) {
+              await controller.playTracks(albumTracks, startIndex: 0);
+            }
+          } else if (mediaId.startsWith('artist:')) {
+            final artist = mediaId.substring(7);
+            final artistTracks = controller.libraryTracks
+                .where((t) => t.artist.trim() == artist)
+                .toList(growable: false);
+            if (artistTracks.isNotEmpty) {
+              await controller.playTracks(artistTracks, startIndex: 0);
+            }
+          }
+        },
+        onSearchTracks: (query) async {
+          final matches = controller.searchLibrary(query);
+          return [
+            for (final t in matches.take(20))
+              MediaItem(
+                id: 'track:${t.id}',
+                title: t.title,
+                artist: t.artist,
+                album: t.album,
+                duration: t.duration,
+                artUri: t.artworkUri,
+              ),
+          ];
+        },
       ),
       config: const AudioServiceConfig(
         androidNotificationChannelName: 'Music Player',
@@ -1488,6 +1548,78 @@ Future<void> _initializeBackground({
   }
 
   unawaited(bridge.initialize());
+
+  if (Platform.isAndroid) {
+    _mediaScannerChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onBecomingNoisy' && engine.currentState.isPlaying) {
+        await engine.pause();
+      }
+    });
+  } else if (Platform.isIOS) {
+    var pausedByInterruption = false;
+    const iosAudioChannel = MethodChannel('spindle/ios_audio_session');
+    iosAudioChannel.setMethodCallHandler((call) async {
+      switch (call.method) {
+        case 'pauseOnBecomingNoisy':
+          if (engine.currentState.isPlaying) {
+            await engine.pause();
+          }
+        case 'interruptionBegan':
+          if (engine.currentState.isPlaying) {
+            pausedByInterruption = true;
+            await engine.pause();
+          }
+        case 'interruptionEnded':
+          final shouldResume =
+              (call.arguments as Map?)?['shouldResume'] == true;
+          if (pausedByInterruption && shouldResume) {
+            await engine.play();
+          }
+          pausedByInterruption = false;
+      }
+    });
+  } else if (Platform.isMacOS) {
+    const macMediaChannel = MethodChannel('spindle/macos_media');
+    macMediaChannel.setMethodCallHandler((call) async {
+      switch (call.method) {
+        case 'play':
+          await engine.play();
+        case 'pause':
+          await engine.pause();
+        case 'next':
+          await coordinator.next();
+        case 'previous':
+          await coordinator.previous();
+      }
+    });
+    engine.stateStream.listen((snap) {
+      final t = controller.currentTrack;
+      unawaited(
+        macMediaChannel
+            .invokeMethod<void>('updateNowPlaying', {
+              'title': t?.title ?? 'Spindle',
+              'artist': t?.artist ?? '',
+              'durationSec': snap.duration.inMilliseconds / 1000.0,
+              'positionSec': snap.position.inMilliseconds / 1000.0,
+              'isPlaying': snap.isPlaying,
+            })
+            .catchError((_) {}),
+      );
+    });
+  } else if (Platform.isWindows) {
+    const winAudioChannel = MethodChannel('spindle/windows_audio');
+    var lastBoostActive = false;
+    engine.stateStream.listen((snap) {
+      if (snap.isPlaying != lastBoostActive) {
+        lastBoostActive = snap.isPlaying;
+        unawaited(
+          winAudioChannel
+              .invokeMethod<void>('setAudioActive', snap.isPlaying)
+              .catchError((_) {}),
+        );
+      }
+    });
+  }
 
   var restoredOk = false;
   try {

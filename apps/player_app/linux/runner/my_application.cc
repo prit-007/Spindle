@@ -19,6 +19,12 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
+  GList* existing_windows =
+      gtk_application_get_windows(GTK_APPLICATION(application));
+  if (existing_windows != nullptr) {
+    gtk_window_present(GTK_WINDOW(existing_windows->data));
+    return;
+  }
 
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
@@ -123,7 +129,12 @@ MyApplication* my_application_new() {
   // the application to be recognized beyond its binary name.
   g_set_prgname(APPLICATION_ID);
 
-  return MY_APPLICATION(g_object_new(my_application_get_type(),
-                                     "application-id", APPLICATION_ID, "flags",
-                                     G_APPLICATION_NON_UNIQUE, nullptr));
+  return MY_APPLICATION(g_object_new(
+      my_application_get_type(), "application-id", APPLICATION_ID, "flags",
+#if GLIB_CHECK_VERSION(2, 74, 0)
+      G_APPLICATION_DEFAULT_FLAGS,
+#else
+      G_APPLICATION_FLAGS_NONE,
+#endif
+      nullptr));
 }

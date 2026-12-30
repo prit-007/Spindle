@@ -143,7 +143,10 @@ final class PlayerController extends ChangeNotifier {
     this.onCheckForUpdates,
     this.onInstallUpdate,
     this.onSaveUpdatePrefs,
-    this.currentAppVersion = '1.6.0',
+    this.availableOutputDevicesProvider,
+    this.onSetOutputDevice,
+    this.onSetExclusiveMode,
+    this.currentAppVersion = '1.6.1',
     this.isFdroidBuild = false,
     bool initialAutoCheckUpdates = true,
     bool initialIncludePrereleaseUpdates = false,
@@ -399,6 +402,29 @@ final class PlayerController extends ChangeNotifier {
   final Future<void> Function(Track station)? onAddRadioStation;
   final Future<void> Function(String stationId)? onRemoveRadioStation;
   final Future<Track> Function(Track track)? onResolveTrackStream;
+  final List<AudioOutputDevice> Function()? availableOutputDevicesProvider;
+  final Future<void> Function(String? deviceId)? onSetOutputDevice;
+  final Future<void> Function(bool enabled)? onSetExclusiveMode;
+
+  /// Available audio output devices (PipeWire/WASAPI/CoreAudio/AAudio).
+  List<AudioOutputDevice> get availableOutputDevices =>
+      availableOutputDevicesProvider?.call() ??
+      const [AudioOutputDevice(id: 'auto', description: 'System default')];
+
+  /// Currently selected output device id (`null` / `'auto'` for system default).
+  String? get selectedOutputDeviceId => _audioOutputDevice;
+
+  /// Whether exclusive / hog mode is enabled on the native audio backend.
+  bool get exclusiveModeEnabled => _exclusiveModeEnabled;
+
+  /// Toggles exclusive / hog mode (WASAPI / CoreAudio / ALSA direct).
+  Future<void> setExclusiveMode(bool enabled) async {
+    _exclusiveModeEnabled = enabled;
+    logger.info('Audio: exclusive output ${enabled ? "on" : "off"}');
+    _notifySettings();
+    await onSetExclusiveMode?.call(enabled);
+  }
+
   final Future<List<Track>> Function()? onFetchSuggestedTracks;
   final Future<void> Function(String deviceId, DspProfile profile)?
   onSaveDeviceDsp;
@@ -1668,7 +1694,9 @@ final class PlayerController extends ChangeNotifier {
     }
     logger.info('Audio: bit-perfect ${enabled ? 'on' : 'off'}');
     _dspProfile = _dspProfile.copyWith(bitPerfect: enabled);
+    _exclusiveModeEnabled = enabled;
     _notifySettings();
+    await onSetExclusiveMode?.call(enabled);
     await _coordinator?.setDspProfile(_dspProfile);
   }
 
@@ -4114,7 +4142,14 @@ final class PlayerController extends ChangeNotifier {
     }
     var playable = track;
     if (playable.uri == null && onResolveTrackStream != null) {
-      playable = await onResolveTrackStream!(playable);
+      try {
+        playable = await onResolveTrackStream!(playable);
+      } on Object catch (error) {
+        logger.warning(
+          'Playback: stream resolution failed for "${track.title}": $error',
+        );
+        return;
+      }
     }
     _recordRecentlyPlayed(playable);
     if (_coordinator != null) {
@@ -4274,6 +4309,8 @@ final class PlayerController extends ChangeNotifier {
     await _coordinator?.setDspProfile(_dspProfile);
   }
 
+  bool _exclusiveModeEnabled = false;
+
   Future<void> setAudioOutputDevice(String? deviceId) async {
     logger.info('Audio: output device set to ${deviceId ?? 'Auto'}');
     _audioOutputDevice = deviceId;
@@ -4285,7 +4322,8 @@ final class PlayerController extends ChangeNotifier {
         await _coordinator?.setDspProfile(_dspProfile);
       }
     }
-    _notify();
+    _notifySettings();
+    await onSetOutputDevice?.call(deviceId);
     await _coordinator?.setAudioOutputDevice(deviceId);
   }
 

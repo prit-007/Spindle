@@ -892,6 +892,59 @@ void main() {
       expect(controller.lyricsProviders.every((p) => p.enabled), isTrue);
     });
   });
+
+  test('playTrack handles onResolveTrackStream failure gracefully without throwing', () async {
+    final controller = PlayerController(
+      onResolveTrackStream: (_) async {
+        throw StateError('Smart Replace could not resolve track');
+      },
+    );
+    addTearDown(controller.dispose);
+
+    await controller.playTrack(
+      const Track(
+        id: 'unresolvable_1',
+        sourceId: 'yt_music',
+        title: 'Pavazha Malli',
+        artist: 'Sai Abhyankkar',
+      ),
+    );
+
+    expect(
+      controller.logger.history.any(
+        (entry) =>
+            (entry.message ?? '').contains('stream resolution failed') &&
+            (entry.message ?? '').contains('Pavazha Malli'),
+      ),
+      isTrue,
+    );
+  });
+
+  test(
+    'PlayerController exposes output device selection and exclusive mode',
+    () async {
+      String? selectedDevice;
+      bool? exclusiveEnabled;
+      final controller = PlayerController(
+        availableOutputDevicesProvider: () => const [
+          AudioOutputDevice(id: 'auto', description: 'Autoselect'),
+          AudioOutputDevice(id: 'pipewire/dac', description: 'USB DAC'),
+        ],
+        onSetOutputDevice: (id) async => selectedDevice = id,
+        onSetExclusiveMode: (v) async => exclusiveEnabled = v,
+      );
+      addTearDown(controller.dispose);
+
+      expect(controller.availableOutputDevices, hasLength(2));
+      await controller.setAudioOutputDevice('pipewire/dac');
+      expect(controller.selectedOutputDeviceId, 'pipewire/dac');
+      expect(selectedDevice, 'pipewire/dac');
+
+      await controller.setExclusiveMode(true);
+      expect(controller.exclusiveModeEnabled, isTrue);
+      expect(exclusiveEnabled, isTrue);
+    },
+  );
 }
 
 final class _MemoryEmbeddingRepo implements EmbeddingRepository {

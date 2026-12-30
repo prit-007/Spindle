@@ -784,48 +784,31 @@ class _AdaptiveShellState extends State<AdaptiveShell>
 
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
 
-    // Tabs keep their state alive in an IndexedStack but only the selected one
-    // is onstage. Unvisited tabs are never built, so their subtrees cost
-    // nothing until the person opens them.
-    final tabs = IndexedStack(
+    // Tabs keep their state alive in a FadeIndexedStack-style Stack so incoming
+    // and outgoing tabs crossfade smoothly without snapping in 1 frame.
+    final tabsActive =
+        _openAlbum == null && _secondaryRoute == _SecondaryRoute.none;
+    final tabs = Stack(
       key: const Key('shell_indexed_stack'),
-      index: _openAlbum == null && _secondaryRoute == _SecondaryRoute.none
-          ? _index
-          : null,
+      fit: StackFit.expand,
       children: [
         for (var i = 0; i < _destinations.length; i++)
-          TickerMode(
-            key: Key('shell_tab_ticker_$i'),
-            enabled:
-                i == _index &&
-                !_nowPlayingOpen &&
-                _openAlbum == null &&
-                _secondaryRoute == _SecondaryRoute.none,
-            child: _visitedTabs.contains(i)
-                // Only the visible tab may contribute heroes: two alive tabs
-                // can show the same artwork and would collide on the tag.
-                ? HeroMode(
-                    enabled:
-                        i == _index &&
-                        _openAlbum == null &&
-                        _secondaryRoute == _SecondaryRoute.none,
-                    child: AnimatedOpacity(
-                      opacity: i == _index ? 1.0 : 0.0,
-                      duration: disableAnimations
-                          ? Duration.zero
-                          : const Duration(milliseconds: 160),
-                      curve: StudioMotion.fastEffectsCurve,
-                      child: AnimatedScale(
-                        scale: i == _index ? 1.0 : 0.985,
-                        duration: disableAnimations
-                            ? Duration.zero
-                            : const Duration(milliseconds: 160),
-                        curve: StudioMotion.fastEffectsCurve,
-                        child: _buildTabRoot(i),
-                      ),
-                    ),
-                  )
-                : const SizedBox.shrink(),
+          _AnimatedTabSlot(
+            active: tabsActive && i == _index,
+            visited: _visitedTabs.contains(i),
+            disableAnimations: disableAnimations,
+            child: TickerMode(
+              key: Key('shell_tab_ticker_$i'),
+              enabled: i == _index && !_nowPlayingOpen && tabsActive,
+              // Only the visible tab may contribute heroes: two alive tabs
+              // can show the same artwork and would collide on the tag.
+              child: HeroMode(
+                enabled: i == _index && tabsActive,
+                child: _visitedTabs.contains(i)
+                    ? _buildTabRoot(i)
+                    : const SizedBox.shrink(),
+              ),
+            ),
           ),
       ],
     );
@@ -912,36 +895,68 @@ class _AdaptiveShellState extends State<AdaptiveShell>
             );
           },
         ),
-        TickerMode(
-          key: const Key('shell_secondary_ticker'),
-          enabled:
-              _openAlbum == null &&
-              _secondaryRoute != _SecondaryRoute.none &&
-              !_nowPlayingOpen,
-          child: switch (_secondaryRoute) {
-            _SecondaryRoute.radio => RadioScreen(controller: widget.controller),
-            _SecondaryRoute.plugins => PluginsView(
-              controller: widget.controller,
-            ),
-            _SecondaryRoute.none => const SizedBox.shrink(),
-          },
-        ),
-        TickerMode(
-          key: const Key('shell_album_ticker'),
-          enabled: _openAlbum != null && !_nowPlayingOpen,
-          child: _openAlbum == null
-              ? const SizedBox.shrink()
-              : AlbumView(
+        AnimatedSwitcher(
+          duration: disableAnimations
+              ? Duration.zero
+              : const Duration(milliseconds: 240),
+          reverseDuration: disableAnimations
+              ? Duration.zero
+              : const Duration(milliseconds: 200),
+          switchInCurve: StudioMotion.fastEffectsCurve,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: _overlayRouteTransition,
+          child: KeyedSubtree(
+            key: ValueKey('secondary_${_secondaryRoute.name}'),
+            child: TickerMode(
+              key: const Key('shell_secondary_ticker'),
+              enabled:
+                  _openAlbum == null &&
+                  _secondaryRoute != _SecondaryRoute.none &&
+                  !_nowPlayingOpen,
+              child: switch (_secondaryRoute) {
+                _SecondaryRoute.radio => RadioScreen(
                   controller: widget.controller,
-                  albumTitle: _openAlbum!.title,
-                  tracks: _openAlbum!.tracks,
-                  onBack: () {
-                    widget.controller.logger.info(
-                      'Navigation: closed album view',
-                    );
-                    setState(() => _openAlbum = null);
-                  },
                 ),
+                _SecondaryRoute.plugins => PluginsView(
+                  controller: widget.controller,
+                ),
+                _SecondaryRoute.none => const SizedBox.shrink(),
+              },
+            ),
+          ),
+        ),
+        AnimatedSwitcher(
+          duration: disableAnimations
+              ? Duration.zero
+              : const Duration(milliseconds: 240),
+          reverseDuration: disableAnimations
+              ? Duration.zero
+              : const Duration(milliseconds: 200),
+          switchInCurve: StudioMotion.fastEffectsCurve,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: _overlayRouteTransition,
+          child: KeyedSubtree(
+            key: ValueKey(
+              _openAlbum == null ? 'album_none' : 'album_${_openAlbum!.title}',
+            ),
+            child: TickerMode(
+              key: const Key('shell_album_ticker'),
+              enabled: _openAlbum != null && !_nowPlayingOpen,
+              child: _openAlbum == null
+                  ? const SizedBox.shrink()
+                  : AlbumView(
+                      controller: widget.controller,
+                      albumTitle: _openAlbum!.title,
+                      tracks: _openAlbum!.tracks,
+                      onBack: () {
+                        widget.controller.logger.info(
+                          'Navigation: closed album view',
+                        );
+                        setState(() => _openAlbum = null);
+                      },
+                    ),
+            ),
+          ),
         ),
       ],
     );
@@ -1600,4 +1615,120 @@ class _ImmersiveHeaderPainter extends CustomPainter {
   @override
   bool shouldRepaint(_ImmersiveHeaderPainter oldDelegate) =>
       oldDelegate.accent != accent || oldDelegate.isPlaying != isPlaying;
+}
+
+Widget _overlayRouteTransition(Widget child, Animation<double> animation) {
+  return FadeTransition(
+    opacity: animation,
+    child: SlideTransition(
+      position: Tween<Offset>(
+        begin: const Offset(0, 0.04),
+        end: Offset.zero,
+      ).animate(animation),
+      child: ScaleTransition(
+        scale: Tween<double>(begin: 0.95, end: 1.0).animate(animation),
+        child: child,
+      ),
+    ),
+  );
+}
+
+/// Fade-and-scale tab slot that animates both incoming (including first visit)
+/// and outgoing transitions before marking inactive tabs [Offstage].
+class _AnimatedTabSlot extends StatefulWidget {
+  const _AnimatedTabSlot({
+    required this.active,
+    required this.visited,
+    required this.disableAnimations,
+    required this.child,
+  });
+
+  final bool active;
+  final bool visited;
+  final bool disableAnimations;
+  final Widget child;
+
+  @override
+  State<_AnimatedTabSlot> createState() => _AnimatedTabSlotState();
+}
+
+class _AnimatedTabSlotState extends State<_AnimatedTabSlot>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final CurvedAnimation _curved;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: widget.disableAnimations
+          ? Duration.zero
+          : const Duration(milliseconds: 160),
+      value: widget.active && !widget.visited
+          ? 1.0
+          : (widget.active && widget.disableAnimations ? 1.0 : 0.0),
+    );
+    _curved = CurvedAnimation(
+      parent: _controller,
+      curve: StudioMotion.fastEffectsCurve,
+      reverseCurve: Curves.easeInCubic,
+    );
+    if (widget.active && _controller.value < 1.0) {
+      unawaited(_controller.forward());
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _AnimatedTabSlot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _controller.duration = widget.disableAnimations
+        ? Duration.zero
+        : const Duration(milliseconds: 160);
+    if (widget.active && !oldWidget.active) {
+      if (widget.disableAnimations) {
+        _controller.value = 1.0;
+      } else {
+        unawaited(_controller.forward());
+      }
+    } else if (!widget.active && oldWidget.active) {
+      if (widget.disableAnimations) {
+        _controller.value = 0.0;
+      } else {
+        unawaited(_controller.reverse());
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _curved.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.visited && !widget.active) {
+      return Offstage(offstage: true, child: widget.child);
+    }
+    return AnimatedBuilder(
+      animation: _curved,
+      builder: (context, child) {
+        final v = _curved.value;
+        final offstage = !widget.active && v <= 0.001;
+        return Offstage(
+          offstage: offstage,
+          child: IgnorePointer(
+            ignoring: !widget.active,
+            child: Opacity(
+              opacity: v.clamp(0.0, 1.0),
+              child: Transform.scale(scale: 0.985 + (0.015 * v), child: child),
+            ),
+          ),
+        );
+      },
+      child: widget.child,
+    );
+  }
 }

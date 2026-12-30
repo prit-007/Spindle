@@ -23,7 +23,8 @@ final class PerformanceMonitor extends ChangeNotifier {
 
   static const Duration _window = Duration(seconds: 2);
   static const Duration _sustainedThreshold = Duration(seconds: 3);
-  static const double _frameBudgetMs = 12.0;
+  static const double _frameBudgetMs = 22.0;
+  static const int _minSamplesForTrip = 12;
 
   final bool _attachToScheduler;
   final ValueChanged<bool>? onLiteModeChanged;
@@ -61,6 +62,11 @@ final class PerformanceMonitor extends ChangeNotifier {
       _samples.removeFirst();
     }
     if (_samples.isEmpty) return;
+
+    if (_samples.length < _minSamplesForTrip) {
+      _overBudgetSince = null;
+      return;
+    }
 
     var sum = 0.0;
     for (final sample in _samples) {

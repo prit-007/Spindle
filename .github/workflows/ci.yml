@@ -132,6 +132,15 @@ jobs:
         working-directory: apps/player_app
         run: flutter build apk --release --split-per-abi
 
+      - name: Stamp Android APK filenames with version
+        shell: bash
+        run: |
+          for f in apps/player_app/build/app/outputs/flutter-apk/*.apk; do
+            [ -e "$f" ] || continue
+            base=$(basename "$f")
+            mv "$f" "apps/player_app/build/app/outputs/flutter-apk/spindle-v${{ env.APP_VERSION }}-${base#app-}"
+          done
+
       - name: Upload Android APK artifacts
         uses: actions/upload-artifact@v4
         with:

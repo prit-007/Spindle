@@ -1,5 +1,5 @@
-export const APP_VERSION = 'v1.6.0'
-export const APP_VERSION_NUMBER = '1.6.0'
+export const APP_VERSION = 'v1.6.1'
+export const APP_VERSION_NUMBER = '1.6.1'
 export const REPO_URL = 'https://github.com/prit-007/Spindle'
 export const RELEASES_URL = `${REPO_URL}/releases`
 export const LATEST_RELEASE_URL = `${RELEASES_URL}/latest`
