@@ -462,7 +462,7 @@ Future<void> main() async {
   controller = PlayerController(
     coordinator: coordinator,
     playlistRepository: playlistRepository,
-    currentAppVersion: '1.5.0',
+    currentAppVersion: '1.6.0',
     isFdroidBuild: kIsFdroidBuild,
     initialAutoCheckUpdates: initialUpdatePrefs.autoCheckUpdates,
     initialIncludePrereleaseUpdates: initialUpdatePrefs.includePrereleases,
