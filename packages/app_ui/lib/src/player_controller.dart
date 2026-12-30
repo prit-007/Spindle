@@ -2382,15 +2382,17 @@ final class PlayerController extends ChangeNotifier {
     if (_disposed) return;
 
     try {
-      OfflineDashboardShelves computeShelves() =>
-          const OfflineDashboardRanker().compute(
-            library: librarySnapshot,
-            history: historySnapshot,
-            earlySkippedIds: earlySkippedSnapshot,
-          );
       final shelves = librarySnapshot.length >= 40
-          ? await Isolate.run(computeShelves)
-          : computeShelves();
+          ? await _aiWorker.computeHomeShelves(
+              library: librarySnapshot,
+              history: historySnapshot,
+              earlySkippedIds: earlySkippedSnapshot,
+            )
+          : const OfflineDashboardRanker().compute(
+              library: librarySnapshot,
+              history: historySnapshot,
+              earlySkippedIds: earlySkippedSnapshot,
+            );
       if (_disposed) return;
       _offlineDashboardShelves = shelves;
       _homeFeedVersion.value++;
@@ -3907,10 +3909,23 @@ final class PlayerController extends ChangeNotifier {
     if (trimmed.isEmpty) {
       return searchLibrary(query);
     }
+    final librarySnapshot = List<Track>.of(_libraryTracks);
     final lexical = libraryRepository != null
         ? await libraryRepository!.search(trimmed)
-        : searchLibrary(trimmed);
-    if (embeddingRepository == null || _libraryTracks.isEmpty) {
+        : (librarySnapshot.length >= 40
+              ? await Isolate.run(() {
+                  final q = trimmed.toLowerCase();
+                  return librarySnapshot
+                      .where(
+                        (t) =>
+                            t.title.toLowerCase().contains(q) ||
+                            t.artist.toLowerCase().contains(q) ||
+                            (t.album?.toLowerCase().contains(q) ?? false),
+                      )
+                      .toList(growable: false);
+                })
+              : searchLibrary(trimmed));
+    if (embeddingRepository == null || librarySnapshot.isEmpty) {
       return lexical;
     }
     final embeddings = await embeddingRepository!.allEmbeddings();
@@ -3921,12 +3936,15 @@ final class PlayerController extends ChangeNotifier {
     if (anchor == null) {
       return lexical;
     }
-    final ranked = SemanticSearchScorer.rank(
+    List<Track> rankSemantic() => SemanticSearchScorer.rank(
       query: trimmed,
-      candidates: _libraryTracks,
+      candidates: librarySnapshot,
       queryEmbedding: anchor,
       trackEmbeddings: embeddings,
     );
+    final ranked = librarySnapshot.length >= 40
+        ? await Isolate.run(rankSemantic)
+        : rankSemantic();
     final seen = <String>{for (final t in lexical) t.id};
     return [
       ...lexical,
