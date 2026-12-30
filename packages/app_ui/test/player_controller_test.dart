@@ -892,6 +892,33 @@ void main() {
       expect(controller.lyricsProviders.every((p) => p.enabled), isTrue);
     });
   });
+
+  test('playTrack handles onResolveTrackStream failure gracefully without throwing', () async {
+    final controller = PlayerController(
+      onResolveTrackStream: (_) async {
+        throw StateError('Smart Replace could not resolve track');
+      },
+    );
+    addTearDown(controller.dispose);
+
+    await controller.playTrack(
+      const Track(
+        id: 'unresolvable_1',
+        sourceId: 'yt_music',
+        title: 'Pavazha Malli',
+        artist: 'Sai Abhyankkar',
+      ),
+    );
+
+    expect(
+      controller.logger.history.any(
+        (entry) =>
+            (entry.message ?? '').contains('stream resolution failed') &&
+            (entry.message ?? '').contains('Pavazha Malli'),
+      ),
+      isTrue,
+    );
+  });
 }
 
 final class _MemoryEmbeddingRepo implements EmbeddingRepository {

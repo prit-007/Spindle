@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:forui/forui.dart';
@@ -113,9 +115,14 @@ class _MusicPlayerAppState extends State<MusicPlayerApp>
   /// waveform seekbar render smoothly. Best-effort: unsupported platforms are
   /// silently ignored and the app keeps running at the default rate.
   Future<void> _requestHighRefreshRate() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return;
+    }
     try {
       await FlutterDisplayMode.setHighRefreshRate();
       _logger.info('Display: high refresh rate enabled');
+    } on MissingPluginException {
+      // Unsupported platform or test environment; keep default refresh rate.
     } on Exception catch (error, stack) {
       _logger.warning('Display: high refresh rate unavailable', error, stack);
     }

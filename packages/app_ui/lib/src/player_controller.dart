@@ -143,7 +143,7 @@ final class PlayerController extends ChangeNotifier {
     this.onCheckForUpdates,
     this.onInstallUpdate,
     this.onSaveUpdatePrefs,
-    this.currentAppVersion = '1.6.0',
+    this.currentAppVersion = '1.6.1',
     this.isFdroidBuild = false,
     bool initialAutoCheckUpdates = true,
     bool initialIncludePrereleaseUpdates = false,
@@ -4114,7 +4114,14 @@ final class PlayerController extends ChangeNotifier {
     }
     var playable = track;
     if (playable.uri == null && onResolveTrackStream != null) {
-      playable = await onResolveTrackStream!(playable);
+      try {
+        playable = await onResolveTrackStream!(playable);
+      } on Object catch (error) {
+        logger.warning(
+          'Playback: stream resolution failed for "${track.title}": $error',
+        );
+        return;
+      }
     }
     _recordRecentlyPlayed(playable);
     if (_coordinator != null) {

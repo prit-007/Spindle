@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-30
+
+### Added
+- **Shell & Overlay Transitions (`AdaptiveShell` + `PlayerSheetContainer`)**: Replaced `IndexedStack` with a fade-and-scale `Stack` (`_AnimatedTabSlot`) so incoming/outgoing tabs animate smoothly, wrapped `AlbumView`, `RadioScreen`, and `PluginsView` in `AnimatedSwitcher` (`_overlayRouteTransition`), and deferred `PlayerSheetContainer`'s `expandedChild` cold mount until `expandedOpacity > 0.0`
+- **Draw-Phase `CinemaLyricStage` & `MorphingSquircleIndicator`**: Moved instrumental bridge progress to `CustomPaint(repaint: progressListenable)`, added `isPlaying` gating, `300ms` entry delay + `200ms` fade-in, and `800ms` `1.0 -> 1.2 -> 0.0` pop-out exit on `_InstrumentalBridgeCard`, and centered the `"Music"` bridge pill with `textAlign`
+- **`YtMusicPlugin` Locale, `X-Goog-Visitor-Id` & Infinite Radio Continuations**: Added device `hl`/`gl` forwarding from `Platform.localeName`, captured/sent `X-Goog-Visitor-Id`, parsed `MUSIC_PAGE_TYPE_ALBUM` + `lengthText` in `_panelVideoToTrack`, and added `fetchRadioPage` extracting `nextRadioContinuationData.continuation`
+
+### Fixed
+- Guarded `FlutterDisplayMode.setHighRefreshRate()` to Android-only in `MusicPlayerApp` so desktop/test environments no longer log `MissingPluginException`
+- Caught unresolvable stream errors in `PlayerController.playTrack` with a warning log instead of throwing an uncaught platform error
+- Raised `PerformanceMonitor._frameBudgetMs` to `22.0` ms (`_minSamplesForTrip = 12`) so 60 Hz displays do not falsely engage Lite mode and snap `PlayerSheetContainer`
+- Forwarded matching `User-Agent` headers on InnerTube `ResolvedStream` results
+
 ## [1.6.0] - 2026-12-30
 
 ### Added

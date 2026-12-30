@@ -324,7 +324,16 @@ Future<void> main() async {
   );
   final artworkClient = ItunesArtworkClient();
   final audiusPlugin = AudiusPlugin();
+  final localeParts = Platform.localeName.split(RegExp(r'[-_]'));
+  final localeHl = localeParts.isNotEmpty && localeParts.first.isNotEmpty
+      ? localeParts.first.toLowerCase()
+      : 'en';
+  final localeGl = localeParts.length > 1 && localeParts[1].isNotEmpty
+      ? localeParts[1].toUpperCase()
+      : 'US';
   final ytMusicPlugin = YtMusicPlugin(
+    hl: localeHl,
+    gl: localeGl,
     cipherCacheFile: File(
       '${supportDir.path}${Platform.pathSeparator}yt_cipher_cache.json',
     ),
@@ -462,7 +471,7 @@ Future<void> main() async {
   controller = PlayerController(
     coordinator: coordinator,
     playlistRepository: playlistRepository,
-    currentAppVersion: '1.6.0',
+    currentAppVersion: '1.6.1',
     isFdroidBuild: kIsFdroidBuild,
     initialAutoCheckUpdates: initialUpdatePrefs.autoCheckUpdates,
     initialIncludePrereleaseUpdates: initialUpdatePrefs.includePrereleases,

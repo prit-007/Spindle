@@ -122,4 +122,33 @@ void main() {
       expect(find.byType(MiniPlayer), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'AdaptiveShell crossfades tabs smoothly instead of snapping IndexedStack in 1 frame',
+    (tester) async {
+      final controller = PlayerController();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(_wrap(AdaptiveShell(controller: controller)));
+      await tester.pumpAndSettle();
+
+      // Navigate to Library tab (index 2).
+      await tester.tap(find.text('Library').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      // Outgoing tab 0 is still fading out (not snapped off in 1 frame).
+      final tab0Offstage = tester.widget<Offstage>(
+        find
+            .ancestor(
+              of: find.byKey(const Key('shell_tab_ticker_0')),
+              matching: find.byType(Offstage),
+            )
+            .first,
+      );
+      expect(tab0Offstage.offstage, isFalse);
+
+      await tester.pumpAndSettle();
+    },
+  );
 }

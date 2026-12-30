@@ -49,7 +49,7 @@ class PlayerSheetContainer extends StatelessWidget {
 
         return AnimatedBuilder(
           animation: progress,
-          builder: (context, child) {
+          builder: (context, _) {
             final t = progress.value.clamp(0.0, 1.0);
             if (t <= 0.001) {
               return const SizedBox.shrink();
@@ -59,6 +59,7 @@ class PlayerSheetContainer extends StatelessWidget {
             final smoothness = 0.6 * (1.0 - (t / 0.2).clamp(0.0, 1.0));
             final collapsedOpacity = StudioMotion.splitCollapsedOpacity(t);
             final expandedOpacity = StudioMotion.splitExpandedOpacity(t);
+            final mountExpanded = expandedOpacity > 0.0;
 
             return Stack(
               fit: StackFit.expand,
@@ -78,17 +79,14 @@ class PlayerSheetContainer extends StatelessWidget {
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          if (expandedOpacity > 0.0)
+                          if (mountExpanded)
                             Opacity(
                               opacity: expandedOpacity,
-                              child: TickerMode(
-                                enabled: t > 0.12,
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.translucent,
-                                  onVerticalDragUpdate: onVerticalDragUpdate,
-                                  onVerticalDragEnd: onVerticalDragEnd,
-                                  child: child,
-                                ),
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.translucent,
+                                onVerticalDragUpdate: onVerticalDragUpdate,
+                                onVerticalDragEnd: onVerticalDragEnd,
+                                child: expandedChild,
                               ),
                             ),
                           if (collapsedChild != null && collapsedOpacity > 0.0)
@@ -106,7 +104,6 @@ class PlayerSheetContainer extends StatelessWidget {
               ],
             );
           },
-          child: expandedChild,
         );
       },
     );

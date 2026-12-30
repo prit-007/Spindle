@@ -18,6 +18,8 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     List<String>? fallbackInstanceUrls,
     AllowlistedHttpClient? httpClient,
     this.cipherCacheFile,
+    this.hl = 'en',
+    this.gl = 'US',
   }) : _baseUri = Uri.parse(instanceBaseUrl),
        _mirrorUris = _buildMirrorUris(
          instanceBaseUrl,
@@ -36,6 +38,37 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
                ).map((u) => u.host),
              },
            );
+
+  /// Language and region codes forwarded to InnerTube requests.
+  final String hl;
+  final String gl;
+  String? _visitorId;
+
+  Map<String, String> _webRemixHeaders() => {
+    'Content-Type': 'application/json',
+    'Origin': 'https://music.youtube.com',
+    'Referer': 'https://music.youtube.com/',
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    if (_visitorId != null && _visitorId!.isNotEmpty)
+      'X-Goog-Visitor-Id': _visitorId!,
+  };
+
+  void _captureVisitorId(Map<String, String> headers, [dynamic decoded]) {
+    for (final entry in headers.entries) {
+      if (entry.key.toLowerCase() == 'x-goog-visitor-id' &&
+          entry.value.trim().isNotEmpty) {
+        _visitorId = entry.value.trim();
+        return;
+      }
+    }
+    if (decoded is Map<String, dynamic>) {
+      final ctx = decoded['responseContext'] as Map<String, dynamic>?;
+      final visitorData = ctx?['visitorData']?.toString().trim();
+      if (visitorData != null && visitorData.isNotEmpty) {
+        _visitorId = visitorData;
+      }
+    }
+  }
 
   /// Default public Piped API fallback endpoint.
   static const String defaultInstanceUrl = 'https://pipedapi.kavin.rocks';
@@ -110,13 +143,15 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
   );
 
   /// Fetches true YTM Radio / Up Next tracks via `/youtubei/v1/next` using
-  /// `playlistId = RDAMVM<videoId>`.
-  ///
-  /// When [seed] is a local track without a YouTube videoId, resolves its YTM
-  /// match once via [searchTracks] before seeding `RDAMVM`.
-  Future<List<Track>> fetchRadioTracks(Track seed, {int limit = 20}) async {
+  /// `playlistId = RDAMVM<videoId>`, returning both tracks and any automix
+  /// `nextRadioContinuationData.continuation` token for infinite radio.
+  Future<({List<Track> tracks, String? continuation})> fetchRadioPage(
+    Track seed, {
+    int limit = 20,
+    String? continuation,
+  }) async {
     if (!_http.isHostAllowed('music.youtube.com') || limit <= 0) {
-      return const [];
+      return (tracks: const <Track>[], continuation: null);
     }
     var seedVideoId =
         (seed.sourceId == 'ytmusic' ||
@@ -124,53 +159,104 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
             RegExp(r'^[a-zA-Z0-9_-]{11}$').hasMatch(seed.id))
         ? seed.id
         : null;
-    if (seedVideoId == null) {
+    if (seedVideoId == null && continuation == null) {
       final q = '${seed.artist} ${seed.title}'.trim();
-      if (q.isEmpty) return const [];
+      if (q.isEmpty) return (tracks: const <Track>[], continuation: null);
       final matches = await searchTracks(q, limit: 1);
-      if (matches.isEmpty) return const [];
+      if (matches.isEmpty) {
+        return (tracks: const <Track>[], continuation: null);
+      }
       seedVideoId = matches.first.id;
     }
 
     try {
+      final payload = <String, dynamic>{
+        'context': {
+          'client': {
+            'clientName': 'WEB_REMIX',
+            'clientVersion': '1.20241218.01.00',
+            'hl': hl,
+            'gl': gl,
+          },
+        },
+        'isAudioOnly': true,
+      };
+      if (continuation != null && continuation.isNotEmpty) {
+        payload['continuation'] = continuation;
+      } else if (seedVideoId != null) {
+        payload['videoId'] = seedVideoId;
+        payload['playlistId'] = 'RDAMVM$seedVideoId';
+      }
+
       final response = await _http.post(
         Uri.parse(_innertubeNextUrl),
-        headers: const {
-          'Content-Type': 'application/json',
-          'Origin': 'https://music.youtube.com',
-          'Referer': 'https://music.youtube.com/',
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-        },
-        body: jsonEncode({
-          'context': {
-            'client': {
-              'clientName': 'WEB_REMIX',
-              'clientVersion': '1.20241218.01.00',
-              'hl': 'en',
-              'gl': 'US',
-            },
-          },
-          'videoId': seedVideoId,
-          'playlistId': 'RDAMVM$seedVideoId',
-          'isAudioOnly': true,
-        }),
+        headers: _webRemixHeaders(),
+        body: jsonEncode(payload),
       );
-      if (response.statusCode != 200) return const [];
+      if (response.statusCode != 200) {
+        return (tracks: const <Track>[], continuation: null);
+      }
       final decoded = jsonDecode(response.body);
+      _captureVisitorId(response.headers, decoded);
       final renderers = <Map<String, dynamic>>[];
       _collectPanelVideoRenderers(decoded, renderers);
+      final nextContinuation = _extractRadioContinuation(decoded);
       final out = <Track>[];
-      final seen = <String>{seedVideoId};
+      final seen = <String>{?seedVideoId};
       for (final r in renderers) {
         if (out.length >= limit) break;
         final track = _panelVideoToTrack(r);
         if (track == null || !seen.add(track.id)) continue;
         out.add(track);
       }
-      return out;
+      return (tracks: out, continuation: nextContinuation);
     } on Exception {
-      return const [];
+      return (tracks: const <Track>[], continuation: null);
     }
+  }
+
+  /// Fetches true YTM Radio / Up Next tracks via `/youtubei/v1/next`.
+  Future<List<Track>> fetchRadioTracks(
+    Track seed, {
+    int limit = 20,
+    String? continuation,
+  }) async {
+    final page = await fetchRadioPage(
+      seed,
+      limit: limit,
+      continuation: continuation,
+    );
+    return page.tracks;
+  }
+
+  static String? _extractRadioContinuation(dynamic node) {
+    if (node is Map<String, dynamic>) {
+      final continuations = node['continuations'];
+      if (continuations is List<dynamic>) {
+        for (final entry in continuations.whereType<Map<String, dynamic>>()) {
+          final radio =
+              (entry['nextRadioContinuationData']
+                      as Map<String, dynamic>?)?['continuation']
+                  ?.toString();
+          if (radio != null && radio.isNotEmpty) return radio;
+          final next =
+              (entry['nextContinuationData']
+                      as Map<String, dynamic>?)?['continuation']
+                  ?.toString();
+          if (next != null && next.isNotEmpty) return next;
+        }
+      }
+      for (final value in node.values) {
+        final found = _extractRadioContinuation(value);
+        if (found != null) return found;
+      }
+    } else if (node is List<dynamic>) {
+      for (final item in node) {
+        final found = _extractRadioContinuation(item);
+        if (found != null) return found;
+      }
+    }
+    return null;
   }
 
   static void _collectPanelVideoRenderers(
@@ -206,21 +292,36 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
             as List<dynamic>? ??
         const <dynamic>[];
     final parts = <String>[];
+    String? album;
     for (final run in bylineRuns) {
       if (run is! Map<String, dynamic>) continue;
       final t = run['text']?.toString().trim() ?? '';
-      if (t.isNotEmpty && t != '•' && t != '·') {
-        parts.add(t);
+      if (t.isEmpty || t == '•' || t == '·') continue;
+      final pageType =
+          ((((run['navigationEndpoint']
+                              as Map<String, dynamic>?)?['browseEndpoint']
+                          as Map<
+                            String,
+                            dynamic
+                          >?)?['browseEndpointContextSupportedConfigs']
+                      as Map<
+                        String,
+                        dynamic
+                      >?)?['browseEndpointContextMusicConfig']
+                  as Map<String, dynamic>?)?['pageType']
+              ?.toString();
+      if (pageType == 'MUSIC_PAGE_TYPE_ALBUM') {
+        album ??= t;
       }
+      parts.add(t);
     }
     final artist = parts.isNotEmpty ? parts.first : 'YouTube Music';
-    String? album;
     var duration = Duration.zero;
     for (var i = 1; i < parts.length; i++) {
       final parsedDur = _parseDurationText(parts[i]);
       if (parsedDur > Duration.zero) {
         duration = parsedDur;
-      } else {
+      } else if (!RegExp(r'^\d{4}$').hasMatch(parts[i])) {
         album ??= parts[i];
       }
     }
@@ -327,19 +428,14 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     try {
       final response = await _http.post(
         Uri.parse(_innertubeSearchUrl),
-        headers: const {
-          'Content-Type': 'application/json',
-          'Origin': 'https://music.youtube.com',
-          'Referer': 'https://music.youtube.com/',
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-        },
+        headers: _webRemixHeaders(),
         body: jsonEncode({
           'context': {
             'client': {
               'clientName': 'WEB_REMIX',
               'clientVersion': '1.20241218.01.00',
-              'hl': 'en',
-              'gl': 'US',
+              'hl': hl,
+              'gl': gl,
             },
           },
           'query': trimmed,
@@ -348,6 +444,7 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
       );
       if (response.statusCode != 200) return null;
       final decoded = jsonDecode(response.body);
+      _captureVisitorId(response.headers, decoded);
       final url = _findFirstArtistThumbnailUrl(decoded);
       if (url == null || url.isEmpty) return null;
       return Uri.tryParse(url);
@@ -435,6 +532,7 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
   ResolvedStream _selectBestAudioStream(
     List<dynamic> rawStreams, {
     required AudioQuality preferred,
+    Map<String, String> headers = const {},
   }) {
     final audioCandidates = rawStreams
         .whereType<Map<String, dynamic>>()
@@ -476,6 +574,7 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
       quality: preferred,
       codec: codec,
       bitrateKbps: bitrateBps == null ? null : (bitrateBps / 1000).round(),
+      headers: headers,
     );
   }
 
@@ -518,19 +617,14 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
   }) async {
     final response = await _http.post(
       Uri.parse(_innertubeSearchUrl),
-      headers: const {
-        'Content-Type': 'application/json',
-        'Origin': 'https://music.youtube.com',
-        'Referer': 'https://music.youtube.com/',
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-      },
+      headers: _webRemixHeaders(),
       body: jsonEncode({
         'context': {
           'client': {
             'clientName': 'WEB_REMIX',
             'clientVersion': '1.20241218.01.00',
-            'hl': 'en',
-            'gl': 'US',
+            'hl': hl,
+            'gl': gl,
           },
         },
         'query': query,
@@ -544,6 +638,7 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
       );
     }
     final decoded = jsonDecode(response.body);
+    _captureVisitorId(response.headers, decoded);
     if (decoded is! Map<String, dynamic>) return const [];
     final items = <Map<String, dynamic>>[];
     _collectResponsiveListItems(decoded, items);
@@ -778,7 +873,9 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
   }) async {
     final userAgent = client['userAgent']?.toString() ?? 'Mozilla/5.0';
     final clientPayload = Map<String, dynamic>.from(client)
-      ..remove('userAgent');
+      ..remove('userAgent')
+      ..['hl'] = hl
+      ..['gl'] = gl;
     final response = await _http.post(
       Uri.parse(_innertubePlayerUrl),
       headers: {'Content-Type': 'application/json', 'User-Agent': userAgent},
@@ -811,7 +908,11 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
         })
         .toList(growable: false);
     if (directAudio.isNotEmpty) {
-      return _selectBestAudioStream(directAudio, preferred: preferred);
+      return _selectBestAudioStream(
+        directAudio,
+        preferred: preferred,
+        headers: {'User-Agent': userAgent},
+      );
     }
 
     // Decipher signatureCipher / cipher formats (Metrolist-style)
@@ -833,7 +934,11 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
       }
     }
     if (cipheredAudio.isNotEmpty) {
-      return _selectBestAudioStream(cipheredAudio, preferred: preferred);
+      return _selectBestAudioStream(
+        cipheredAudio,
+        preferred: preferred,
+        headers: {'User-Agent': userAgent},
+      );
     }
 
     final muxedWithDirectUrl = legacy
@@ -841,7 +946,11 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
         .where((f) => (f['url']?.toString() ?? '').isNotEmpty)
         .toList(growable: false);
     if (muxedWithDirectUrl.isNotEmpty) {
-      return _selectBestAudioStream(muxedWithDirectUrl, preferred: preferred);
+      return _selectBestAudioStream(
+        muxedWithDirectUrl,
+        preferred: preferred,
+        headers: {'User-Agent': userAgent},
+      );
     }
 
     final hlsUrl = streamingData?['hlsManifestUrl']?.toString() ?? '';
@@ -853,6 +962,7 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
           codec: 'hls',
           bitrateKbps: 128,
           isLive: true,
+          headers: {'User-Agent': userAgent},
         );
       }
     }
