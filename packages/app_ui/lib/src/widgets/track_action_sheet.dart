@@ -106,7 +106,87 @@ Future<void> showTrackActionSheet(
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
+                Row(
+                  key: const Key('track_action_primary_bar'),
+                  children: [
+                    Expanded(
+                      child: _PrimaryActionPill(
+                        key: onMoveToNextInQueue != null
+                            ? const Key('track_primary_play_next')
+                            : const Key('track_action_play_next'),
+                        icon: FLucideIcons.listStart,
+                        label: 'Play Next',
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          if (onMoveToNextInQueue != null) {
+                            onMoveToNextInQueue();
+                          } else {
+                            controller.playNext(track);
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _PrimaryActionPill(
+                        key: const Key('track_action_add_queue'),
+                        icon: FLucideIcons.listPlus,
+                        label: 'Add to Queue',
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          controller.addToQueue(track);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _PrimaryActionPill(
+                        key: const Key('track_primary_playlist'),
+                        icon: FLucideIcons.listMusic,
+                        label: 'Playlist',
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          unawaited(
+                            _showAddToPlaylistPicker(
+                              context,
+                              controller: controller,
+                              track: track,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _PrimaryActionPill(
+                        key: const Key('track_primary_download'),
+                        icon: (track.sourceId != 'local' && !track.isLiveStream)
+                            ? (controller.isTrackDownloaded(track.id)
+                                  ? FLucideIcons.circleCheck
+                                  : FLucideIcons.download)
+                            : FLucideIcons.radio,
+                        label:
+                            (track.sourceId != 'local' && !track.isLiveStream)
+                            ? (controller.isTrackDownloaded(track.id)
+                                  ? 'Saved'
+                                  : 'Download')
+                            : 'Radio',
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          if (track.sourceId != 'local' &&
+                              !track.isLiveStream &&
+                              !controller.isTrackDownloaded(track.id)) {
+                            unawaited(controller.downloadTrack(track));
+                          } else if (track.sourceId == 'local') {
+                            unawaited(controller.startRadio(seed: track));
+                          }
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
                 FTileGroup(
                   children: [
                     if (onMoveToNextInQueue != null)
@@ -121,26 +201,7 @@ Future<void> showTrackActionSheet(
                           Navigator.of(sheetContext).pop();
                           onMoveToNextInQueue();
                         },
-                      )
-                    else
-                      FTile(
-                        key: const Key('track_action_play_next'),
-                        prefix: const Icon(FLucideIcons.listStart, size: 18),
-                        title: const Text('Play Next'),
-                        onPress: () {
-                          Navigator.of(sheetContext).pop();
-                          controller.playNext(track);
-                        },
                       ),
-                    FTile(
-                      key: const Key('track_action_add_queue'),
-                      prefix: const Icon(FLucideIcons.listPlus, size: 18),
-                      title: const Text('Add to Queue'),
-                      onPress: () {
-                        Navigator.of(sheetContext).pop();
-                        controller.addToQueue(track);
-                      },
-                    ),
                     if (track.sourceId != 'local' && !track.isLiveStream)
                       FTile(
                         key: const Key('action_download_track'),
@@ -328,4 +389,147 @@ Future<void> showTrackActionSheet(
       );
     },
   );
+}
+
+class _PrimaryActionPill extends StatelessWidget {
+  const _PrimaryActionPill({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    super.key,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    return FTappable(
+      onPress: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+        decoration: BoxDecoration(
+          color: colors.secondary.withValues(alpha: 0.45),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: colors.border),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 17, color: colors.foreground),
+            const SizedBox(height: 4),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> _showAddToPlaylistPicker(
+  BuildContext context, {
+  required PlayerController controller,
+  required Track track,
+}) {
+  final newPlaylistCtrl = TextEditingController();
+  return showFSheet<void>(
+    context: context,
+    side: FLayout.btt,
+    mainAxisMaxRatio: 0.68,
+    builder: (pickerCtx) {
+      final colors = pickerCtx.theme.colors;
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Add to Playlist',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: FTextField(
+                      key: const Key('inline_new_playlist_field'),
+                      control: FTextFieldControl.managed(
+                        controller: newPlaylistCtrl,
+                      ),
+                      hint: 'New playlist name…',
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FButton(
+                    key: const Key('inline_new_playlist_create_btn'),
+                    size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.min,
+                    onPress: () async {
+                      final name = newPlaylistCtrl.text.trim();
+                      if (name.isEmpty) return;
+                      final created = await controller.createPlaylist(name);
+                      await controller.addTracksToPlaylist(created.id, [track]);
+                      if (pickerCtx.mounted) {
+                        Navigator.of(pickerCtx).pop();
+                      }
+                    },
+                    child: const Text('Create'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (controller.playlists.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    'No playlists yet. Create one above.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                )
+              else
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: controller.playlists.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 6),
+                    itemBuilder: (_, idx) {
+                      final pl = controller.playlists[idx];
+                      return FTile(
+                        prefix: const Icon(FLucideIcons.listMusic, size: 17),
+                        title: Text(pl.name),
+                        subtitle: Text('${pl.tracks.length} tracks'),
+                        onPress: () async {
+                          await controller.addTracksToPlaylist(pl.id, [track]);
+                          if (pickerCtx.mounted) {
+                            Navigator.of(pickerCtx).pop();
+                          }
+                        },
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  ).whenComplete(newPlaylistCtrl.dispose);
 }

@@ -91,6 +91,7 @@ class NowPlayingView extends StatefulWidget {
     required this.controller,
     this.onClose,
     this.onOpenAlbum,
+    this.onOpenArtist,
     this.liteMode = false,
     this.openQueueOnInit = false,
     this.onBackdropBuildForTest,
@@ -101,6 +102,7 @@ class NowPlayingView extends StatefulWidget {
   final PlayerController controller;
   final VoidCallback? onClose;
   final void Function(String albumTitle, List<Track> tracks)? onOpenAlbum;
+  final void Function(String artistName, List<Track> tracks)? onOpenArtist;
   final bool liteMode;
   final bool openQueueOnInit;
   final VoidCallback? onBackdropBuildForTest;
@@ -1155,26 +1157,27 @@ class _NowPlayingViewState extends State<NowPlayingView>
                       color: colors.foreground,
                     ),
                   ),
-                  GestureDetector(
-                    key: const Key('now_playing_artist_tap'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      final primaryArtist = cleanArtist
-                          .split(RegExp(r'\s*(?:,|&|feat\.?|ft\.?)\s*'))
-                          .first
-                          .trim();
-                      if (primaryArtist.isEmpty) return;
+                  _ClickableArtistsLine(
+                    rawArtist: cleanArtist,
+                    note: note,
+                    compact: compact,
+                    onTapArtist: (artistName) {
                       final artistTracks = controller.tracksForArtist(
-                        primaryArtist,
+                        artistName,
                       );
+                      final resolvedTracks = artistTracks.isEmpty
+                          ? [track]
+                          : artistTracks;
+                      if (widget.onOpenArtist != null) {
+                        widget.onOpenArtist!(artistName, resolvedTracks);
+                        return;
+                      }
                       Navigator.of(context).push(
                         PageRouteBuilder<void>(
                           pageBuilder: (_, _, _) => ArtistView(
                             controller: controller,
-                            artistName: primaryArtist,
-                            tracks: artistTracks.isEmpty
-                                ? [track]
-                                : artistTracks,
+                            artistName: artistName,
+                            tracks: resolvedTracks,
                             onOpenAlbum: widget.onOpenAlbum,
                           ),
                           transitionsBuilder: (_, animation, _, child) =>
@@ -1182,17 +1185,6 @@ class _NowPlayingViewState extends State<NowPlayingView>
                         ),
                       );
                     },
-                    child: Text(
-                      note != null && note.isNotEmpty
-                          ? '$cleanArtist · "$note"'
-                          : cleanArtist,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: compact ? 11 : 12,
-                        color: colors.mutedForeground,
-                      ),
-                    ),
                   ),
                 ],
               ),
@@ -1264,6 +1256,52 @@ class _NowPlayingViewState extends State<NowPlayingView>
               ),
           ],
         ),
+        if (!compact &&
+            controller.queue.currentIndex + 1 <
+                controller.queue.tracks.length) ...[
+          const SizedBox(height: 6),
+          Builder(
+            builder: (context) {
+              final nextTrack =
+                  controller.queue.tracks[controller.queue.currentIndex + 1];
+              return GestureDetector(
+                key: const Key('now_playing_up_next_peek'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  controller.next();
+                },
+                child: Row(
+                  children: [
+                    TrackArtwork(
+                      uri: controller.resolvedThumbnailUri(nextTrack),
+                      size: 18,
+                      borderRadius: 4,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Up Next: ${MetadataCleaner.clean(nextTrack.title)} · ${MetadataCleaner.clean(nextTrack.artist)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: colors.mutedForeground.withValues(alpha: 0.85),
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      FLucideIcons.chevronRight,
+                      size: 13,
+                      color: colors.mutedForeground.withValues(alpha: 0.7),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ],
         if (_dislikedPromptTrack?.id == track.id) ...[
           const SizedBox(height: 8),
           FAlert(
@@ -1477,6 +1515,8 @@ class _NowPlayingViewState extends State<NowPlayingView>
                             onToggleGoldenLine: (idx) => unawaited(
                               controller.toggleGoldenLine(current.id, idx),
                             ),
+                            onCreateLyricPosterCard: (_) =>
+                                unawaited(_saveFramePng(current)),
                           );
                         },
                       ),
@@ -1615,6 +1655,8 @@ class _NowPlayingViewState extends State<NowPlayingView>
                                       idx,
                                     ),
                                   ),
+                                  onCreateLyricPosterCard: (_) =>
+                                      unawaited(_saveFramePng(current)),
                                 );
                               },
                             ),
@@ -1698,8 +1740,14 @@ class _NowPlayingViewState extends State<NowPlayingView>
       isFlippedToInfo: _showInfo,
       onTapTogglePlay: () => unawaited(controller.togglePlay()),
       onDoubleTapFavorite: () => controller.toggleFavorite(track),
-      onFlickNext: () => controller.next(),
-      onFlickPrevious: () => controller.previous(),
+      onFlickNext: () {
+        HapticFeedback.lightImpact();
+        controller.next();
+      },
+      onFlickPrevious: () {
+        HapticFeedback.lightImpact();
+        controller.previous();
+      },
       onScrubDeltaSeconds: (deltaSec) {
         if (track.isLiveStream || track.duration <= Duration.zero) {
           return;
@@ -3081,6 +3129,77 @@ class _BackdropHostState extends State<_BackdropHost> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ClickableArtistsLine extends StatelessWidget {
+  const _ClickableArtistsLine({
+    required this.rawArtist,
+    required this.note,
+    required this.compact,
+    required this.onTapArtist,
+  });
+
+  final String rawArtist;
+  final String? note;
+  final bool compact;
+  final ValueChanged<String> onTapArtist;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    final artists = MultiArtistParser.parse(rawArtist);
+    final displayArtists = artists.isEmpty ? [rawArtist] : artists;
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const NeverScrollableScrollPhysics(),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < displayArtists.length; i++) ...[
+            if (i > 0)
+              Text(
+                ', ',
+                style: TextStyle(
+                  fontSize: compact ? 11 : 12,
+                  color: colors.mutedForeground,
+                ),
+              ),
+            GestureDetector(
+              key: i == 0
+                  ? const Key('now_playing_artist_tap')
+                  : Key('now_playing_artist_link_${displayArtists[i]}'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onTapArtist(displayArtists[i]),
+              child: Text(
+                displayArtists[i],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: compact ? 11 : 12,
+                  color: colors.mutedForeground,
+                  decoration: TextDecoration.underline,
+                  decorationColor: colors.mutedForeground.withValues(
+                    alpha: 0.4,
+                  ),
+                ),
+              ),
+            ),
+          ],
+          if (note != null && note!.isNotEmpty)
+            Text(
+              ' · "$note"',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: compact ? 11 : 12,
+                color: colors.mutedForeground,
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

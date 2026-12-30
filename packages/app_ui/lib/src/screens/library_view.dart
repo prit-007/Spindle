@@ -5,8 +5,8 @@ import 'package:core_domain/core_domain.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
-import 'package:material_ui/material_ui.dart'
-    show AlertDialog, MaterialPageRoute, showDialog;
+import 'package:material_ui/material_ui.dart' show AlertDialog, showDialog;
+import 'package:app_ui/src/widgets/studio_page_route.dart';
 
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/screens/artist_view.dart';
@@ -478,7 +478,7 @@ class _LibraryViewState extends State<LibraryView> {
                                     onPress: playlist.tracks.isNotEmpty
                                         ? () => Navigator.push(
                                             context,
-                                            MaterialPageRoute(
+                                            StudioPageRoute<void>(
                                               builder: (_) => PlaylistView(
                                                 controller: widget.controller,
                                                 playlistId: playlist.id,

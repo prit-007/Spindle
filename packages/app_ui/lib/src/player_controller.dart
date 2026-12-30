@@ -88,6 +88,7 @@ final class PlayerController extends ChangeNotifier {
     this.onToggleSmartReplace,
     this.onConfigureOpenSubsonic,
     this.onSearchPlugins,
+    this.onFetchRadioTracks,
     this.onFetchArtistImage,
     this.onScanRadioStations,
     this.onScanCustomRadioUrl,
@@ -372,6 +373,7 @@ final class PlayerController extends ChangeNotifier {
   })?
   onConfigureOpenSubsonic;
   final Future<List<Track>> Function(String query)? onSearchPlugins;
+  final Future<List<Track>> Function(Track seed)? onFetchRadioTracks;
   final Future<Uri?> Function(String artistName)? onFetchArtistImage;
   final Future<List<Track>> Function({
     String? genre,
@@ -3789,7 +3791,7 @@ final class PlayerController extends ChangeNotifier {
     if (currentTrack != null && targetSeed.id == currentTrack!.id) {
       _queue.replaceUpcoming(blended);
       logger.info('Radio: queued ${blended.length} recommendations');
-      notifyListeners();
+      _notifyQueue();
       return;
     }
     await playTracks([targetSeed, ...blended], startIndex: 0);
@@ -3810,6 +3812,12 @@ final class PlayerController extends ChangeNotifier {
     return false;
   }
 
+  void _notifyQueue() {
+    if (!_disposed) {
+      _queueNotifier.value = _queue.snapshot;
+    }
+  }
+
   Future<List<Track>> _blendOnlineRadioTracks({
     required Track seed,
     required List<Track> existing,
@@ -3817,7 +3825,9 @@ final class PlayerController extends ChangeNotifier {
     int maxOnline = 6,
   }) async {
     final result = List<Track>.from(existing);
-    if (_isOffline || onSearchPlugins == null) return result;
+    if (_isOffline || (onFetchRadioTracks == null && onSearchPlugins == null)) {
+      return result;
+    }
     final seenIds = <String>{
       seed.id,
       ...extraExcludeIds,
@@ -3829,20 +3839,62 @@ final class PlayerController extends ChangeNotifier {
         '${t.title.toLowerCase()}::${MultiArtistParser.canonicalKey(t.artist)}',
     };
     try {
-      final query = seed.artist.trim().isNotEmpty
-          ? '${seed.artist} ${seed.title}'
-          : seed.title;
-      final online = await onSearchPlugins!(query);
-      var added = 0;
+      final online = onFetchRadioTracks != null
+          ? await onFetchRadioTracks!(seed)
+          : await onSearchPlugins!(
+              seed.artist.trim().isNotEmpty
+                  ? '${seed.artist} ${seed.title}'
+                  : seed.title,
+            );
+
+      final now = DateTime.now();
+      final ctx = AiContext.fromHour(
+        now.hour,
+        dayOfWeek: now.weekday,
+        mood: _homeMoodFilter,
+      );
+      final scored = <({Track track, double score})>[];
       for (final candidate in online) {
-        if (added >= maxOnline) break;
         if (_isTrackExcluded(candidate)) continue;
+        if (_sessionEarlySkippedIds.contains(candidate.id)) continue;
+        if (_sessionPenalizedArtists.contains(
+          candidate.artist.trim().toLowerCase(),
+        )) {
+          continue;
+        }
         if (!seenIds.add(candidate.id)) continue;
         final sig =
             '${candidate.title.toLowerCase()}::${MultiArtistParser.canonicalKey(candidate.artist)}';
         if (!seenTitles.add(sig)) continue;
-        result.add(candidate);
-        added++;
+        final s = _aiTrainer.scoreTrack(
+          trackId: candidate.id,
+          embedding: _fallbackTrackEmbedding(candidate),
+          ctx: ctx,
+          artist: candidate.artist,
+          album: candidate.album,
+          genre: candidate.genre,
+        );
+        scored.add((track: candidate, score: s));
+      }
+      scored.sort((a, b) => b.score.compareTo(a.score));
+
+      // Interleave top online radio tracks with local picks for a balanced mix.
+      final topOnline = scored
+          .take(maxOnline)
+          .map((e) => e.track)
+          .toList(growable: false);
+      if (result.isEmpty) {
+        result.addAll(topOnline);
+      } else {
+        var insertAt = 1;
+        for (final track in topOnline) {
+          if (insertAt <= result.length) {
+            result.insert(insertAt, track);
+            insertAt += 2;
+          } else {
+            result.add(track);
+          }
+        }
       }
     } on Exception catch (error) {
       logger.warning('Radio: online blend skipped ($error)');

@@ -2,7 +2,7 @@ import 'package:core_domain/core_domain.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:local_ai/local_ai.dart';
-import 'package:material_ui/material_ui.dart' show MaterialPageRoute;
+import 'package:app_ui/src/widgets/studio_page_route.dart';
 
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/screens/for_you_view.dart';
@@ -320,7 +320,8 @@ class _HomeViewState extends State<HomeView> {
             onPress: () {
               Navigator.push(
                 context,
-                MaterialPageRoute<void>(
+                StudioPageRoute<void>(
+                  origin: StudioPageRoute.originFromContext(context),
                   builder: (_) =>
                       ListeningRewindView(controller: widget.controller),
                 ),
@@ -335,7 +336,8 @@ class _HomeViewState extends State<HomeView> {
             onPress: () {
               Navigator.push(
                 context,
-                MaterialPageRoute<void>(
+                StudioPageRoute<void>(
+                  origin: StudioPageRoute.originFromContext(context),
                   builder: (_) => HistoryView(
                     controller: widget.controller,
                     onOpenAlbum: widget.onOpenAlbum,
@@ -358,7 +360,8 @@ class _HomeViewState extends State<HomeView> {
             size: FButtonSizeVariant.sm,
             onPress: () {
               Navigator.of(context).push(
-                MaterialPageRoute<void>(
+                StudioPageRoute<void>(
+                  origin: StudioPageRoute.originFromContext(context),
                   builder: (_) => ForYouView(
                     controller: widget.controller,
                     onOpenAlbum: widget.onOpenAlbum,
@@ -1137,7 +1140,8 @@ class _HomeViewState extends State<HomeView> {
       onTap: () {
         Navigator.push(
           context,
-          MaterialPageRoute<void>(
+          StudioPageRoute<void>(
+            origin: StudioPageRoute.originFromContext(context),
             builder: (_) => ListeningRewindView(controller: widget.controller),
           ),
         );

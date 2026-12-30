@@ -179,7 +179,17 @@ class TrackArtwork extends StatelessWidget {
 
     final tag = heroTag;
     if (tag != null) {
-      return Hero(tag: tag, child: child);
+      return Hero(
+        tag: tag,
+        flightShuttleBuilder:
+            (_, animation, direction, fromHeroContext, toHeroContext) {
+              return ClipRRect(
+                borderRadius: BorderRadius.circular(borderRadius),
+                child: toHeroContext.widget,
+              );
+            },
+        child: child,
+      );
     }
     return child;
   }

@@ -132,6 +132,7 @@ class EditorialColorBackdrop extends StatefulWidget {
     required this.cacheKey,
     this.trackNumber,
     this.parallax = Offset.zero,
+    this.bpm,
     this.onBuildForTest,
     super.key,
   });
@@ -140,6 +141,7 @@ class EditorialColorBackdrop extends StatefulWidget {
   final String cacheKey;
   final int? trackNumber;
   final Offset parallax;
+  final double? bpm;
   final VoidCallback? onBuildForTest;
 
   static const String ambientMeshShaderAsset =
@@ -311,6 +313,7 @@ class _EditorialColorBackdropState extends State<EditorialColorBackdrop>
                       parallax: effectiveParallax,
                       shaderProgram: _shaderProgram,
                       shaderTime: _meshController.value,
+                      bpm: widget.bpm ?? 0.0,
                     ),
                     child: const SizedBox.expand(),
                   );
@@ -333,6 +336,7 @@ class _CardstockBackdropPainter extends CustomPainter {
     required this.parallax,
     required this.shaderProgram,
     required this.shaderTime,
+    required this.bpm,
   });
 
   final Color baseColor;
@@ -342,6 +346,7 @@ class _CardstockBackdropPainter extends CustomPainter {
   final Offset parallax;
   final ui.FragmentProgram? shaderProgram;
   final double shaderTime;
+  final double bpm;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -355,10 +360,11 @@ class _CardstockBackdropPainter extends CustomPainter {
       shader.setFloat(0, size.width);
       shader.setFloat(1, size.height);
       shader.setFloat(2, shaderTime);
-      _setColor(shader, 3, baseColor);
-      _setColor(shader, 7, bloomColor.withValues(alpha: 0.78));
-      _setColor(shader, 11, deepAnchor);
-      _setColor(shader, 15, warmAnchor);
+      shader.setFloat(3, bpm);
+      _setColor(shader, 4, baseColor);
+      _setColor(shader, 8, bloomColor.withValues(alpha: 0.78));
+      _setColor(shader, 12, deepAnchor);
+      _setColor(shader, 16, warmAnchor);
       canvas.drawRect(rect, Paint()..shader = shader);
     } else {
       // 1. Matte dark gradient base
@@ -442,5 +448,6 @@ class _CardstockBackdropPainter extends CustomPainter {
       oldDelegate.watermarkText != watermarkText ||
       oldDelegate.parallax != parallax ||
       oldDelegate.shaderProgram != shaderProgram ||
-      oldDelegate.shaderTime != shaderTime;
+      oldDelegate.shaderTime != shaderTime ||
+      oldDelegate.bpm != bpm;
 }

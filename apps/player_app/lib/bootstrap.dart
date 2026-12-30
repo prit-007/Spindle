@@ -1022,6 +1022,7 @@ Future<void> main() async {
           );
         },
     onSearchPlugins: (query) => pluginHost.searchAll(query),
+    onFetchRadioTracks: (seed) => ytMusicPlugin.fetchRadioTracks(seed),
     onFetchArtistImage: ytMusicPlugin.fetchArtistImage,
     onScanRadioStations: ({genre, country, bitrate, limit = 25}) async {
       final radioPlugins = pluginHost.registeredPlugins

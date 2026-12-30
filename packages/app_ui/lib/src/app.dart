@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:forui/forui.dart';
-import 'package:material_ui/material_ui.dart'
-    show MaterialApp, MaterialPageRoute, ThemeData;
+import 'package:material_ui/material_ui.dart' show MaterialApp, ThemeData;
+import 'package:app_ui/src/widgets/studio_page_route.dart';
 
 import 'package:app_ui/src/l10n/app_localizations.dart';
 import 'package:app_ui/src/logging/app_logger.dart';
@@ -220,7 +220,7 @@ class _MusicPlayerAppState extends State<MusicPlayerApp>
       },
       onGenerateRoute: (settings) {
         if (settings.name == '/logs') {
-          return MaterialPageRoute<void>(
+          return StudioPageRoute<void>(
             builder: (_) => LogsView(logger: _logger),
             settings: settings,
           );

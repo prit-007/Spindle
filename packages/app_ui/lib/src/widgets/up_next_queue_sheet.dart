@@ -172,7 +172,7 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
     final colors = context.theme.colors;
 
     return ListenableBuilder(
-      listenable: widget.controller,
+      listenable: widget.controller.queueListenable,
       builder: (context, _) {
         final snapshot = widget.controller.queue;
         final tracks = snapshot.tracks;
@@ -245,6 +245,26 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                         ],
                       ),
                     ),
+                    FButton.icon(
+                      key: const Key('queue_save_as_playlist_btn'),
+                      variant: FButtonVariant.ghost,
+                      size: FButtonSizeVariant.xs,
+                      onPress: tracks.isEmpty
+                          ? null
+                          : () async {
+                              HapticFeedback.selectionClick();
+                              final seedTitle =
+                                  currentTrack?.title ?? tracks.first.title;
+                              final created = await widget.controller
+                                  .createPlaylist('Queue • $seedTitle');
+                              await widget.controller.addTracksToPlaylist(
+                                created.id,
+                                tracks,
+                              );
+                            },
+                      child: const Icon(FLucideIcons.listPlus, size: 16),
+                    ),
+                    const SizedBox(width: 4),
                     FButton.icon(
                       key: const Key('queue_lock_button'),
                       variant: widget.controller.isQueueLocked

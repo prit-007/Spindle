@@ -1,5 +1,4 @@
 import 'package:core_domain/core_domain.dart';
-import 'package:material_ui/material_ui.dart' show MaterialPageRoute;
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
@@ -649,7 +648,7 @@ class _SettingsViewState extends State<SettingsView> {
                             size: 16,
                           ),
                           onPress: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
+                            StudioPageRoute<void>(
                               builder: (_) =>
                                   PrivacyDashboardView(controller: controller),
                             ),
@@ -764,7 +763,7 @@ class _SettingsViewState extends State<SettingsView> {
                           ),
                           onPress: () {
                             Navigator.of(context).push(
-                              MaterialPageRoute(
+                              StudioPageRoute<void>(
                                 builder: (_) => CacheManagementView(
                                   controller: widget.controller,
                                 ),
@@ -792,7 +791,7 @@ class _SettingsViewState extends State<SettingsView> {
                               'Navigation: opened Backup & Restore',
                             );
                             Navigator.of(context).push(
-                              MaterialPageRoute(
+                              StudioPageRoute<void>(
                                 builder: (_) => BackupRestoreView(
                                   controller: widget.controller,
                                 ),
@@ -1081,7 +1080,7 @@ class _SettingsViewState extends State<SettingsView> {
                             size: 16,
                           ),
                           onPress: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
+                            StudioPageRoute<void>(
                               builder: (_) => SmartPlaylistsView(
                                 controller: widget.controller,
                                 initialPlaylists:
@@ -1115,7 +1114,7 @@ class _SettingsViewState extends State<SettingsView> {
                                   widget.controller.libraryTracks,
                                 );
                             Navigator.of(context).push(
-                              MaterialPageRoute<void>(
+                              StudioPageRoute<void>(
                                 builder: (_) => FixTagsReviewView(
                                   proposals: proposals,
                                   onAcceptProposal: (proposal) {
@@ -1144,7 +1143,7 @@ class _SettingsViewState extends State<SettingsView> {
                             size: 16,
                           ),
                           onPress: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
+                            StudioPageRoute<void>(
                               builder: (_) => DuplicateReviewView(
                                 groups: [],
                                 onKeepOnlyTrack: (group, kept) {},
@@ -1205,7 +1204,7 @@ class _SettingsViewState extends State<SettingsView> {
                               'Navigation: opened About',
                             );
                             Navigator.of(context).push(
-                              MaterialPageRoute(
+                              StudioPageRoute<void>(
                                 builder: (_) =>
                                     AboutView(controller: widget.controller),
                               ),

@@ -11,6 +11,7 @@ import 'package:forui/forui.dart';
 import 'package:app_ui/src/performance_monitor.dart';
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/screens/album_view.dart';
+import 'package:app_ui/src/screens/artist_view.dart';
 import 'package:app_ui/src/screens/home_view.dart';
 import 'package:app_ui/src/screens/library_view.dart';
 import 'package:app_ui/src/screens/now_playing_view.dart';
@@ -19,6 +20,7 @@ import 'package:app_ui/src/screens/radio_screen.dart';
 import 'package:app_ui/src/screens/search_view.dart';
 import 'package:app_ui/src/screens/settings_view.dart';
 import 'package:app_ui/src/theme/studio_motion.dart';
+import 'package:app_ui/src/widgets/studio_page_route.dart';
 import 'package:app_ui/src/widgets/command_palette_dialog.dart';
 import 'package:app_ui/src/widgets/desktop_inspector.dart';
 import 'package:app_ui/src/widgets/keyboard_shortcuts_overlay.dart';
@@ -154,6 +156,7 @@ class _AdaptiveShellState extends State<AdaptiveShell>
   /// Album requested from inside Now Playing, opened once the route's pop
   /// transition has finished so the tab tree is not rebuilt mid-animation.
   ({String title, List<Track> tracks})? _pendingAlbumAfterPop;
+  ({String artistName, List<Track> tracks})? _pendingArtistAfterPop;
 
   /// Whether the screen is wide enough (≥840dp) for the desktop inspector.
   bool _isLargeScreen(BuildContext context) {
@@ -677,18 +680,35 @@ class _AdaptiveShellState extends State<AdaptiveShell>
   }
 
   void _finishNowPlayingClose() {
-    final pending = _pendingAlbumAfterPop;
+    final pendingAlbum = _pendingAlbumAfterPop;
+    final pendingArtist = _pendingArtistAfterPop;
     _pendingAlbumAfterPop = null;
+    _pendingArtistAfterPop = null;
     widget.controller.setNowPlayingVisible(false);
     setState(() {
       _sheetMounted = false;
       _closingSheet = false;
       _sheetOpenQueueOnInit = false;
       _nowPlayingOpen = false;
-      if (pending != null) {
-        _openAlbum = pending;
+      if (pendingAlbum != null) {
+        _openAlbum = pendingAlbum;
       }
     });
+    if (pendingArtist != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Navigator.of(context).push(
+          StudioPageRoute<void>(
+            builder: (_) => ArtistView(
+              controller: widget.controller,
+              artistName: pendingArtist.artistName,
+              tracks: pendingArtist.tracks,
+              onOpenAlbum: _openAlbumView,
+            ),
+          ),
+        );
+      });
+    }
   }
 
   void _setNowPlaying(bool open) {
@@ -788,7 +808,21 @@ class _AdaptiveShellState extends State<AdaptiveShell>
                         i == _index &&
                         _openAlbum == null &&
                         _secondaryRoute == _SecondaryRoute.none,
-                    child: _buildTabRoot(i),
+                    child: AnimatedOpacity(
+                      opacity: i == _index ? 1.0 : 0.0,
+                      duration: disableAnimations
+                          ? Duration.zero
+                          : const Duration(milliseconds: 160),
+                      curve: StudioMotion.fastEffectsCurve,
+                      child: AnimatedScale(
+                        scale: i == _index ? 1.0 : 0.985,
+                        duration: disableAnimations
+                            ? Duration.zero
+                            : const Duration(milliseconds: 160),
+                        curve: StudioMotion.fastEffectsCurve,
+                        child: _buildTabRoot(i),
+                      ),
+                    ),
                   )
                 : const SizedBox.shrink(),
           ),
@@ -1255,6 +1289,14 @@ class _AdaptiveShellState extends State<AdaptiveShell>
                             HapticFeedback.selectionClick();
                             _pendingAlbumAfterPop = (
                               title: albumTitle,
+                              tracks: tracks,
+                            );
+                            _closeNowPlayingRoute();
+                          },
+                          onOpenArtist: (artistName, tracks) {
+                            HapticFeedback.selectionClick();
+                            _pendingArtistAfterPop = (
+                              artistName: artistName,
                               tracks: tracks,
                             );
                             _closeNowPlayingRoute();
