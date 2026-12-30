@@ -6,6 +6,7 @@ import 'package:forui/forui.dart';
 
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/screens/artist_view.dart';
+import 'package:app_ui/src/widgets/studio_page_route.dart';
 import 'package:app_ui/src/widgets/studio_skeleton.dart';
 import 'package:app_ui/src/widgets/track_action_sheet.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
@@ -571,19 +572,17 @@ class _SearchViewState extends State<SearchView> {
                                         size: 16,
                                       ),
                                       onPress: () => Navigator.of(context).push(
-                                        PageRouteBuilder<void>(
-                                          pageBuilder: (_, _, _) => ArtistView(
+                                        StudioPageRoute<void>(
+                                          origin:
+                                              StudioPageRoute.originFromContext(
+                                                context,
+                                              ),
+                                          builder: (_) => ArtistView(
                                             artistName: entry.artistName,
                                             tracks: entry.tracks,
                                             controller: widget.controller,
                                             onOpenAlbum: widget.onOpenAlbum,
                                           ),
-                                          transitionsBuilder:
-                                              (_, animation, _, child) =>
-                                                  FadeTransition(
-                                                    opacity: animation,
-                                                    child: child,
-                                                  ),
                                         ),
                                       ),
                                     ),

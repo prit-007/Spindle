@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/screens/artist_view.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
+import 'package:app_ui/src/widgets/studio_page_route.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/widgets.dart';
@@ -361,8 +362,8 @@ class _ItemContextMenuOverlay extends StatelessWidget {
                               );
                               unawaited(
                                 Navigator.of(context).push(
-                                  PageRouteBuilder<void>(
-                                    pageBuilder: (_, _, _) => ArtistView(
+                                  StudioPageRoute<void>(
+                                    builder: (_) => ArtistView(
                                       artistName: primaryArtist,
                                       tracks: artistTracks.isEmpty
                                           ? [track]
@@ -370,12 +371,6 @@ class _ItemContextMenuOverlay extends StatelessWidget {
                                       controller: controller,
                                       onOpenAlbum: onOpenAlbum,
                                     ),
-                                    transitionsBuilder:
-                                        (_, animation, _, child) =>
-                                            FadeTransition(
-                                              opacity: animation,
-                                              child: child,
-                                            ),
                                   ),
                                 ),
                               );

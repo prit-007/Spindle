@@ -25,6 +25,7 @@ import 'package:app_ui/src/widgets/signal_path_graph.dart';
 import 'package:app_ui/src/widgets/signal_path_panel.dart';
 import 'package:app_ui/src/widgets/solid_play_icon.dart';
 import 'package:app_ui/src/widgets/squiggly_seekbar.dart';
+import 'package:app_ui/src/widgets/studio_page_route.dart';
 import 'package:app_ui/src/widgets/track_action_sheet.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
 import 'package:app_ui/src/widgets/up_next_queue_sheet.dart';
@@ -1173,15 +1174,14 @@ class _NowPlayingViewState extends State<NowPlayingView>
                         return;
                       }
                       Navigator.of(context).push(
-                        PageRouteBuilder<void>(
-                          pageBuilder: (_, _, _) => ArtistView(
+                        StudioPageRoute<void>(
+                          origin: StudioPageRoute.originFromContext(context),
+                          builder: (_) => ArtistView(
                             controller: controller,
                             artistName: artistName,
                             tracks: resolvedTracks,
                             onOpenAlbum: widget.onOpenAlbum,
                           ),
-                          transitionsBuilder: (_, animation, _, child) =>
-                              FadeTransition(opacity: animation, child: child),
                         ),
                       );
                     },

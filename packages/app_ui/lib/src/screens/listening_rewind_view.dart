@@ -8,6 +8,7 @@ import 'package:app_ui/src/screens/listening_recap_view.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/listening_stats_share_dialog.dart';
 import 'package:app_ui/src/widgets/studio_mood_painter.dart';
+import 'package:app_ui/src/widgets/studio_page_route.dart';
 
 /// Listening Rewind screen — shows aggregate listening statistics and top
 /// tracks/artists from persisted play history.
@@ -139,13 +140,12 @@ class _ListeningRewindViewState extends State<ListeningRewindView> {
               trainedCount: widget.controller.aiTrainedEventCount,
               onOpenRecap: () {
                 Navigator.of(context).push(
-                  PageRouteBuilder<void>(
-                    pageBuilder: (_, _, _) => ListeningRecapView(
+                  StudioPageRoute<void>(
+                    origin: StudioPageRoute.originFromContext(context),
+                    builder: (_) => ListeningRecapView(
                       stats: _stats!,
                       controller: widget.controller,
                     ),
-                    transitionsBuilder: (_, animation, _, child) =>
-                        FadeTransition(opacity: animation, child: child),
                   ),
                 );
               },
@@ -293,15 +293,14 @@ class _ListeningRewindViewState extends State<ListeningRewindView> {
               suffix: const Icon(FLucideIcons.chevronRight, size: 16),
               onPress: () {
                 Navigator.of(context).push(
-                  PageRouteBuilder<void>(
-                    pageBuilder: (_, _, _) => ListeningChartsView(
+                  StudioPageRoute<void>(
+                    origin: StudioPageRoute.originFromContext(context),
+                    builder: (_) => ListeningChartsView(
                       stats: _stats!,
                       accentColor: widget.controller.activeAccentColor(
                         colors.primary,
                       ),
                     ),
-                    transitionsBuilder: (_, animation, _, child) =>
-                        FadeTransition(opacity: animation, child: child),
                   ),
                 );
               },

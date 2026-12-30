@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/screens/artist_view.dart';
 import 'package:app_ui/src/widgets/audio_equalizer_bars.dart';
+import 'package:app_ui/src/widgets/studio_page_route.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/services.dart';
@@ -1028,13 +1029,9 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                                                       );
                                                   unawaited(
                                                     nav.push(
-                                                      PageRouteBuilder<void>(
-                                                        pageBuilder:
-                                                            (
-                                                              _,
-                                                              _,
-                                                              _,
-                                                            ) => ArtistView(
+                                                      StudioPageRoute<void>(
+                                                        builder: (_) =>
+                                                            ArtistView(
                                                               artistName:
                                                                   primaryArtist,
                                                               tracks:
@@ -1046,17 +1043,6 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                                                                   .controller,
                                                               onOpenAlbum: widget
                                                                   .onOpenAlbum,
-                                                            ),
-                                                        transitionsBuilder:
-                                                            (
-                                                              _,
-                                                              animation,
-                                                              _,
-                                                              child,
-                                                            ) => FadeTransition(
-                                                              opacity:
-                                                                  animation,
-                                                              child: child,
                                                             ),
                                                       ),
                                                     ),

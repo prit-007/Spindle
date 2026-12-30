@@ -1668,15 +1668,14 @@ class _LibraryViewState extends State<LibraryView> {
                     mainAxisSize: MainAxisSize.min,
                     variant: FButtonVariant.ghost,
                     onPress: () => Navigator.of(context).push(
-                      PageRouteBuilder<void>(
-                        pageBuilder: (_, _, _) => ArtistView(
+                      StudioPageRoute<void>(
+                        origin: StudioPageRoute.originFromContext(context),
+                        builder: (_) => ArtistView(
                           artistName: artist,
                           tracks: artistTracks,
                           controller: widget.controller,
                           onOpenAlbum: widget.onOpenAlbum,
                         ),
-                        transitionsBuilder: (_, animation, _, child) =>
-                            FadeTransition(opacity: animation, child: child),
                       ),
                     ),
                     child: const Text('Stage →'),
