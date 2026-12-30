@@ -140,6 +140,15 @@ final class PlayerController extends ChangeNotifier {
     this.onSavePersonalNote,
     this.onSaveGoldenLine,
     this.onSaveFramePng,
+    this.onCheckForUpdates,
+    this.onInstallUpdate,
+    this.onSaveUpdatePrefs,
+    this.currentAppVersion = '1.5.0',
+    this.isFdroidBuild = false,
+    bool initialAutoCheckUpdates = true,
+    bool initialIncludePrereleaseUpdates = false,
+    DateTime? initialLastUpdateCheckAt,
+    String? initialLastNotifiedReleaseTag,
     Map<String, String>? initialPersonalNotes,
     Map<String, int>? initialGoldenLines,
     Map<String, int>? initialPlayCounts,
@@ -158,6 +167,10 @@ final class PlayerController extends ChangeNotifier {
        _breathingArtworkEnabled = !isLowEndDevice,
        _pendingScrobbleCount = initialPendingScrobbleCount,
        _lastScrobbleSuccessAt = initialLastScrobbleSuccessAt,
+       _autoCheckUpdates = initialAutoCheckUpdates,
+       _includePrereleaseUpdates = initialIncludePrereleaseUpdates,
+       _lastUpdateCheckAt = initialLastUpdateCheckAt,
+       _lastNotifiedReleaseTag = initialLastNotifiedReleaseTag,
        _queue =
            coordinator?.queue ??
            QueueController(initialTracks: tracks ?? demoLibrary),
@@ -450,6 +463,145 @@ final class PlayerController extends ChangeNotifier {
   final Future<void> Function(String trackId, int? lineIndex)? onSaveGoldenLine;
   final Future<String?> Function(Uint8List pngBytes, Track track)?
   onSaveFramePng;
+  final Future<AppReleaseInfo?> Function({bool includePrereleases})?
+  onCheckForUpdates;
+  final Future<void> Function(
+    AppReleaseInfo release,
+    void Function(double progress) onProgress,
+  )?
+  onInstallUpdate;
+  final Future<void> Function({
+    required bool autoCheckUpdates,
+    required bool includePrereleases,
+    DateTime? lastCheckedAt,
+    String? lastNotifiedTag,
+  })?
+  onSaveUpdatePrefs;
+  final String currentAppVersion;
+  final bool isFdroidBuild;
+
+  AppReleaseInfo? _availableUpdate;
+  bool _isCheckingForUpdates = false;
+  double? _updateDownloadProgress;
+  String? _updateErrorMessage;
+  final ValueNotifier<AppUpdateState> _updateStateNotifier =
+      ValueNotifier<AppUpdateState>(const AppUpdateIdle());
+  bool _autoCheckUpdates;
+  bool _includePrereleaseUpdates;
+  DateTime? _lastUpdateCheckAt;
+  String? _lastNotifiedReleaseTag;
+
+  ValueListenable<AppUpdateState> get updateStateListenable =>
+      _updateStateNotifier;
+  AppReleaseInfo? get availableUpdate => _availableUpdate;
+  bool get isCheckingForUpdates => _isCheckingForUpdates;
+  double? get updateDownloadProgress => _updateDownloadProgress;
+  String? get updateErrorMessage => _updateErrorMessage;
+  bool get autoCheckUpdates => _autoCheckUpdates;
+  bool get includePrereleaseUpdates => _includePrereleaseUpdates;
+  DateTime? get lastUpdateCheckAt => _lastUpdateCheckAt;
+  bool get hasUnnotifiedUpdate =>
+      _availableUpdate != null &&
+      _availableUpdate!.tagName != _lastNotifiedReleaseTag;
+
+  void setAutoCheckUpdates(bool enabled) {
+    if (_autoCheckUpdates == enabled) return;
+    _autoCheckUpdates = enabled;
+    _persistUpdatePrefs();
+    _notifySettings();
+  }
+
+  void setIncludePrereleaseUpdates(bool enabled) {
+    if (_includePrereleaseUpdates == enabled) return;
+    _includePrereleaseUpdates = enabled;
+    _persistUpdatePrefs();
+    _notifySettings();
+  }
+
+  void dismissUpdateNotification() {
+    final tag = _availableUpdate?.tagName;
+    if (tag == null || _lastNotifiedReleaseTag == tag) return;
+    _lastNotifiedReleaseTag = tag;
+    _persistUpdatePrefs();
+    _notifySettings();
+  }
+
+  void _persistUpdatePrefs() {
+    unawaited(
+      onSaveUpdatePrefs?.call(
+        autoCheckUpdates: _autoCheckUpdates,
+        includePrereleases: _includePrereleaseUpdates,
+        lastCheckedAt: _lastUpdateCheckAt,
+        lastNotifiedTag: _lastNotifiedReleaseTag,
+      ),
+    );
+  }
+
+  /// Checks GitHub Releases for a newer version (throttled to 12h for
+  /// automatic startup checks; skipped completely on F-Droid builds).
+  Future<void> checkForUpdates({bool manual = false}) async {
+    if (isFdroidBuild || onCheckForUpdates == null || _isCheckingForUpdates) {
+      return;
+    }
+    if (!manual) {
+      if (!_autoCheckUpdates) return;
+      final last = _lastUpdateCheckAt;
+      if (last != null &&
+          DateTime.now().toUtc().difference(last) < const Duration(hours: 12)) {
+        return;
+      }
+    }
+    _isCheckingForUpdates = true;
+    _updateErrorMessage = null;
+    _updateStateNotifier.value = const AppUpdateChecking();
+    _notifySettings();
+    try {
+      final rel = await onCheckForUpdates!(
+        includePrereleases: _includePrereleaseUpdates,
+      );
+      _lastUpdateCheckAt = DateTime.now().toUtc();
+      if (rel != null && isNewerSemver(currentAppVersion, rel.version)) {
+        _availableUpdate = rel;
+        _updateStateNotifier.value = AppUpdateAvailable(rel);
+      } else {
+        _availableUpdate = null;
+        _updateStateNotifier.value = const AppUpdateIdle();
+      }
+      _persistUpdatePrefs();
+    } on Object catch (error) {
+      _updateErrorMessage = error.toString();
+      _updateStateNotifier.value = AppUpdateError(_updateErrorMessage!);
+      logger.warning('Updater: check failed: $error');
+    } finally {
+      _isCheckingForUpdates = false;
+      _notifySettings();
+    }
+  }
+
+  /// Downloads, SHA-256 verifies, and launches installation for
+  /// [availableUpdate].
+  Future<void> installAvailableUpdate() async {
+    final rel = _availableUpdate;
+    if (isFdroidBuild || rel == null || onInstallUpdate == null) return;
+    _updateDownloadProgress = 0.0;
+    _updateErrorMessage = null;
+    _updateStateNotifier.value = AppUpdateDownloading(rel, 0.0);
+    try {
+      await onInstallUpdate!(rel, (progress) {
+        final clamped = progress.clamp(0.0, 1.0);
+        _updateDownloadProgress = clamped;
+        _updateStateNotifier.value = AppUpdateDownloading(rel, clamped);
+      });
+      _updateStateNotifier.value = AppUpdateAvailable(rel);
+    } on Object catch (error) {
+      _updateErrorMessage = error.toString();
+      _updateStateNotifier.value = AppUpdateError(_updateErrorMessage!);
+      logger.warning('Updater: install failed: $error');
+    } finally {
+      _updateDownloadProgress = null;
+    }
+  }
+
   final Map<String, double> _downloadProgress = <String, double>{};
   final Map<String, String> _failedDownloads = <String, String>{};
   final Set<String> _downloadedTrackIds = <String>{};
@@ -4585,6 +4737,7 @@ final class PlayerController extends ChangeNotifier {
     _bookmarksVersion.dispose();
     _settingsVersion.dispose();
     _pluginsVersion.dispose();
+    _updateStateNotifier.dispose();
     _nowPlayingVisibleNotifier.dispose();
     _dynamicAccentColor.dispose();
     undoController.dispose();
@@ -4597,6 +4750,35 @@ final class PlayerController extends ChangeNotifier {
     }
     super.dispose();
   }
+}
+
+/// Granular state emitted on [PlayerController.updateStateListenable].
+sealed class AppUpdateState {
+  const AppUpdateState();
+}
+
+final class AppUpdateIdle extends AppUpdateState {
+  const AppUpdateIdle();
+}
+
+final class AppUpdateChecking extends AppUpdateState {
+  const AppUpdateChecking();
+}
+
+final class AppUpdateAvailable extends AppUpdateState {
+  const AppUpdateAvailable(this.release);
+  final AppReleaseInfo release;
+}
+
+final class AppUpdateDownloading extends AppUpdateState {
+  const AppUpdateDownloading(this.release, this.progress);
+  final AppReleaseInfo release;
+  final double progress;
+}
+
+final class AppUpdateError extends AppUpdateState {
+  const AppUpdateError(this.message);
+  final String message;
 }
 
 /// A non-destructive 1-tap question used to calibrate on-device AI taste.

@@ -1282,6 +1282,16 @@ class _SettingsViewState extends State<SettingsView> {
             pageBuilder: (_) => AiLayoutSettingsPage(controller: controller),
           ),
           (
+            key: 'settings_updates_tile',
+            icon: FLucideIcons.download,
+            title: 'App Updates',
+            subtitle: controller.availableUpdate != null
+                ? 'Update available: ${controller.availableUpdate!.tagName}'
+                : 'v${controller.currentAppVersion}',
+            keywords: 'update upgrade version release changelog',
+            pageBuilder: (_) => UpdatesSettingsPage(controller: controller),
+          ),
+          (
             key: 'settings_about_tile',
             icon: FLucideIcons.info,
             title: 'About & Diagnostics',

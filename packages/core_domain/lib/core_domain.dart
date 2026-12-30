@@ -1,6 +1,7 @@
 /// Pure Dart domain model for the music player.
 library;
 
+export 'src/contracts/app_update_repository.dart';
 export 'src/contracts/audio_engine.dart';
 export 'src/contracts/embedding_repository.dart';
 export 'src/contracts/library_repository.dart';
@@ -15,6 +16,7 @@ export 'src/errors/playback_recovery_policy.dart';
 export 'src/models/lyrics.dart';
 export 'src/models/lyrics_provider.dart';
 export 'src/models/android_auto_tree.dart';
+export 'src/models/app_release_info.dart';
 export 'src/models/backup_metadata.dart';
 export 'src/models/cache_stats.dart';
 export 'src/models/dsp_profile_resolver.dart';

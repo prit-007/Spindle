@@ -30,7 +30,10 @@ class SettingsSubpageScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: controller.settingsListenable,
+      listenable: Listenable.merge([
+        controller.settingsListenable,
+        controller.updateStateListenable,
+      ]),
       builder: (context, _) {
         final colors = context.theme.colors;
         final accent = controller.activeAccentColor(colors.primary);
@@ -257,7 +260,10 @@ class EqualizerSettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: controller.settingsListenable,
+      listenable: Listenable.merge([
+        controller.settingsListenable,
+        controller.updateStateListenable,
+      ]),
       builder: (context, _) {
         final dsp = controller.dspProfile;
         return FScaffold(
@@ -508,9 +514,234 @@ class LibrarySettingsPage extends StatelessWidget {
                 ),
               ),
             ),
+            FTile(
+              prefix: const Icon(FLucideIcons.download, size: 17),
+              title: const Text('App Updates'),
+              subtitle: Text(
+                controller.availableUpdate != null
+                    ? 'Update available: ${controller.availableUpdate!.tagName}'
+                    : 'v${controller.currentAppVersion}',
+              ),
+              suffix: const Icon(FLucideIcons.chevronRight, size: 16),
+              onPress: () => Navigator.of(context).push(
+                StudioPageRoute<void>(
+                  origin: StudioPageRoute.originFromContext(context),
+                  builder: (_) => UpdatesSettingsPage(controller: controller),
+                ),
+              ),
+            ),
           ],
         ),
       ],
+    );
+  }
+}
+
+/// Dedicated In-App Update checker, changelog viewer & verified installer page.
+class UpdatesSettingsPage extends StatelessWidget {
+  const UpdatesSettingsPage({required this.controller, super.key});
+
+  final PlayerController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        controller.settingsListenable,
+        controller.updateStateListenable,
+      ]),
+      builder: (context, _) {
+        final colors = context.theme.colors;
+        final rel = controller.availableUpdate;
+        final lastChecked = controller.lastUpdateCheckAt;
+        final dlProgress = controller.updateDownloadProgress;
+
+        return FScaffold(
+          header: FHeader.nested(
+            title: const Text('App Updates'),
+            prefixes: [
+              FHeaderAction.back(onPress: () => Navigator.of(context).pop()),
+            ],
+          ),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 48),
+            children: [
+              if (controller.isFdroidBuild)
+                const FAlert(
+                  key: Key('updates_fdroid_notice'),
+                  icon: Icon(FLucideIcons.shieldCheck),
+                  title: Text('F-Droid Build'),
+                  subtitle: Text(
+                    'In-app update checks and self-installers are disabled in F-Droid builds. Updates are delivered through F-Droid.',
+                  ),
+                )
+              else ...[
+                FTileGroup(
+                  label: const Text('VERSION & STATUS'),
+                  children: [
+                    FTile(
+                      prefix: const Icon(FLucideIcons.packageCheck, size: 17),
+                      title: Text('Spindle v${controller.currentAppVersion}'),
+                      subtitle: Text(
+                        lastChecked == null
+                            ? 'Never checked'
+                            : 'Last checked: ${lastChecked.toLocal().toString().substring(0, 16)}',
+                      ),
+                      suffix: FButton(
+                        key: const Key('updates_check_button'),
+                        size: FButtonSizeVariant.xs,
+                        mainAxisSize: MainAxisSize.min,
+                        onPress: controller.isCheckingForUpdates
+                            ? null
+                            : () => controller.checkForUpdates(manual: true),
+                        child: Text(
+                          controller.isCheckingForUpdates
+                              ? 'Checking…'
+                              : 'Check now',
+                        ),
+                      ),
+                    ),
+                    FTile(
+                      prefix: const Icon(FLucideIcons.bellRing, size: 17),
+                      title: const Text('Auto-check for updates'),
+                      subtitle: const Text(
+                        'Checks GitHub Releases at most once every 12 hours',
+                      ),
+                      suffix: FSwitch(
+                        key: const Key('updates_auto_check_switch'),
+                        value: controller.autoCheckUpdates,
+                        onChange: controller.setAutoCheckUpdates,
+                      ),
+                    ),
+                    FTile(
+                      prefix: const Icon(FLucideIcons.flaskConical, size: 17),
+                      title: const Text('Include nightly & prereleases'),
+                      subtitle: const Text(
+                        'Receive early builds before stable tags',
+                      ),
+                      suffix: FSwitch(
+                        key: const Key('updates_prerelease_switch'),
+                        value: controller.includePrereleaseUpdates,
+                        onChange: controller.setIncludePrereleaseUpdates,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                if (controller.updateErrorMessage != null) ...[
+                  FAlert(
+                    variant: FAlertVariant.destructive,
+                    title: const Text('Update error'),
+                    subtitle: Text(controller.updateErrorMessage!),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (rel != null)
+                  FCard(
+                    key: const Key('updates_available_card'),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Update available: ${rel.tagName}',
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                              if (rel.isPrerelease)
+                                FBadge(
+                                  variant: FBadgeVariant.secondary,
+                                  child: const Text('PRERELEASE'),
+                                ),
+                            ],
+                          ),
+                          if (rel.assetName != null) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              rel.assetName!,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: colors.mutedForeground,
+                              ),
+                            ),
+                          ],
+                          if (rel.changelog.trim().isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Text(
+                              rel.changelog.trim(),
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: colors.foreground,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 14),
+                          if (dlProgress != null) ...[
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(999),
+                              child: SizedBox(
+                                height: 6,
+                                child: ColoredBox(
+                                  color: colors.border,
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: FractionallySizedBox(
+                                      widthFactor: dlProgress.clamp(0.0, 1.0),
+                                      child: ColoredBox(
+                                        color: colors.primary,
+                                        child: const SizedBox.expand(),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Downloading… ${(dlProgress * 100).round()}%',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: colors.mutedForeground,
+                              ),
+                            ),
+                          ] else
+                            FButton(
+                              key: const Key('updates_install_button'),
+                              onPress: rel.assetUrl == null
+                                  ? null
+                                  : () => controller.installAvailableUpdate(),
+                              child: const Text('Download & Install'),
+                            ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  FCard(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                        'You are on the latest version.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: colors.mutedForeground,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 }

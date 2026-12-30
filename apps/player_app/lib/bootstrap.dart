@@ -452,10 +452,59 @@ Future<void> main() async {
     resolveStream: pluginHost.resolveWithFailover,
     shouldPreload: () async => !controller.isOffline,
   );
+  final updateRepo = GitHubReleasesUpdateRepository(
+    prefsFile: File(
+      '${supportDir.path}${Platform.pathSeparator}update_prefs.json',
+    ),
+  );
+  final initialUpdatePrefs = await updateRepo.loadPrefs();
 
   controller = PlayerController(
     coordinator: coordinator,
     playlistRepository: playlistRepository,
+    currentAppVersion: '1.5.0',
+    isFdroidBuild: kIsFdroidBuild,
+    initialAutoCheckUpdates: initialUpdatePrefs.autoCheckUpdates,
+    initialIncludePrereleaseUpdates: initialUpdatePrefs.includePrereleases,
+    initialLastUpdateCheckAt: initialUpdatePrefs.lastCheckedAt,
+    initialLastNotifiedReleaseTag: initialUpdatePrefs.lastNotifiedTag,
+    onCheckForUpdates: ({includePrereleases = false}) =>
+        updateRepo.fetchLatestRelease(includePrereleases: includePrereleases),
+    onSaveUpdatePrefs:
+        ({
+          required autoCheckUpdates,
+          required includePrereleases,
+          lastCheckedAt,
+          lastNotifiedTag,
+        }) => updateRepo.savePrefs(
+          UpdateCheckPrefs(
+            autoCheckUpdates: autoCheckUpdates,
+            includePrereleases: includePrereleases,
+            lastCheckedAt: lastCheckedAt,
+            lastNotifiedTag: lastNotifiedTag,
+          ),
+        ),
+    onInstallUpdate: (release, onProgress) async {
+      final updatesDir = Directory(
+        '${supportDir.path}${Platform.pathSeparator}updates',
+      );
+      final file = await updateRepo.downloadAndVerifyAsset(
+        release,
+        updatesDir,
+        onProgress: onProgress,
+      );
+      if (Platform.isAndroid) {
+        await _mediaScannerChannel.invokeMethod<void>('installApk', {
+          'path': file.path,
+        });
+      } else if (Platform.isLinux) {
+        await Process.start('xdg-open', [file.parent.path]);
+      } else if (Platform.isWindows) {
+        await Process.start('explorer', ['/select,${file.path}']);
+      } else if (Platform.isMacOS) {
+        await Process.start('open', [file.path]);
+      }
+    },
     libraryFolders: libraryFolders,
     excludedFolders: excludedFolders,
     onPersistTrackPalette: (trackId, dominantColor) =>
@@ -1356,6 +1405,16 @@ Future<void> _initializeBackground({
     unawaited(controller.warmStartAiFromHistory());
   } catch (error) {
     debugPrint('AI state restore skipped: $error');
+  }
+  if (!kIsFdroidBuild) {
+    if (Platform.isAndroid) {
+      unawaited(
+        _mediaScannerChannel
+            .invokeMethod<void>('ensureUpdateNotificationChannel')
+            .catchError((Object _) {}),
+      );
+    }
+    unawaited(controller.checkForUpdates());
   }
   try {
     final savedCreds = await credentialStore.loadOpenSubsonic();

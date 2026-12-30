@@ -19,20 +19,22 @@ Just your music, wherever you are.
 - **10-band EQ & DSP** — Shape your sound with a parametric equalizer,
   loudness normalization, limiter, and playback speed controls.
 - **Lyrical Music Video Stage & Personal Archive** — Full-bleed `NowPlayingView`
-  poster stage with a spinning jewel-case disc, editorial typography (`Playfair Display`,
+  poster stage with Impeller `ambient_mesh.frag` BPM-synced GPU shader breathing,
+  spinning jewel-case disc, editorial typography (`Playfair Display`,
   `Cormorant Garamond`, `Montserrat`), per-track liner notes, golden lyric highlights,
-  mood presets, and `Save Frame PNG` export (persisted in Drift SQLite and `.mplaybackup`).
-- **Lyrics** — Synced lyrics with word-level highlighting, fetched from
+  1-tap lyric poster cards, and `Save Frame PNG` export (persisted in Drift SQLite and `.mplaybackup`).
+- **Lyrics** — Synced lyrics with word-level draw-phase highlighting, fetched from
   embedded tags, sidecar files, or LRCLIB (with your consent).
-- **Sources & plugins** — Connect YouTube Music, OpenSubsonic/Navidrome, WebDAV/Nextcloud,
+- **Sources & plugins** — Connect YouTube Music (`/youtubei/v1/next` `RDAMVM` radio +
+  `mornye_js` cipher runtime), OpenSubsonic/Navidrome, WebDAV/Nextcloud,
   Internet Archive, Audius, Radio Browser, SomaFM, and Mornye `.mplug` plugins
   through a secure plugin sandbox.
-- **Full-metadata offline downloads** — Save online tracks, albums, artists,
-  playlists, and live radio matches directly to your device with cover art,
-  sidecar `.lrc` lyrics, and local library indexing.
-- **Hybrid online + offline AI recommendations** — On-device `LocalAiTrainer`
-  and audio embeddings power auto-queue and radio mixes across local files,
-  online plugin streams, or both.
+- **Full-metadata offline downloads & Wi-Fi preload** — Pre-cache the next 2 remote
+  tracks on Wi-Fi and promote cached audio + `.lrc` directly into the Drift library
+  without re-downloading.
+- **Fast-learning hybrid AI recommendations** — On-device 1-interaction `LocalAiTrainer`
+  (entity EWMA posteriors + session momentum + 16D LinUCB + 30-day decay) and
+  `AiWorkerIsolate` power auto-queue, "Albums For You", and YTM-blended radio mixes.
 - **Live radio frequencies** — Tune internet radio stations with live `ICY`
   metadata, 1-tap track lookup, and offline saving.
 - **Smart playlists** — Rule-based playlists that update automatically as your
@@ -42,10 +44,11 @@ Just your music, wherever you are.
 
 ### Get it
 
-- **F-Droid** — Reproducible builds, fully open source (coming soon)
-- **GitHub Releases** — Download APKs, App Bundles, and desktop installers from
-  the [Releases page](https://github.com/prit-007/Spindle/releases)
-- **Build from source** — See [Building](#building) below
+| Distribution | Channel | In-App Updater | Notes |
+| --- | --- | --- | --- |
+| **Standard** | [GitHub Releases](https://github.com/prit-007/Spindle/releases) | Enabled (`UpdatesSettingsPage`) | SHA-256 verified APK & desktop installers |
+| **F-Droid** | F-Droid (`--dart-define=FDROID=true`) | Disabled at compile time | Reproducible, zero self-update network calls |
+| **Source** | [Building](#building) below | Configurable | Supports Linux, Windows, macOS, Android |
 
 ### Supported platforms
 
@@ -84,7 +87,8 @@ packages/
 apps/
 └── player_app/      # Flutter shell, bootstrap, platform media bridge.
 rust/
-└── audio_indexer/   # lofty + walkdir batch scanner, symphonia RMS peaks.
+├── audio_indexer/   # lofty + walkdir batch scanner, symphonia RMS peaks & 16D DSP.
+└── mornye_js/       # QuickJS-NG sandboxed JS runtime for YT cipher & .mplug plugins.
 ```
 
 ---

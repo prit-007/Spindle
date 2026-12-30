@@ -5,6 +5,8 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import 'package:app_ui/src/player_controller.dart';
+import 'package:app_ui/src/screens/settings_subpages.dart';
+import 'package:app_ui/src/widgets/studio_page_route.dart';
 
 /// App metadata, open-source licenses (including libmpv LGPL-3.0+),
 /// diagnostics export, and the Activity Logs entry point.
@@ -122,6 +124,24 @@ class AboutView extends StatelessWidget {
                         ),
                         suffix: const Icon(FLucideIcons.chevronRight, size: 16),
                         onPress: () => _showLicensesDialog(context),
+                      ),
+                      FTile(
+                        key: const Key('about_updates_tile'),
+                        prefix: const Icon(FLucideIcons.download, size: 17),
+                        title: const Text('App Updates'),
+                        subtitle: Text(
+                          controller.availableUpdate != null
+                              ? 'Update available: ${controller.availableUpdate!.tagName}'
+                              : 'Check for new releases',
+                        ),
+                        suffix: const Icon(FLucideIcons.chevronRight, size: 16),
+                        onPress: () => Navigator.of(context).push(
+                          StudioPageRoute<void>(
+                            origin: StudioPageRoute.originFromContext(context),
+                            builder: (_) =>
+                                UpdatesSettingsPage(controller: controller),
+                          ),
+                        ),
                       ),
                     ],
                   ),

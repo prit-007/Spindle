@@ -19,6 +19,7 @@ import 'package:app_ui/src/screens/plugins_view.dart';
 import 'package:app_ui/src/screens/radio_screen.dart';
 import 'package:app_ui/src/screens/search_view.dart';
 import 'package:app_ui/src/screens/settings_view.dart';
+import 'package:app_ui/src/screens/settings_subpages.dart';
 import 'package:app_ui/src/theme/studio_motion.dart';
 import 'package:app_ui/src/widgets/studio_page_route.dart';
 import 'package:app_ui/src/widgets/command_palette_dialog.dart';
@@ -835,6 +836,82 @@ class _AdaptiveShellState extends State<AdaptiveShell>
       fit: StackFit.expand,
       children: [
         tabs,
+        ListenableBuilder(
+          listenable: widget.controller.settingsListenable,
+          builder: (context, _) {
+            final rel = widget.controller.availableUpdate;
+            if (!widget.controller.hasUnnotifiedUpdate || rel == null) {
+              return const SizedBox.shrink();
+            }
+            return Positioned(
+              top: 12,
+              right: 16,
+              left: 16,
+              child: SafeArea(
+                bottom: false,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 460),
+                    child: FCard(
+                      key: const Key('in_app_update_banner'),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(FLucideIcons.download, size: 16),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Update available: ${rel.tagName}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            FButton(
+                              key: const Key('in_app_update_view_btn'),
+                              size: FButtonSizeVariant.xs,
+                              mainAxisSize: MainAxisSize.min,
+                              onPress: () {
+                                widget.controller.dismissUpdateNotification();
+                                Navigator.of(context).push(
+                                  StudioPageRoute<void>(
+                                    origin: StudioPageRoute.originFromContext(
+                                      context,
+                                    ),
+                                    builder: (_) => UpdatesSettingsPage(
+                                      controller: widget.controller,
+                                    ),
+                                  ),
+                                );
+                              },
+                              child: const Text('View'),
+                            ),
+                            const SizedBox(width: 4),
+                            FButton.icon(
+                              key: const Key('in_app_update_dismiss_btn'),
+                              variant: FButtonVariant.ghost,
+                              size: FButtonSizeVariant.xs,
+                              onPress:
+                                  widget.controller.dismissUpdateNotification,
+                              child: const Icon(FLucideIcons.x, size: 14),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
         TickerMode(
           key: const Key('shell_secondary_ticker'),
           enabled:
