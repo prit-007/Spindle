@@ -1,0 +1,16 @@
+{
+  "name": "Spindle — Local-First Music Player",
+  "short_name": "Spindle",
+  "description": "Local-first, open-source (GPL-3.0) music player with a living CD jewel case, word-level lyrics, 10-band EQ, on-device AI radio, and sandboxed streaming plugins.",
+  "start_url": "/Spindle/",
+  "display": "standalone",
+  "background_color": "#0B0D12",
+  "theme_color": "#0B0D12",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
