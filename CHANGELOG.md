@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-30
+
+### Added
+- **In-App GitHub Releases Updater, Notifier & Installer**: Added `AppReleaseInfo`, `isNewerSemver`, and `AppUpdateRepository` (`core_domain`), `GitHubReleasesUpdateRepository` (`core_data` with platform/ABI asset matching and SHA-256 verification), `UpdatesSettingsPage` + `in_app_update_banner` (`app_ui`), and Android `spindle_updates` notification channel + `FileProvider` APK install / desktop launcher (`apps/player_app`), all gated by `--dart-define=FDROID=true` (`kIsFdroidBuild`)
+- **Single-Surface 120 FPS UI Cohesion**: Replaced route pushes for Now Playing with bounds-morphing `PlayerSheetContainer` (`StudioMotion.playerSheetSpring` + `ExpressiveSquircleClipper`), unified `StudioPageRoute` with origin-aware scaling + `secondaryAnimation` recession + edge-swipe back, added `CollapsingHeroSliverHeader`, `SquigglySeekbar` with `PendingSeekPosition`, and isolated granular `ValueNotifier`s + `AiWorkerIsolate`
+- **Draw-Phase Karaoke & Impeller Ambient Shader**: Moved `KaraokeLyricLine` word-progress sweeps into `CustomPaint` with cached `TextPainter` layouts, added `LyricsContrastScrim`, and added the GPU `ambient_mesh.frag` shader with BPM-synced breathing in `EditorialColorBackdrop`
+- **Fast-Learning Hybrid AI & YTM `RDAMVM` Radio**: Added 1-interaction `LocalAiTrainer` (entity EWMA posteriors, session momentum, 16D LinUCB, 30-day decay), `OfflineDashboardRanker`, `PlaylistCurator` album mixes, and `/youtubei/v1/next` `RDAMVM` radio with `mornye_js` disk cipher caching
+- **Equal-Power / BPM Crossfade & Wi-Fi Preload**: Added equal-power `sin`/`cos` crossfade ramping with BPM/silence-aware scaling, 0s-crossfade next-track stream pre-resolution, `AudioPreloadCache` Wi-Fi pre-caching, and cache-to-library download promotion
+- **Documentation**: Updated [README.md](README.md) and [apps/player_app/README.md](apps/player_app/README.md), and added [docs/updater.md](docs/updater.md), [docs/releasing.md](docs/releasing.md), and [docs/plugins.md](docs/plugins.md)
+
 ## [1.5.0] - 2026-12-28
 
 ### Added

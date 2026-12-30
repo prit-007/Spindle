@@ -143,7 +143,7 @@ final class PlayerController extends ChangeNotifier {
     this.onCheckForUpdates,
     this.onInstallUpdate,
     this.onSaveUpdatePrefs,
-    this.currentAppVersion = '1.5.0',
+    this.currentAppVersion = '1.6.0',
     this.isFdroidBuild = false,
     bool initialAutoCheckUpdates = true,
     bool initialIncludePrereleaseUpdates = false,
