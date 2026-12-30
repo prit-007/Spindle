@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Spindle — Local-First Music Player | Living Jewel Case, Synced Lyrics & On-Device AI</title>
+    <meta
+      name="description"
+      content="Spindle is a free, open-source (GPL-3.0) music player for Android, Linux, Windows, macOS, and iOS. Built with Flutter, Rust, and dynamically linked libmpv — featuring a living CD jewel case, word-level synced lyrics, 10-band EQ, equal-power crossfade, on-device AI radio, and sandboxed streaming plugins."
+    />
+    <meta
+      name="keywords"
+      content="Spindle music player, open source music player, local-first music player, Flutter music player, libmpv Android, FLAC player, synced lyrics LRC ELRC, 10-band EQ, F-Droid music player, GPL-3.0, on-device music recommendations"
+    />
+    <meta name="author" content="Prit Vasani — Developer's Paradise" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="theme-color" content="#0B0D12" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="apple-touch-icon" href="./favicon.svg" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="canonical" href="https://prit-007.github.io/Spindle/" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:site_name" content="Spindle" />
+    <meta property="og:url" content="https://prit-007.github.io/Spindle/" />
+    <meta property="og:title" content="Spindle — Your music, pressed in glass and kept on your device." />
+    <meta
+      property="og:description"
+      content="Local-first music player with a living CD jewel case, word-level karaoke lyrics, 10-band EQ, Rust indexer, and 1-interaction on-device AI radio. Free & open-source (GPL-3.0)."
+    />
+
+    <!-- Twitter / X -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Spindle — Local-First Music Player (GPL-3.0)" />
+    <meta
+      name="twitter:description"
+      content="Living CD jewel case, word-level lyrics, 10-band EQ, equal-power crossfade, and sandboxed streaming plugins. Zero accounts, zero cloud lock-in."
+    />
+
+    <!-- Fonts matching Spindle's editorial typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Structured Data (SEO) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "Spindle",
+            "alternateName": "com.devparadise.spindle",
+            "description": "Free, open-source (GPL-3.0) local-first music player built with Flutter, Rust, and dynamically linked libmpv. Features a living CD jewel case, word-level karaoke lyrics, 10-band parametric EQ, equal-power BPM-aware crossfade, on-device AI radio, and sandboxed Mornye streaming plugins.",
+            "url": "https://prit-007.github.io/Spindle/",
+            "downloadUrl": "https://github.com/prit-007/Spindle/releases/latest",
+            "codeRepository": "https://github.com/prit-007/Spindle",
+            "applicationCategory": "MultimediaApplication",
+            "operatingSystem": "Android, Linux, Windows, macOS, iOS",
+            "softwareVersion": "1.6.0",
+            "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+            "isAccessibleForFree": true,
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            },
+            "author": {
+              "@type": "Person",
+              "name": "Prit Vasani",
+              "url": "https://github.com/prit-007"
+            },
+            "featureList": [
+              "Living CD Jewel Case and Lyrical Music Video poster stage",
+              "Multi-threaded Rust audio_indexer with lofty tag parsing and RMS waveform extraction",
+              "Dynamically linked libmpv engine with 10-band EQ and equal-power BPM crossfade",
+              "Word-level LRC/ELRC karaoke lyrics with LRCLIB waterfall lookup",
+              "1-interaction on-device LocalAiTrainer and YTM RDAMVM radio blending",
+              "Sandboxed QuickJS-NG plugin host with Smart Replace failover",
+              "SQLite FTS5 full-text search and portable .mplaybackup archive",
+              "SHA-256 verified GitHub Releases updater with compile-time F-Droid exclusion"
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Does Spindle work completely offline without an account?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Spindle scans your local music folders with its Rust audio_indexer, stores metadata, RMS seekbar waveforms, and FTS5 search indexes in SQLite, and runs AI queue recommendations locally on your device."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How are online sources and YouTube Music handled?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Online providers run inside an isolated plugin host with domain-allowlisted HTTP bridges, Smart Replace stream failover, Wi-Fi preloading, and full-metadata offline downloads into your local library."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Is Spindle compatible with F-Droid and open-source licensing?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Spindle is GPL-3.0 licensed, dynamically links libmpv (LGPL-3.0+), and disables self-update network calls at compile time when built with --dart-define=FDROID=true."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <noscript>
+      <div style="max-width:680px;margin:72px auto;padding:24px;color:#F2EFE9;font-family:Georgia,serif;line-height:1.6;">
+        <h1>Your music, pressed in glass and kept on your device.</h1>
+        <p>
+          Spindle v1.6.0 is a free, open-source (GPL-3.0) local-first music player for Android, Linux, Windows, macOS, and iOS.
+        </p>
+        <p>
+          <a href="https://github.com/prit-007/Spindle/releases/latest" style="color:#E8B86D;">Download v1.6.0</a>
+          &nbsp;&middot;&nbsp;
+          <a href="https://github.com/prit-007/Spindle" style="color:#E8B86D;">View source on GitHub</a>
+        </p>
+      </div>
+    </noscript>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
