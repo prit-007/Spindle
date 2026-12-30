@@ -1577,6 +1577,8 @@ class _LibraryViewState extends State<LibraryView> {
                                 size: 132,
                                 borderRadius: 10,
                                 icon: FLucideIcons.disc3,
+                                heroTag:
+                                    'album_art_${lead.sourceId}_${lead.id}',
                               ),
                             ),
                           ),

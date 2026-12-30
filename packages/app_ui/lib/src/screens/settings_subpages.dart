@@ -226,6 +226,7 @@ class PlaybackSettingsPage extends StatelessWidget {
           suffix: const Icon(FLucideIcons.chevronRight, size: 16),
           onPress: () => Navigator.of(context).push(
             StudioPageRoute<void>(
+              origin: StudioPageRoute.originFromContext(context),
               builder: (_) => EqualizerSettingsPage(controller: controller),
             ),
           ),
@@ -502,6 +503,7 @@ class LibrarySettingsPage extends StatelessWidget {
               suffix: const Icon(FLucideIcons.chevronRight, size: 16),
               onPress: () => Navigator.of(context).push(
                 StudioPageRoute<void>(
+                  origin: StudioPageRoute.originFromContext(context),
                   builder: (_) => BackupRestoreView(controller: controller),
                 ),
               ),

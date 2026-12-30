@@ -1016,6 +1016,7 @@ class _HomeViewState extends State<HomeView> {
                     size: 136,
                     borderRadius: 12,
                     colorSeed: entry.key,
+                    heroTag: 'album_art_${track.sourceId}_${track.id}',
                   ),
                   const SizedBox(height: 8),
                   Text(

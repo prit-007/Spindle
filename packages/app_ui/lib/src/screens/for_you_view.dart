@@ -4,6 +4,7 @@ import 'package:forui/forui.dart';
 
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
+import 'package:app_ui/src/widgets/studio_skeleton.dart';
 import 'package:app_ui/src/widgets/track_action_sheet.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
 
@@ -202,6 +203,13 @@ class ForYouView extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 18),
+                  ],
+                  if (aiPicks.isEmpty &&
+                      suggested.isEmpty &&
+                      controller.recommendedAlbums.isEmpty &&
+                      controller.libraryTracks.isNotEmpty) ...[
+                    const TrackListSkeleton(itemCount: 5),
+                    const SizedBox(height: 16),
                   ],
                   if (aiPicks.isNotEmpty) ...[
                     Text(

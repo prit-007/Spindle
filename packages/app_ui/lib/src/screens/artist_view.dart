@@ -3,6 +3,7 @@ import 'package:app_ui/src/widgets/audio_equalizer_bars.dart';
 import 'package:app_ui/src/widgets/marquee_text.dart';
 import 'package:app_ui/src/widgets/save_offline_button.dart';
 import 'package:app_ui/src/widgets/studio_mood_painter.dart';
+import 'package:app_ui/src/widgets/studio_skeleton.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/widgets.dart';
@@ -172,6 +173,7 @@ class _ArtistViewState extends State<ArtistView> {
                                                   .clamp(76.0, 118.0),
                                           borderRadius: 59,
                                           colorSeed: artistName,
+                                          heroTag: 'artist_art_$artistName',
                                         ),
                                       ),
                                     ),
@@ -322,56 +324,62 @@ class _ArtistViewState extends State<ArtistView> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  SizedBox(
-                    height: 148,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: albums.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 10),
-                      itemBuilder: (context, idx) {
-                        final entry = albums.entries.elementAt(idx);
-                        final albumTracks = entry.value;
-                        return GestureDetector(
-                          onTap: () {
-                            if (onOpenAlbum != null) {
-                              onOpenAlbum(entry.key, albumTracks);
-                            } else {
-                              controller.playTracks(albumTracks);
-                            }
-                          },
-                          child: SizedBox(
-                            width: 118,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                TrackArtwork(
-                                  uri: controller.resolvedArtworkUri(
-                                    albumTracks.first,
+                  if (albums.isEmpty)
+                    const TrackListSkeleton(itemCount: 3)
+                  else
+                    SizedBox(
+                      height: 148,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: albums.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 10),
+                        itemBuilder: (context, idx) {
+                          final entry = albums.entries.elementAt(idx);
+                          final albumTracks = entry.value;
+                          return GestureDetector(
+                            onTap: () {
+                              if (onOpenAlbum != null) {
+                                onOpenAlbum(entry.key, albumTracks);
+                              } else {
+                                controller.playTracks(albumTracks);
+                              }
+                            },
+                            child: SizedBox(
+                              width: 118,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  TrackArtwork(
+                                    uri: controller.resolvedArtworkUri(
+                                      albumTracks.first,
+                                    ),
+                                    thumbnailUri: controller
+                                        .resolvedThumbnailUri(
+                                          albumTracks.first,
+                                        ),
+                                    size: 108,
+                                    borderRadius: 12,
+                                    colorSeed: entry.key,
+                                    heroTag:
+                                        'album_art_${albumTracks.first.sourceId}_${albumTracks.first.id}',
                                   ),
-                                  thumbnailUri: controller.resolvedThumbnailUri(
-                                    albumTracks.first,
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    entry.key,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
-                                  size: 108,
-                                  borderRadius: 12,
-                                  colorSeed: entry.key,
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  entry.key,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                        );
-                      },
+                          );
+                        },
+                      ),
                     ),
-                  ),
                   const SizedBox(height: 16),
                   Text(
                     'TOP 5 MOST PLAYED',

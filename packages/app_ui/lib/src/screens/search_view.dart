@@ -495,6 +495,8 @@ class _SearchViewState extends State<SearchView> {
                                         borderRadius: 10,
                                         icon: FLucideIcons.disc3,
                                         colorSeed: entry.albumTitle,
+                                        heroTag:
+                                            'album_art_${entry.tracks.first.sourceId}_${entry.tracks.first.id}',
                                       ),
                                       title: Text(
                                         MetadataCleaner.clean(entry.albumTitle),
@@ -553,6 +555,8 @@ class _SearchViewState extends State<SearchView> {
                                         borderRadius: 999,
                                         icon: FLucideIcons.userRound,
                                         colorSeed: entry.artistName,
+                                        heroTag:
+                                            'artist_art_${entry.artistName}',
                                       ),
                                       title: Text(
                                         entry.artistName,
