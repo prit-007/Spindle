@@ -156,7 +156,10 @@ class _PlaylistViewState extends State<PlaylistView> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: controller,
+      listenable: Listenable.merge([
+        controller.libraryListenable,
+        controller.trackListenable,
+      ]),
       builder: (context, _) {
         Playlist? latestFound;
         for (final pl in controller.playlists) {
@@ -196,43 +199,51 @@ class _PlaylistViewState extends State<PlaylistView> {
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1440),
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-          children: [
-            _playlistHeader(context, playlist, colors),
-            const SizedBox(height: 16),
-            if (isEmpty) _emptyState(context, colors),
-            if (!isEmpty) ...[_trackList(context, playlist.tracks, colors)],
-            if (_pendingRemoved != null) ...[
-              const SizedBox(height: 8),
-              FCard(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Removed ${_pendingRemoved!.track.title}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 13),
+        child: CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+              sliver: SliverList.list(
+                children: [
+                  _playlistHeader(context, playlist, colors),
+                  const SizedBox(height: 16),
+                  if (isEmpty) _emptyState(context, colors),
+                  if (!isEmpty) ...[
+                    _trackList(context, playlist.tracks, colors),
+                  ],
+                  if (_pendingRemoved != null) ...[
+                    const SizedBox(height: 8),
+                    FCard(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Removed ${_pendingRemoved!.track.title}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 13),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            FButton(
+                              size: FButtonSizeVariant.xs,
+                              mainAxisSize: MainAxisSize.min,
+                              onPress: _undoTrackRemoval,
+                              child: const Text('Undo'),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      FButton(
-                        size: FButtonSizeVariant.xs,
-                        mainAxisSize: MainAxisSize.min,
-                        onPress: _undoTrackRemoval,
-                        child: const Text('Undo'),
-                      ),
-                    ],
-                  ),
-                ),
+                    ),
+                  ],
+                ],
               ),
-            ],
+            ),
           ],
         ),
       ),

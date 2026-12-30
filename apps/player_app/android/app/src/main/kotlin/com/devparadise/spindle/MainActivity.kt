@@ -2,6 +2,8 @@ package com.devparadise.spindle
 
 import android.Manifest
 import android.app.Activity
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -9,6 +11,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.media.MediaMetadataRetriever
 import android.media.MediaScannerConnection
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
@@ -16,6 +19,7 @@ import android.provider.MediaStore
 import android.view.Display
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import com.ryanheise.audioservice.AudioServiceFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -53,6 +57,46 @@ class MainActivity : AudioServiceFragmentActivity() {
                     "moveTaskToBack" -> {
                         moveTaskToBack(true)
                         result.success(null)
+                    }
+                    "ensureUpdateNotificationChannel" -> {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            val nm = getSystemService(NotificationManager::class.java)
+                            val ch = NotificationChannel(
+                                "spindle_updates",
+                                "App Updates",
+                                NotificationManager.IMPORTANCE_DEFAULT,
+                            ).apply {
+                                description = "Notifications when a new Spindle release is available."
+                            }
+                            nm?.createNotificationChannel(ch)
+                        }
+                        result.success(null)
+                    }
+                    "installApk" -> {
+                        val path = call.argument<String>("path")
+                        if (path.isNullOrBlank()) {
+                            result.error("INVALID_ARGS", "Missing APK path", null)
+                        } else {
+                            try {
+                                val file = File(path)
+                                val uri: Uri = FileProvider.getUriForFile(
+                                    this,
+                                    "${applicationContext.packageName}.fileprovider",
+                                    file,
+                                )
+                                val intent = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(uri, "application/vnd.android.package-archive")
+                                    addFlags(
+                                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                            Intent.FLAG_ACTIVITY_NEW_TASK,
+                                    )
+                                }
+                                startActivity(intent)
+                                result.success(null)
+                            } catch (e: Exception) {
+                                result.error("INSTALL_FAILED", e.message, null)
+                            }
+                        }
                     }
                     else -> result.notImplemented()
                 }

@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:isolate';
 
+import 'package:app_ui/src/ai_worker_isolate.dart';
 import 'package:app_ui/src/artwork_palette.dart';
 import 'package:app_ui/src/logging/app_logger.dart';
 import 'package:app_ui/src/theme/studio_dark_theme.dart';
@@ -86,6 +88,7 @@ final class PlayerController extends ChangeNotifier {
     this.onToggleSmartReplace,
     this.onConfigureOpenSubsonic,
     this.onSearchPlugins,
+    this.onFetchRadioTracks,
     this.onFetchArtistImage,
     this.onScanRadioStations,
     this.onScanCustomRadioUrl,
@@ -97,6 +100,8 @@ final class PlayerController extends ChangeNotifier {
     this.onLoadDeviceDsp,
     this.onSaveAiState,
     this.onRecordAiInteraction,
+    this.onRecordTransition,
+    this.onLoadSessionSignals,
     this.onLoadLayoutConfig,
     this.onSaveLayoutConfig,
     this.onBackupExport,
@@ -118,6 +123,7 @@ final class PlayerController extends ChangeNotifier {
     this.onFetchMissingLyrics,
     this.onSearchLyricsOnline,
     this.onSaveUiPrefs,
+    this.onPersistTrackPalette,
     List<PluginRepositoryEntry>? initialRepositories,
     List<PluginCatalogItem>? initialCatalogPlugins,
     LocalAiTrainer? aiTrainer,
@@ -134,6 +140,15 @@ final class PlayerController extends ChangeNotifier {
     this.onSavePersonalNote,
     this.onSaveGoldenLine,
     this.onSaveFramePng,
+    this.onCheckForUpdates,
+    this.onInstallUpdate,
+    this.onSaveUpdatePrefs,
+    this.currentAppVersion = '1.5.0',
+    this.isFdroidBuild = false,
+    bool initialAutoCheckUpdates = true,
+    bool initialIncludePrereleaseUpdates = false,
+    DateTime? initialLastUpdateCheckAt,
+    String? initialLastNotifiedReleaseTag,
     Map<String, String>? initialPersonalNotes,
     Map<String, int>? initialGoldenLines,
     Map<String, int>? initialPlayCounts,
@@ -143,7 +158,6 @@ final class PlayerController extends ChangeNotifier {
   }) : logger = logger ?? AppLogger(),
        _artworkPalette = artworkPalette ?? ArtworkPalette(),
        _coordinator = coordinator,
-       _radioRecommender = radioRecommender ?? RadioRecommender(),
        _aiTrainer = aiTrainer ?? LocalAiTrainer(),
        _smartReplaceEnabled = initialSmartReplaceEnabled,
        _onlineArtworkConsent = initialOnlineArtworkConsent,
@@ -153,6 +167,10 @@ final class PlayerController extends ChangeNotifier {
        _breathingArtworkEnabled = !isLowEndDevice,
        _pendingScrobbleCount = initialPendingScrobbleCount,
        _lastScrobbleSuccessAt = initialLastScrobbleSuccessAt,
+       _autoCheckUpdates = initialAutoCheckUpdates,
+       _includePrereleaseUpdates = initialIncludePrereleaseUpdates,
+       _lastUpdateCheckAt = initialLastUpdateCheckAt,
+       _lastNotifiedReleaseTag = initialLastNotifiedReleaseTag,
        _queue =
            coordinator?.queue ??
            QueueController(initialTracks: tracks ?? demoLibrary),
@@ -194,6 +212,10 @@ final class PlayerController extends ChangeNotifier {
         coordinator?.currentState ??
         _playbackFor(_snapshot, PlaybackStatus.paused, position: Duration.zero);
     _playbackNotifier = ValueNotifier<PlaybackSnapshot>(_playback);
+    _trackNotifier = ValueNotifier<Track?>(_snapshot.currentTrack);
+    _isPlayingNotifier = ValueNotifier<bool>(_playback.isPlaying);
+    _queueNotifier = ValueNotifier<QueueSnapshot>(_snapshot);
+    _lyricsNotifier = ValueNotifier<LyricsPayload?>(coordinator?.currentLyrics);
     _subscription = _queue.changes.listen(_onQueueChanged);
     if (coordinator != null) {
       _engineSubscription = coordinator.engine.stateStream.listen((
@@ -202,6 +224,9 @@ final class PlayerController extends ChangeNotifier {
         final prev = _playback;
         _playback = snapshot;
         _playbackNotifier.value = snapshot;
+        if (_isPlayingNotifier.value != snapshot.isPlaying) {
+          _isPlayingNotifier.value = snapshot.isPlaying;
+        }
         if (_abLoopStart != null &&
             _abLoopEnd != null &&
             snapshot.duration > Duration.zero &&
@@ -264,11 +289,15 @@ final class PlayerController extends ChangeNotifier {
     if (onLoadLayoutConfig != null) {
       unawaited(_loadLayoutConfigs());
     }
+    if (onLoadSessionSignals != null) {
+      unawaited(_hydrateSessionSignals());
+    }
     if (onFetchSuggestedTracks != null) {
       unawaited(refreshSuggestions());
     }
     if (_libraryTracks.isNotEmpty) {
       unawaited(refreshAiRecommendations());
+      unawaited(refreshOfflineDashboard());
     }
     if (_playlistRepository != null) {
       unawaited(_loadPlaylists());
@@ -336,7 +365,6 @@ final class PlayerController extends ChangeNotifier {
   final Future<int> Function(CacheStats)? onCleanOrphans;
   final Future<void> Function()? onClearArtworkCache;
   final Future<void> Function()? onClearLyricsCache;
-  final RadioRecommender _radioRecommender;
   final Future<void> Function()? onRescanLibrary;
   final Future<List<String>> Function(String path)? onAddLibraryFolder;
   final Future<List<String>> Function(String path)? onRemoveLibraryFolder;
@@ -358,6 +386,7 @@ final class PlayerController extends ChangeNotifier {
   })?
   onConfigureOpenSubsonic;
   final Future<List<Track>> Function(String query)? onSearchPlugins;
+  final Future<List<Track>> Function(Track seed)? onFetchRadioTracks;
   final Future<Uri?> Function(String artistName)? onFetchArtistImage;
   final Future<List<Track>> Function({
     String? genre,
@@ -384,6 +413,16 @@ final class PlayerController extends ChangeNotifier {
     String? moodContext,
   })?
   onRecordAiInteraction;
+  final Future<void> Function({
+    required String fromTrackId,
+    required String toTrackId,
+  })?
+  onRecordTransition;
+  final Future<
+    ({Map<String, Map<String, int>> transitions, Set<String> earlySkippedIds})
+  >
+  Function()?
+  onLoadSessionSignals;
   final Future<void> Function(String pluginId, Map<String, String> values)?
   onSavePluginConfig;
   final Future<({bool ok, String message})> Function(
@@ -398,6 +437,8 @@ final class PlayerController extends ChangeNotifier {
   final Future<void> Function(String pluginId)? onUninstallPlugin;
   final Future<void> Function(List<String> priorityIds)?
   onReorderPluginPriority;
+  final Future<void> Function(String trackId, int dominantColor)?
+  onPersistTrackPalette;
   final Future<({int total, int found})> Function(
     List<Track> tracks,
     void Function(int done, int total, int found) onProgress,
@@ -422,6 +463,145 @@ final class PlayerController extends ChangeNotifier {
   final Future<void> Function(String trackId, int? lineIndex)? onSaveGoldenLine;
   final Future<String?> Function(Uint8List pngBytes, Track track)?
   onSaveFramePng;
+  final Future<AppReleaseInfo?> Function({bool includePrereleases})?
+  onCheckForUpdates;
+  final Future<void> Function(
+    AppReleaseInfo release,
+    void Function(double progress) onProgress,
+  )?
+  onInstallUpdate;
+  final Future<void> Function({
+    required bool autoCheckUpdates,
+    required bool includePrereleases,
+    DateTime? lastCheckedAt,
+    String? lastNotifiedTag,
+  })?
+  onSaveUpdatePrefs;
+  final String currentAppVersion;
+  final bool isFdroidBuild;
+
+  AppReleaseInfo? _availableUpdate;
+  bool _isCheckingForUpdates = false;
+  double? _updateDownloadProgress;
+  String? _updateErrorMessage;
+  final ValueNotifier<AppUpdateState> _updateStateNotifier =
+      ValueNotifier<AppUpdateState>(const AppUpdateIdle());
+  bool _autoCheckUpdates;
+  bool _includePrereleaseUpdates;
+  DateTime? _lastUpdateCheckAt;
+  String? _lastNotifiedReleaseTag;
+
+  ValueListenable<AppUpdateState> get updateStateListenable =>
+      _updateStateNotifier;
+  AppReleaseInfo? get availableUpdate => _availableUpdate;
+  bool get isCheckingForUpdates => _isCheckingForUpdates;
+  double? get updateDownloadProgress => _updateDownloadProgress;
+  String? get updateErrorMessage => _updateErrorMessage;
+  bool get autoCheckUpdates => _autoCheckUpdates;
+  bool get includePrereleaseUpdates => _includePrereleaseUpdates;
+  DateTime? get lastUpdateCheckAt => _lastUpdateCheckAt;
+  bool get hasUnnotifiedUpdate =>
+      _availableUpdate != null &&
+      _availableUpdate!.tagName != _lastNotifiedReleaseTag;
+
+  void setAutoCheckUpdates(bool enabled) {
+    if (_autoCheckUpdates == enabled) return;
+    _autoCheckUpdates = enabled;
+    _persistUpdatePrefs();
+    _notifySettings();
+  }
+
+  void setIncludePrereleaseUpdates(bool enabled) {
+    if (_includePrereleaseUpdates == enabled) return;
+    _includePrereleaseUpdates = enabled;
+    _persistUpdatePrefs();
+    _notifySettings();
+  }
+
+  void dismissUpdateNotification() {
+    final tag = _availableUpdate?.tagName;
+    if (tag == null || _lastNotifiedReleaseTag == tag) return;
+    _lastNotifiedReleaseTag = tag;
+    _persistUpdatePrefs();
+    _notifySettings();
+  }
+
+  void _persistUpdatePrefs() {
+    unawaited(
+      onSaveUpdatePrefs?.call(
+        autoCheckUpdates: _autoCheckUpdates,
+        includePrereleases: _includePrereleaseUpdates,
+        lastCheckedAt: _lastUpdateCheckAt,
+        lastNotifiedTag: _lastNotifiedReleaseTag,
+      ),
+    );
+  }
+
+  /// Checks GitHub Releases for a newer version (throttled to 12h for
+  /// automatic startup checks; skipped completely on F-Droid builds).
+  Future<void> checkForUpdates({bool manual = false}) async {
+    if (isFdroidBuild || onCheckForUpdates == null || _isCheckingForUpdates) {
+      return;
+    }
+    if (!manual) {
+      if (!_autoCheckUpdates) return;
+      final last = _lastUpdateCheckAt;
+      if (last != null &&
+          DateTime.now().toUtc().difference(last) < const Duration(hours: 12)) {
+        return;
+      }
+    }
+    _isCheckingForUpdates = true;
+    _updateErrorMessage = null;
+    _updateStateNotifier.value = const AppUpdateChecking();
+    _notifySettings();
+    try {
+      final rel = await onCheckForUpdates!(
+        includePrereleases: _includePrereleaseUpdates,
+      );
+      _lastUpdateCheckAt = DateTime.now().toUtc();
+      if (rel != null && isNewerSemver(currentAppVersion, rel.version)) {
+        _availableUpdate = rel;
+        _updateStateNotifier.value = AppUpdateAvailable(rel);
+      } else {
+        _availableUpdate = null;
+        _updateStateNotifier.value = const AppUpdateIdle();
+      }
+      _persistUpdatePrefs();
+    } on Object catch (error) {
+      _updateErrorMessage = error.toString();
+      _updateStateNotifier.value = AppUpdateError(_updateErrorMessage!);
+      logger.warning('Updater: check failed: $error');
+    } finally {
+      _isCheckingForUpdates = false;
+      _notifySettings();
+    }
+  }
+
+  /// Downloads, SHA-256 verifies, and launches installation for
+  /// [availableUpdate].
+  Future<void> installAvailableUpdate() async {
+    final rel = _availableUpdate;
+    if (isFdroidBuild || rel == null || onInstallUpdate == null) return;
+    _updateDownloadProgress = 0.0;
+    _updateErrorMessage = null;
+    _updateStateNotifier.value = AppUpdateDownloading(rel, 0.0);
+    try {
+      await onInstallUpdate!(rel, (progress) {
+        final clamped = progress.clamp(0.0, 1.0);
+        _updateDownloadProgress = clamped;
+        _updateStateNotifier.value = AppUpdateDownloading(rel, clamped);
+      });
+      _updateStateNotifier.value = AppUpdateAvailable(rel);
+    } on Object catch (error) {
+      _updateErrorMessage = error.toString();
+      _updateStateNotifier.value = AppUpdateError(_updateErrorMessage!);
+      logger.warning('Updater: install failed: $error');
+    } finally {
+      _updateDownloadProgress = null;
+    }
+  }
+
   final Map<String, double> _downloadProgress = <String, double>{};
   final Map<String, String> _failedDownloads = <String, String>{};
   final Set<String> _downloadedTrackIds = <String>{};
@@ -440,9 +620,11 @@ final class PlayerController extends ChangeNotifier {
   final Map<String, PluginHealthStatus> _pluginHealthOverrides = {};
   final List<String> _smartReplacePriorityIds = [];
   LocalAiTrainer _aiTrainer;
+  final AiWorkerIsolate _aiWorker = AiWorkerIsolate();
   final PlaylistCurator _playlistCurator = const PlaylistCurator();
   final List<Track> _suggestedTracks = <Track>[];
   final List<Track> _aiRecommendations = <Track>[];
+  List<AlbumRecommendation> _recommendedAlbums = const [];
   MoodFilter _homeMoodFilter = MoodFilter.all;
   HomeShowFilter _homeShowFilter = HomeShowFilter.all;
   final Set<String> _dislikedTrackIds = <String>{};
@@ -453,6 +635,19 @@ final class PlayerController extends ChangeNotifier {
   final Set<String> _dislikedArtistKeys = <String>{};
   final Map<String, Uri?> _artistImageCache = <String, Uri?>{};
   bool _calibrationDismissed = false;
+  bool _wifiOnlyPreload = true;
+
+  /// Whether automatic background pre-caching of upcoming online tracks is
+  /// restricted to Wi-Fi / unmetered connections.
+  bool get wifiOnlyPreload => _wifiOnlyPreload;
+
+  /// Updates the Wi-Fi-only preload preference.
+  void setWifiOnlyPreload(bool enabled) {
+    if (_wifiOnlyPreload == enabled) return;
+    _wifiOnlyPreload = enabled;
+    _notify();
+  }
+
   String? _lastAnsweredCalibrationId;
 
   Set<String> get favoriteTrackIds =>
@@ -492,6 +687,7 @@ final class PlayerController extends ChangeNotifier {
     } else {
       _personalNotes[trackId] = trimmed;
     }
+    _archiveMetaVersion.value++;
     _notify();
     if (onSavePersonalNote != null) {
       await onSavePersonalNote!(trackId, trimmed);
@@ -518,6 +714,7 @@ final class PlayerController extends ChangeNotifier {
     } else {
       _goldenLines[trackId] = next;
     }
+    _archiveMetaVersion.value++;
     _notify();
     if (onSaveGoldenLine != null) {
       await onSaveGoldenLine!(trackId, next);
@@ -1028,6 +1225,8 @@ final class PlayerController extends ChangeNotifier {
       unawaited(_recordAiInteraction(track, InteractionType.like));
       unawaited(refreshAiRecommendations(seed: track));
     }
+    _libraryVersion.value++;
+    _homeFeedVersion.value++;
     notifyListeners();
   }
 
@@ -1062,6 +1261,28 @@ final class PlayerController extends ChangeNotifier {
   late QueueSnapshot _snapshot;
   late PlaybackSnapshot _playback;
   late final ValueNotifier<PlaybackSnapshot> _playbackNotifier;
+  late final ValueNotifier<Track?> _trackNotifier;
+  late final ValueNotifier<bool> _isPlayingNotifier;
+  late final ValueNotifier<QueueSnapshot> _queueNotifier;
+  late final ValueNotifier<LyricsPayload?> _lyricsNotifier;
+  final ValueNotifier<int> _libraryVersion = ValueNotifier<int>(0);
+  final ValueNotifier<int> _homeFeedVersion = ValueNotifier<int>(0);
+  final ValueNotifier<int> _aiVersion = ValueNotifier<int>(0);
+  final ValueNotifier<int> _archiveMetaVersion = ValueNotifier<int>(0);
+  final ValueNotifier<int> _bookmarksVersion = ValueNotifier<int>(0);
+  final ValueNotifier<int> _settingsVersion = ValueNotifier<int>(0);
+  final ValueNotifier<int> _pluginsVersion = ValueNotifier<int>(0);
+  final Set<String> _sessionEarlySkippedIds = <String>{};
+  final Set<String> _sessionPenalizedArtists = <String>{};
+  final Map<String, Map<String, int>> _sessionTransitions =
+      <String, Map<String, int>>{};
+  Track? _lastSessionTrack;
+  OfflineDashboardShelves _offlineDashboardShelves = OfflineDashboardShelves(
+    quickPicks: const [],
+    timeOfDayPicks: const [],
+    forgottenFavorites: const [],
+    dayPart: DashboardDayPart.fromHour(DateTime.now().hour),
+  );
   final ValueNotifier<bool> _nowPlayingVisibleNotifier = ValueNotifier<bool>(
     false,
   );
@@ -1178,6 +1399,44 @@ final class PlayerController extends ChangeNotifier {
   PlaybackSnapshot get playback => _playback;
 
   ValueListenable<PlaybackSnapshot> get playbackListenable => _playbackNotifier;
+
+  /// Granular listenable that notifies only when [currentTrack] changes.
+  ValueListenable<Track?> get trackListenable => _trackNotifier;
+
+  /// Granular listenable that notifies only when [isPlaying] changes.
+  ValueListenable<bool> get isPlayingListenable => _isPlayingNotifier;
+
+  /// Granular listenable that notifies when queue tracks/index/modes change.
+  ValueListenable<QueueSnapshot> get queueListenable => _queueNotifier;
+
+  /// Granular listenable that notifies when [currentLyrics] changes.
+  ValueListenable<LyricsPayload?> get lyricsListenable => _lyricsNotifier;
+
+  /// Granular listenable bumped when library tracks or playlists change.
+  ValueListenable<int> get libraryListenable => _libraryVersion;
+
+  /// Granular listenable bumped when Home dashboard shelves/filters change.
+  ValueListenable<int> get homeFeedListenable => _homeFeedVersion;
+
+  /// Granular listenable bumped when AI / suggested recommendations change.
+  ValueListenable<int> get aiRecommendationsListenable => _aiVersion;
+
+  /// Granular listenable bumped when personal archive metadata changes.
+  ValueListenable<int> get archiveMetaListenable => _archiveMetaVersion;
+
+  /// Granular listenable bumped when track bookmarks change.
+  ValueListenable<int> get bookmarksListenable => _bookmarksVersion;
+
+  /// Granular listenable bumped when Settings / DSP / Audio preferences change.
+  ValueListenable<int> get settingsListenable => _settingsVersion;
+
+  /// Granular listenable bumped when Plugins / Repositories / Failover change.
+  ValueListenable<int> get pluginsListenable => _pluginsVersion;
+
+  /// Offline dashboard shelves (`quickPicks`, `timeOfDayPicks`,
+  /// `forgottenFavorites`) computed off-thread via [OfflineDashboardRanker].
+  OfflineDashboardShelves get offlineDashboardShelves =>
+      _offlineDashboardShelves;
 
   /// Whether the full Now Playing surface is currently visible to the user.
   bool get isNowPlayingVisible => _nowPlayingVisibleNotifier.value;
@@ -1328,6 +1587,8 @@ final class PlayerController extends ChangeNotifier {
       _pinnedItems.add(clean);
     }
     logger.info('Home: ${wasPinned ? 'unpinned' : 'pinned'} "$clean"');
+    _libraryVersion.value++;
+    _homeFeedVersion.value++;
     notifyListeners();
   }
 
@@ -1343,6 +1604,7 @@ final class PlayerController extends ChangeNotifier {
     if (!list.any((b) => (b - pos).abs() < const Duration(seconds: 1))) {
       list.add(pos);
       list.sort();
+      _bookmarksVersion.value++;
       notifyListeners();
     }
   }
@@ -1353,6 +1615,7 @@ final class PlayerController extends ChangeNotifier {
     if (trackId == null) return;
     if (_bookmarks.remove(trackId) != null) {
       logger.info('Bookmarks: cleared for "${currentTrack?.title}"');
+      _bookmarksVersion.value++;
       notifyListeners();
     }
   }
@@ -1394,7 +1657,7 @@ final class PlayerController extends ChangeNotifier {
   Future<void> setReplayGainMode(ReplayGainMode mode) async {
     logger.info('Audio: ReplayGain mode set to ${mode.name}');
     _dspProfile = _dspProfile.copyWith(replayGainMode: mode);
-    _notify();
+    _notifySettings();
     await _coordinator?.setDspProfile(_dspProfile);
   }
 
@@ -1405,7 +1668,7 @@ final class PlayerController extends ChangeNotifier {
     }
     logger.info('Audio: bit-perfect ${enabled ? 'on' : 'off'}');
     _dspProfile = _dspProfile.copyWith(bitPerfect: enabled);
-    _notify();
+    _notifySettings();
     await _coordinator?.setDspProfile(_dspProfile);
   }
 
@@ -1419,7 +1682,7 @@ final class PlayerController extends ChangeNotifier {
       _dspProfile = _dspProfile.copyWith(bitPerfect: false);
       unawaited(_coordinator?.setDspProfile(_dspProfile));
     }
-    _notify();
+    _notifySettings();
   }
 
   int _pendingScrobbleCount;
@@ -1436,7 +1699,7 @@ final class PlayerController extends ChangeNotifier {
     if (lastSuccessAt != null) {
       _lastScrobbleSuccessAt = lastSuccessAt;
     }
-    _notify();
+    _notifySettings();
   }
 
   final UndoController undoController = UndoController();
@@ -1482,6 +1745,8 @@ final class PlayerController extends ChangeNotifier {
   void setOffline(bool offline) {
     if (_isOffline == offline) return;
     _isOffline = offline;
+    _homeFeedVersion.value++;
+    _aiVersion.value++;
     _notify();
   }
 
@@ -1575,6 +1840,7 @@ final class PlayerController extends ChangeNotifier {
 
   void dismissForYouMigrationNotice() {
     _forYouMigrationDismissed = true;
+    _homeFeedVersion.value++;
     _notify();
   }
 
@@ -1588,12 +1854,15 @@ final class PlayerController extends ChangeNotifier {
     if (_homeShowFilter == filter) return;
     logger.info('Home: show filter set to ${filter.name}');
     _homeShowFilter = filter;
+    _homeFeedVersion.value++;
     _notify();
   }
 
   void dontRecommendTrack(Track track) {
     _dislikedTrackIds.add(track.id);
     _aiRecommendations.removeWhere((t) => t.id == track.id);
+    _aiVersion.value++;
+    _homeFeedVersion.value++;
     unawaited(_recordAiInteraction(track, InteractionType.dislike));
     undoController.register(
       label: "Won't recommend ${track.title}",
@@ -1632,6 +1901,7 @@ final class PlayerController extends ChangeNotifier {
     if (_homeMoodFilter == mood) return;
     logger.info('AI: home mood filter set to ${mood.name}');
     _homeMoodFilter = mood;
+    _homeFeedVersion.value++;
     _notify();
     unawaited(refreshAiRecommendations());
   }
@@ -1811,7 +2081,14 @@ final class PlayerController extends ChangeNotifier {
     final scores = <String, double>{
       for (final t in _libraryTracks)
         if (embeddings[t.id] case final vec?)
-          t.id: _aiTrainer.predictAffinity(vec, ctx),
+          t.id: _aiTrainer.scoreTrack(
+            trackId: t.id,
+            embedding: vec,
+            ctx: ctx,
+            artist: t.artist,
+            album: t.album,
+            genre: t.genre,
+          ),
     };
     return _playlistCurator.suggestBetterSongsForPlaylist(
       playlistTracks: playlistTracks,
@@ -1831,7 +2108,47 @@ final class PlayerController extends ChangeNotifier {
 
   /// Human-readable description of the offline personalization ranker.
   String get aiPersonalizerLabel =>
-      'Two-Tower Online SGD + LinUCB Bandit + MMR Reranker';
+      'Fast Hybrid YTM-Grade (Entity EWMA + Session Momentum + LinUCB + MMR)';
+
+  /// Top recommended albums derived from track affinity, unplayed-gem bonus,
+  /// and artist diversity (computed on [AiWorkerIsolate] for large libraries).
+  List<AlbumRecommendation> get recommendedAlbums {
+    if (_recommendedAlbums.isNotEmpty || _libraryTracks.isEmpty) {
+      return List.unmodifiable(_recommendedAlbums);
+    }
+    if (_libraryTracks.length >= 40) {
+      return const [];
+    }
+    return _computeAlbumsInline();
+  }
+
+  List<AlbumRecommendation> _computeAlbumsInline() {
+    final ctx = AiContext.fromHour(
+      DateTime.now().hour,
+      dayOfWeek: DateTime.now().weekday,
+      mood: _homeMoodFilter,
+    );
+    final scores = <String, double>{
+      for (final t in _libraryTracks)
+        t.id: _aiTrainer.scoreTrack(
+          trackId: t.id,
+          embedding: _fallbackTrackEmbedding(t),
+          ctx: ctx,
+          artist: t.artist,
+          album: t.album,
+          genre: t.genre,
+        ),
+    };
+    final playedIds = <String>{
+      for (final e in _recentHistoryEntries) e.trackId,
+    };
+    return _playlistCurator.recommendAlbums(
+      library: _libraryTracks,
+      trackAffinityScores: scores,
+      playedTrackIds: playedIds,
+      limit: 10,
+    );
+  }
 
   /// Returns tracks most acoustically & behaviorally similar to [seed].
   Future<List<({Track track, double similarity})>> similarTracksFor(
@@ -1849,7 +2166,14 @@ final class PlayerController extends ChangeNotifier {
     final scores = <String, double>{
       for (final t in _libraryTracks)
         if (embeddings[t.id] case final vec?)
-          t.id: _aiTrainer.predictAffinity(vec, ctx),
+          t.id: _aiTrainer.scoreTrack(
+            trackId: t.id,
+            embedding: vec,
+            ctx: ctx,
+            artist: t.artist,
+            album: t.album,
+            genre: t.genre,
+          ),
     };
     return _playlistCurator.similarTracks(
       seed: seed,
@@ -1878,10 +2202,20 @@ final class PlayerController extends ChangeNotifier {
     await playTracks(queue);
   }
 
-  /// Restores persisted [LocalAiTrainer] weights on startup.
+  /// Restores persisted [LocalAiTrainer] weights on startup, applying 30-day
+  /// half-life time decay when the checkpoint is older than 1 day.
   void restoreAiState(Map<String, dynamic> stateJson) {
     try {
       _aiTrainer = LocalAiTrainer.fromJson(stateJson);
+      final savedAtMs = (stateJson['savedAtMs'] as num?)?.toInt();
+      if (savedAtMs != null && savedAtMs > 0) {
+        final elapsed = DateTime.now().difference(
+          DateTime.fromMillisecondsSinceEpoch(savedAtMs),
+        );
+        if (elapsed > const Duration(days: 1)) {
+          _aiTrainer.applyTimeDecay(elapsed: elapsed);
+        }
+      }
       unawaited(refreshAiRecommendations());
       _notify();
     } on Object catch (error) {
@@ -1889,6 +2223,89 @@ final class PlayerController extends ChangeNotifier {
         'AI: persisted trainer state is corrupt, starting fresh: $error',
       );
     }
+  }
+
+  /// Discovery vs. Familiar exploration balance in `[0.0, 1.0]`.
+  double get discoveryBalance =>
+      (_aiTrainer.explorationAlpha / 0.5).clamp(0.0, 1.0);
+
+  /// Tunes [LocalAiTrainer.explorationAlpha] from a `[0.0, 1.0]` slider and
+  /// refreshes recommendations immediately.
+  void setDiscoveryBalance(double balance) {
+    final clamped = balance.clamp(0.0, 1.0);
+    _aiTrainer.explorationAlpha = clamped * 0.5;
+    _saveAiStateWithTimestamp();
+    unawaited(refreshAiRecommendations());
+    _aiVersion.value++;
+    _notify();
+  }
+
+  /// Bootstraps [LocalAiTrainer] from historical play logs, likes, and playlists
+  /// when no interactions have been trained yet.
+  Future<void> warmStartAiFromHistory() async {
+    if (_aiTrainer.trainedEventCount > 0) return;
+    final playlistTrackIds = <String>{
+      for (final pl in _playlists)
+        for (final t in pl.tracks) t.id,
+    };
+    final trackById = <String, Track>{for (final t in _libraryTracks) t.id: t};
+    final embMap = embeddingRepository != null
+        ? await embeddingRepository!.allEmbeddings()
+        : const <String, List<double>>{};
+
+    final samples =
+        <
+          ({
+            List<double> embedding,
+            int hourOfDay,
+            int dayOfWeek,
+            bool completed,
+            bool isLiked,
+            bool inPlaylist,
+          })
+        >[];
+    for (final entry in _recentHistoryEntries.take(200)) {
+      final track = trackById[entry.trackId];
+      final emb =
+          embMap[entry.trackId] ??
+          (track != null ? _fallbackTrackEmbedding(track) : null);
+      if (emb == null) continue;
+      final isCompleted =
+          track != null &&
+          track.duration > Duration.zero &&
+          entry.durationPlayed >=
+              Duration(
+                milliseconds: (track.duration.inMilliseconds * 0.85).round(),
+              );
+      samples.add((
+        embedding: emb,
+        hourOfDay: entry.playedAt.hour,
+        dayOfWeek: entry.playedAt.weekday,
+        completed: isCompleted,
+        isLiked: _favoriteTrackIds.contains(entry.trackId),
+        inPlaylist: playlistTrackIds.contains(entry.trackId),
+      ));
+    }
+    if (samples.isEmpty) return;
+    if (samples.length < 40) {
+      _aiTrainer.warmStartFromHistory(samples);
+    } else {
+      final updatedJson = await _aiWorker.warmStart(
+        trainerJson: _aiTrainer.toJson(),
+        samples: samples,
+      );
+      if (_disposed) return;
+      _aiTrainer = LocalAiTrainer.fromJson(updatedJson);
+    }
+    _saveAiStateWithTimestamp();
+    unawaited(refreshAiRecommendations());
+  }
+
+  void _saveAiStateWithTimestamp() {
+    if (onSaveAiState == null) return;
+    final payload = Map<String, dynamic>.from(_aiTrainer.toJson())
+      ..['savedAtMs'] = DateTime.now().millisecondsSinceEpoch;
+    unawaited(onSaveAiState!(payload));
   }
 
   /// Resets learned AI taste weights to a fresh neutral state.
@@ -1917,7 +2334,13 @@ final class PlayerController extends ChangeNotifier {
       vec = all[track.id];
     }
     vec ??= _fallbackTrackEmbedding(track);
-    _aiTrainer.recordInteraction(event, vec);
+    _aiTrainer.recordTrackFeedback(
+      event: event,
+      embedding: vec,
+      artist: track.artist,
+      album: track.album,
+      genre: track.genre,
+    );
     _notify();
     unawaited(refreshAiRecommendations());
 
@@ -1933,9 +2356,7 @@ final class PlayerController extends ChangeNotifier {
         ),
       );
     }
-    if (onSaveAiState != null) {
-      unawaited(onSaveAiState!(_aiTrainer.toJson()));
-    }
+    _saveAiStateWithTimestamp();
   }
 
   List<double> _fallbackTrackEmbedding(Track track) {
@@ -1972,81 +2393,165 @@ final class PlayerController extends ChangeNotifier {
       for (final t in pool)
         t.id: embeddings[t.id] ?? _fallbackTrackEmbedding(t),
     };
-    var picks = await _radioRecommender.recommend(
-      seed: seed,
-      candidates: pool,
-      queuedTrackIds: excludeTrackIds,
-      recentHistory: history,
-      excludedTrackIds: _dislikedTrackIds,
-      embeddings: effectiveEmbeddings,
-      limit: limit,
+    final earlySkippedSnapshot = Set<String>.of(_sessionEarlySkippedIds);
+    final penalizedArtistsSnapshot = Set<String>.of(_sessionPenalizedArtists);
+    final transitionsSnapshot = Map<String, int>.of(
+      _sessionTransitions[seed.id] ?? const <String, int>{},
     );
-    if (picks.isEmpty) return const [];
-
+    final dislikedSnapshot = Set<String>.of(_dislikedTrackIds);
+    final favoriteSnapshot = Set<String>.of(_favoriteTrackIds);
+    final likedAlbumsSnapshot = Set<String>.of(_likedAlbumKeys);
+    final dislikedAlbumsSnapshot = Set<String>.of(_dislikedAlbumKeys);
+    final librarySnapshot = List<Track>.of(_libraryTracks);
+    final trainerJson = _aiTrainer.toJson();
     final now = DateTime.now();
     final ctx = AiContext.fromHour(
       now.hour,
       dayOfWeek: now.weekday,
       mood: _homeMoodFilter,
     );
-    final likedArtists = <String>{
-      for (final t in _libraryTracks)
-        if (_favoriteTrackIds.contains(t.id)) t.artist.toLowerCase(),
-    };
-    final likedGenres = <String>{
-      for (final t in _libraryTracks)
-        if (_favoriteTrackIds.contains(t.id) &&
-            (t.genre?.trim().isNotEmpty ?? false))
-          t.genre!.trim().toLowerCase(),
-    };
-    final dislikedArtists = <String>{
-      for (final t in _libraryTracks)
-        if (_dislikedTrackIds.contains(t.id)) t.artist.toLowerCase(),
-    };
-    final aiWeight = (_aiTrainer.trainedEventCount / 10.0).clamp(0.0, 1.0);
-    final affinity = <String, double>{
-      for (var i = 0; i < picks.length; i++)
-        picks[i].id: () {
-          final candidate = picks[i];
-          final vec = effectiveEmbeddings[candidate.id];
-          var score =
-              ((picks.length - i) / picks.length) * (1.0 - aiWeight * 0.5);
-          if (vec != null) {
-            score +=
-                _aiTrainer.predictAffinity(vec, ctx) * (0.1 + aiWeight * 0.9);
-          }
-          if (likedArtists.contains(candidate.artist.toLowerCase())) {
-            score += 0.30;
-          }
-          final g = candidate.genre?.trim().toLowerCase();
-          if (g != null && g.isNotEmpty && likedGenres.contains(g)) {
-            score += 0.15;
-          }
-          if (dislikedArtists.contains(candidate.artist.toLowerCase())) {
-            score -= 0.35;
-          }
-          final albumKey = candidate.album?.trim().toLowerCase();
-          if (albumKey != null && albumKey.isNotEmpty) {
-            if (_likedAlbumKeys.contains(albumKey)) {
-              score += 0.20;
+
+    Future<List<Track>> runScoring() async {
+      final workerRecommender = RadioRecommender();
+      final workerTrainer = LocalAiTrainer.fromJson(trainerJson);
+      final workerCurator = PlaylistCurator();
+
+      var picks = await workerRecommender.recommend(
+        seed: seed,
+        candidates: pool,
+        queuedTrackIds: excludeTrackIds,
+        recentHistory: history,
+        excludedTrackIds: dislikedSnapshot,
+        earlySkippedTrackIds: earlySkippedSnapshot,
+        penalizedArtists: penalizedArtistsSnapshot,
+        transitionCounts: transitionsSnapshot,
+        embeddings: effectiveEmbeddings,
+        limit: limit,
+      );
+      if (picks.isEmpty) return const <Track>[];
+
+      final likedArtists = <String>{
+        for (final t in librarySnapshot)
+          if (favoriteSnapshot.contains(t.id)) t.artist.toLowerCase(),
+      };
+      final likedGenres = <String>{
+        for (final t in librarySnapshot)
+          if (favoriteSnapshot.contains(t.id) &&
+              (t.genre?.trim().isNotEmpty ?? false))
+            t.genre!.trim().toLowerCase(),
+      };
+      final dislikedArtists = <String>{
+        for (final t in librarySnapshot)
+          if (dislikedSnapshot.contains(t.id)) t.artist.toLowerCase(),
+      };
+      final aiWeight = (workerTrainer.trainedEventCount / 10.0).clamp(0.0, 1.0);
+      final affinity = <String, double>{
+        for (var i = 0; i < picks.length; i++)
+          picks[i].id: () {
+            final candidate = picks[i];
+            final vec = effectiveEmbeddings[candidate.id];
+            var score =
+                ((picks.length - i) / picks.length) * (1.0 - aiWeight * 0.5);
+            if (vec != null) {
+              score +=
+                  workerTrainer.scoreTrack(
+                    trackId: candidate.id,
+                    embedding: vec,
+                    ctx: ctx,
+                    artist: candidate.artist,
+                    album: candidate.album,
+                    genre: candidate.genre,
+                  ) *
+                  (0.25 + aiWeight * 0.75);
             }
-            if (_dislikedAlbumKeys.contains(albumKey)) {
-              score -= 0.30;
+            if (likedArtists.contains(candidate.artist.toLowerCase())) {
+              score += 0.30;
             }
-          }
-          if (candidate.artist.toLowerCase() == seed.artist.toLowerCase()) {
-            score += 0.12;
-          }
-          return score;
-        }(),
-    };
-    picks = _playlistCurator.rerankMmr(
-      candidates: picks,
-      affinityScores: affinity,
-      embeddings: effectiveEmbeddings,
-      limit: limit,
-    );
-    return picks;
+            final g = candidate.genre?.trim().toLowerCase();
+            if (g != null && g.isNotEmpty && likedGenres.contains(g)) {
+              score += 0.15;
+            }
+            if (dislikedArtists.contains(candidate.artist.toLowerCase())) {
+              score -= 0.35;
+            }
+            final albumKey = candidate.album?.trim().toLowerCase();
+            if (albumKey != null && albumKey.isNotEmpty) {
+              if (likedAlbumsSnapshot.contains(albumKey)) {
+                score += 0.20;
+              }
+              if (dislikedAlbumsSnapshot.contains(albumKey)) {
+                score -= 0.30;
+              }
+            }
+            if (candidate.artist.toLowerCase() == seed.artist.toLowerCase()) {
+              score += 0.12;
+            }
+            return score;
+          }(),
+      };
+      return workerCurator.rerankMmr(
+        candidates: picks,
+        affinityScores: affinity,
+        embeddings: effectiveEmbeddings,
+        limit: limit,
+      );
+    }
+
+    return pool.length >= 40 ? Isolate.run(runScoring) : runScoring();
+  }
+
+  Future<void> _hydrateSessionSignals() async {
+    final loader = onLoadSessionSignals;
+    if (loader == null) return;
+    try {
+      final loaded = await loader();
+      if (_disposed) return;
+      for (final entry in loaded.transitions.entries) {
+        final bucket = _sessionTransitions.putIfAbsent(
+          entry.key,
+          () => <String, int>{},
+        );
+        for (final target in entry.value.entries) {
+          bucket[target.key] = (bucket[target.key] ?? 0) + target.value;
+        }
+      }
+      _sessionEarlySkippedIds.addAll(loaded.earlySkippedIds);
+      unawaited(refreshOfflineDashboard());
+    } on Object catch (e) {
+      logger.warning('AI: session signal hydration failed: $e');
+    }
+  }
+
+  /// Recomputes Quick Picks, Time-of-Day Rhythm, and Forgotten Favorites in a
+  /// background isolate via [OfflineDashboardRanker].
+  Future<void> refreshOfflineDashboard() async {
+    if (_disposed || _libraryTracks.isEmpty) return;
+    final librarySnapshot = List<Track>.of(_libraryTracks);
+    final earlySkippedSnapshot = Set<String>.of(_sessionEarlySkippedIds);
+    final historySnapshot = playHistoryRepository != null
+        ? await playHistoryRepository!.recentPlays(limit: 500)
+        : List<PlayHistoryEntry>.of(_recentHistoryEntries);
+    if (_disposed) return;
+
+    try {
+      final shelves = librarySnapshot.length >= 40
+          ? await _aiWorker.computeHomeShelves(
+              library: librarySnapshot,
+              history: historySnapshot,
+              earlySkippedIds: earlySkippedSnapshot,
+            )
+          : const OfflineDashboardRanker().compute(
+              library: librarySnapshot,
+              history: historySnapshot,
+              earlySkippedIds: earlySkippedSnapshot,
+            );
+      if (_disposed) return;
+      _offlineDashboardShelves = shelves;
+      _homeFeedVersion.value++;
+      _notify();
+    } on Object catch (e) {
+      logger.warning('Dashboard: offline ranker failed: $e');
+    }
   }
 
   /// Appends AI-recommended tracks when the queue is down to its final track
@@ -2109,10 +2614,27 @@ final class PlayerController extends ChangeNotifier {
         excludeTrackIds: {targetSeed.id},
         limit: 12,
       );
+      final playedIds = <String>{
+        for (final e in _recentHistoryEntries) e.trackId,
+      };
+      final albums = _libraryTracks.length < 40
+          ? _computeAlbumsInline()
+          : await _aiWorker.recommendAlbums(
+              trainerJson: _aiTrainer.toJson(),
+              library: List<Track>.of(_libraryTracks),
+              playedTrackIds: playedIds,
+              hourOfDay: DateTime.now().hour,
+              dayOfWeek: DateTime.now().weekday,
+              mood: _homeMoodFilter,
+              limit: 10,
+            );
       if (_disposed) return;
       _aiRecommendations
         ..clear()
         ..addAll(picks);
+      _recommendedAlbums = albums;
+      _aiVersion.value++;
+      _homeFeedVersion.value++;
       _notify();
     } on Object catch (error) {
       logger.warning('AI: recommendation refresh failed: $error');
@@ -2128,6 +2650,8 @@ final class PlayerController extends ChangeNotifier {
       _suggestedTracks
         ..clear()
         ..addAll(fetched);
+      _aiVersion.value++;
+      _homeFeedVersion.value++;
       _notify();
     } on Object catch (error) {
       logger.warning('Suggestions: online fetch failed: $error');
@@ -2238,7 +2762,7 @@ final class PlayerController extends ChangeNotifier {
     _pluginHealthOverrides[pluginId] = PluginHealthStatus.connected;
     await onSavePluginConfig?.call(pluginId, values);
     onTogglePlugin?.call(pluginId, true);
-    _notify();
+    _notifyPlugins();
   }
 
   Future<({bool ok, String message})> testPluginConnection(
@@ -2252,17 +2776,17 @@ final class PlayerController extends ChangeNotifier {
       _pluginHealthOverrides[pluginId] = result.ok
           ? PluginHealthStatus.connected
           : PluginHealthStatus.error;
-      _notify();
+      _notifyPlugins();
       return result;
     }
     final url = config['url']?.trim() ?? '';
     if (url.isNotEmpty && Uri.tryParse(url)?.hasScheme != true) {
       _pluginHealthOverrides[pluginId] = PluginHealthStatus.error;
-      _notify();
+      _notifyPlugins();
       return (ok: false, message: 'Invalid URL format');
     }
     _pluginHealthOverrides[pluginId] = PluginHealthStatus.connected;
-    _notify();
+    _notifyPlugins();
     return (ok: true, message: 'Connected cleanly');
   }
 
@@ -2279,7 +2803,7 @@ final class PlayerController extends ChangeNotifier {
       ..clear()
       ..addAll(current);
     unawaited(onReorderPluginPriority?.call(current));
-    _notify();
+    _notifyPlugins();
   }
 
   Future<void> addPluginRepository(String rawUrl) async {
@@ -2294,7 +2818,7 @@ final class PlayerController extends ChangeNotifier {
         _catalogPlugins.removeWhere((c) => c.manifest.id == item.manifest.id);
         _catalogPlugins.add(item);
       }
-      _notify();
+      _notifyPlugins();
       return;
     }
     final entry = PluginRepositoryEntry(
@@ -2305,13 +2829,13 @@ final class PlayerController extends ChangeNotifier {
     );
     _pluginRepositories.removeWhere((r) => r.id == entry.id);
     _pluginRepositories.add(entry);
-    _notify();
+    _notifyPlugins();
   }
 
   void removePluginRepository(String id) {
     logger.info('Plugin: repository removed "$id"');
     _pluginRepositories.removeWhere((r) => r.id == id);
-    _notify();
+    _notifyPlugins();
   }
 
   Future<void> installCatalogPlugin(PluginCatalogItem item) async {
@@ -2329,13 +2853,13 @@ final class PlayerController extends ChangeNotifier {
         sha256: item.sha256,
       );
     }
-    _notify();
+    _notifyPlugins();
   }
 
   Future<void> uninstallPlugin(String pluginId) async {
     logger.info('Plugin: uninstalling "$pluginId"');
     await onUninstallPlugin?.call(pluginId);
-    _notify();
+    _notifyPlugins();
   }
 
   Future<List<({String pluginName, int latencyMs, double confidence})>>
@@ -2361,7 +2885,8 @@ final class PlayerController extends ChangeNotifier {
   void togglePlugin(String pluginId, bool enabled) {
     logger.info('Plugin: ${enabled ? 'enabled' : 'disabled'} "$pluginId"');
     onTogglePlugin?.call(pluginId, enabled);
-    _notify();
+    _settingsVersion.value++;
+    _notifyPlugins();
   }
 
   void toggleSmartReplace(bool enabled) {
@@ -2371,7 +2896,8 @@ final class PlayerController extends ChangeNotifier {
     logger.info('Plugin: Smart Replace ${enabled ? 'on' : 'off'}');
     _smartReplaceEnabled = enabled;
     onToggleSmartReplace?.call(enabled);
-    _notify();
+    _settingsVersion.value++;
+    _notifyPlugins();
   }
 
   Future<void> configureOpenSubsonic({
@@ -2387,7 +2913,8 @@ final class PlayerController extends ChangeNotifier {
       token: token,
       salt: salt,
     );
-    _notify();
+    _settingsVersion.value++;
+    _notifyPlugins();
   }
 
   Future<List<Track>> searchPlugins(String query) async {
@@ -2526,6 +3053,8 @@ final class PlayerController extends ChangeNotifier {
       await onRemoveRadioStation!(stationId);
     }
     _radioStations.removeWhere((t) => t.id == stationId);
+    _libraryVersion.value++;
+    _homeFeedVersion.value++;
     notifyListeners();
   }
 
@@ -2783,6 +3312,7 @@ final class PlayerController extends ChangeNotifier {
       _recentHistoryEntries
         ..clear()
         ..addAll(recent);
+      unawaited(refreshOfflineDashboard());
       if (_recentlyPlayed.isEmpty && _libraryTracks.isNotEmpty) {
         final byId = {for (final t in _libraryTracks) t.id: t};
         for (final entry in recent) {
@@ -2826,6 +3356,7 @@ final class PlayerController extends ChangeNotifier {
       samplePath: thumbnail?.scheme == 'file' ? thumbnail!.toFilePath() : null,
       onResolved: (color) {
         if (color != null && !_disposed) {
+          unawaited(onPersistTrackPalette?.call(track.id, color.toARGB32()));
           _notify();
         }
       },
@@ -2931,6 +3462,7 @@ final class PlayerController extends ChangeNotifier {
     final trimmed = name.trim();
     if (_listenerName == trimmed) return;
     _listenerName = trimmed;
+    _homeFeedVersion.value++;
     _notify();
   }
 
@@ -3205,9 +3737,12 @@ final class PlayerController extends ChangeNotifier {
     _libraryTracks
       ..clear()
       ..addAll(tracks);
+    _libraryVersion.value++;
+    _homeFeedVersion.value++;
     _notify();
     if (_libraryTracks.isNotEmpty) {
       unawaited(refreshAiRecommendations());
+      unawaited(refreshOfflineDashboard());
     }
   }
 
@@ -3218,12 +3753,14 @@ final class PlayerController extends ChangeNotifier {
     } else {
       _smartPlaylists.add(playlist);
     }
+    _libraryVersion.value++;
     _notify();
     unawaited(onSaveSmartPlaylist?.call(playlist));
   }
 
   void deleteSmartPlaylist(String id) {
     _smartPlaylists.removeWhere((p) => p.id == id);
+    _libraryVersion.value++;
     _notify();
     unawaited(onDeleteSmartPlaylist?.call(id));
   }
@@ -3332,6 +3869,8 @@ final class PlayerController extends ChangeNotifier {
     logger.info(
       'Queue: smoothed sequence for ${ordered.length} upcoming tracks',
     );
+    _libraryVersion.value++;
+    _homeFeedVersion.value++;
     notifyListeners();
   }
 
@@ -3406,7 +3945,7 @@ final class PlayerController extends ChangeNotifier {
     if (currentTrack != null && targetSeed.id == currentTrack!.id) {
       _queue.replaceUpcoming(blended);
       logger.info('Radio: queued ${blended.length} recommendations');
-      notifyListeners();
+      _notifyQueue();
       return;
     }
     await playTracks([targetSeed, ...blended], startIndex: 0);
@@ -3427,6 +3966,12 @@ final class PlayerController extends ChangeNotifier {
     return false;
   }
 
+  void _notifyQueue() {
+    if (!_disposed) {
+      _queueNotifier.value = _queue.snapshot;
+    }
+  }
+
   Future<List<Track>> _blendOnlineRadioTracks({
     required Track seed,
     required List<Track> existing,
@@ -3434,7 +3979,9 @@ final class PlayerController extends ChangeNotifier {
     int maxOnline = 6,
   }) async {
     final result = List<Track>.from(existing);
-    if (_isOffline || onSearchPlugins == null) return result;
+    if (_isOffline || (onFetchRadioTracks == null && onSearchPlugins == null)) {
+      return result;
+    }
     final seenIds = <String>{
       seed.id,
       ...extraExcludeIds,
@@ -3446,20 +3993,62 @@ final class PlayerController extends ChangeNotifier {
         '${t.title.toLowerCase()}::${MultiArtistParser.canonicalKey(t.artist)}',
     };
     try {
-      final query = seed.artist.trim().isNotEmpty
-          ? '${seed.artist} ${seed.title}'
-          : seed.title;
-      final online = await onSearchPlugins!(query);
-      var added = 0;
+      final online = onFetchRadioTracks != null
+          ? await onFetchRadioTracks!(seed)
+          : await onSearchPlugins!(
+              seed.artist.trim().isNotEmpty
+                  ? '${seed.artist} ${seed.title}'
+                  : seed.title,
+            );
+
+      final now = DateTime.now();
+      final ctx = AiContext.fromHour(
+        now.hour,
+        dayOfWeek: now.weekday,
+        mood: _homeMoodFilter,
+      );
+      final scored = <({Track track, double score})>[];
       for (final candidate in online) {
-        if (added >= maxOnline) break;
         if (_isTrackExcluded(candidate)) continue;
+        if (_sessionEarlySkippedIds.contains(candidate.id)) continue;
+        if (_sessionPenalizedArtists.contains(
+          candidate.artist.trim().toLowerCase(),
+        )) {
+          continue;
+        }
         if (!seenIds.add(candidate.id)) continue;
         final sig =
             '${candidate.title.toLowerCase()}::${MultiArtistParser.canonicalKey(candidate.artist)}';
         if (!seenTitles.add(sig)) continue;
-        result.add(candidate);
-        added++;
+        final s = _aiTrainer.scoreTrack(
+          trackId: candidate.id,
+          embedding: _fallbackTrackEmbedding(candidate),
+          ctx: ctx,
+          artist: candidate.artist,
+          album: candidate.album,
+          genre: candidate.genre,
+        );
+        scored.add((track: candidate, score: s));
+      }
+      scored.sort((a, b) => b.score.compareTo(a.score));
+
+      // Interleave top online radio tracks with local picks for a balanced mix.
+      final topOnline = scored
+          .take(maxOnline)
+          .map((e) => e.track)
+          .toList(growable: false);
+      if (result.isEmpty) {
+        result.addAll(topOnline);
+      } else {
+        var insertAt = 1;
+        for (final track in topOnline) {
+          if (insertAt <= result.length) {
+            result.insert(insertAt, track);
+            insertAt += 2;
+          } else {
+            result.add(track);
+          }
+        }
       }
     } on Exception catch (error) {
       logger.warning('Radio: online blend skipped ($error)');
@@ -3472,10 +4061,23 @@ final class PlayerController extends ChangeNotifier {
     if (trimmed.isEmpty) {
       return searchLibrary(query);
     }
+    final librarySnapshot = List<Track>.of(_libraryTracks);
     final lexical = libraryRepository != null
         ? await libraryRepository!.search(trimmed)
-        : searchLibrary(trimmed);
-    if (embeddingRepository == null || _libraryTracks.isEmpty) {
+        : (librarySnapshot.length >= 40
+              ? await Isolate.run(() {
+                  final q = trimmed.toLowerCase();
+                  return librarySnapshot
+                      .where(
+                        (t) =>
+                            t.title.toLowerCase().contains(q) ||
+                            t.artist.toLowerCase().contains(q) ||
+                            (t.album?.toLowerCase().contains(q) ?? false),
+                      )
+                      .toList(growable: false);
+                })
+              : searchLibrary(trimmed));
+    if (embeddingRepository == null || librarySnapshot.isEmpty) {
       return lexical;
     }
     final embeddings = await embeddingRepository!.allEmbeddings();
@@ -3486,12 +4088,15 @@ final class PlayerController extends ChangeNotifier {
     if (anchor == null) {
       return lexical;
     }
-    final ranked = SemanticSearchScorer.rank(
+    List<Track> rankSemantic() => SemanticSearchScorer.rank(
       query: trimmed,
-      candidates: _libraryTracks,
+      candidates: librarySnapshot,
       queryEmbedding: anchor,
       trackEmbeddings: embeddings,
     );
+    final ranked = librarySnapshot.length >= 40
+        ? await Isolate.run(rankSemantic)
+        : rankSemantic();
     final seen = <String>{for (final t in lexical) t.id};
     return [
       ...lexical,
@@ -3546,7 +4151,7 @@ final class PlayerController extends ChangeNotifier {
       crossfade: _dspProfile.crossfade,
       playbackSpeed: _dspProfile.playbackSpeed,
     );
-    _notify();
+    _notifySettings();
     await _coordinator?.setDspProfile(_dspProfile);
   }
 
@@ -3570,7 +4175,7 @@ final class PlayerController extends ChangeNotifier {
     if (entry == null) return;
     _selectedPreset = null;
     _dspProfile = entry.profile;
-    _notify();
+    _notifySettings();
     logger.info('EQ: loaded profile "${entry.name}"');
     await _coordinator?.setDspProfile(_dspProfile);
   }
@@ -3606,7 +4211,7 @@ final class PlayerController extends ChangeNotifier {
     ];
     _selectedPreset = null;
     _dspProfile = _dspProfile.copyWith(eqBands: updatedBands);
-    _notify();
+    _notifySettings();
     await _coordinator?.setDspProfile(_dspProfile);
   }
 
@@ -3626,7 +4231,7 @@ final class PlayerController extends ChangeNotifier {
     ];
     _selectedPreset = null;
     _dspProfile = _dspProfile.copyWith(eqBands: updatedBands);
-    _notify();
+    _notifySettings();
     await _coordinator?.setDspProfile(_dspProfile);
   }
 
@@ -3644,28 +4249,28 @@ final class PlayerController extends ChangeNotifier {
     ];
     _selectedPreset = null;
     _dspProfile = _dspProfile.copyWith(eqBands: updatedBands);
-    _notify();
+    _notifySettings();
     await _coordinator?.setDspProfile(_dspProfile);
   }
 
   Future<void> setPlaybackSpeed(double speed) async {
     logger.info('Audio: playback speed set to ${speed.toStringAsFixed(1)}x');
     _dspProfile = _dspProfile.copyWith(playbackSpeed: speed.clamp(0.5, 2.0));
-    _notify();
+    _notifySettings();
     await _coordinator?.setDspProfile(_dspProfile);
   }
 
   Future<void> setLoudnessNormalization(bool enabled) async {
     logger.info('Audio: loudness normalization ${enabled ? 'on' : 'off'}');
     _dspProfile = _dspProfile.copyWith(loudnessNormalization: enabled);
-    _notify();
+    _notifySettings();
     await _coordinator?.setDspProfile(_dspProfile);
   }
 
   Future<void> setLimiter(bool enabled) async {
     logger.info('Audio: anti-clipping limiter ${enabled ? 'on' : 'off'}');
     _dspProfile = _dspProfile.copyWith(limiter: enabled);
-    _notify();
+    _notifySettings();
     await _coordinator?.setDspProfile(_dspProfile);
   }
 
@@ -3687,7 +4292,7 @@ final class PlayerController extends ChangeNotifier {
   Future<void> setCrossfade(Duration crossfade) async {
     logger.info('Audio: crossfade set to ${crossfade.inSeconds}s');
     _dspProfile = _dspProfile.copyWith(crossfade: crossfade);
-    _notify();
+    _notifySettings();
     await _coordinator?.setDspProfile(_dspProfile);
     if (_audioOutputDevice case final dev?) {
       await onSaveDeviceDsp?.call(dev, _dspProfile);
@@ -3700,6 +4305,7 @@ final class PlayerController extends ChangeNotifier {
     _playlists
       ..clear()
       ..addAll(playlists);
+    _libraryVersion.value++;
     _notify();
   }
 
@@ -3925,6 +4531,8 @@ final class PlayerController extends ChangeNotifier {
     }
     _playback = _playback.copyWith(position: position);
     _playbackNotifier.value = _playback;
+    _libraryVersion.value++;
+    _homeFeedVersion.value++;
     notifyListeners();
   }
 
@@ -3960,6 +4568,44 @@ final class PlayerController extends ChangeNotifier {
       _playbackNotifier.value = _playback;
     }
     final track = snapshot.currentTrack;
+    if (track != null && _lastSessionTrack?.id != track.id) {
+      final prev = _lastSessionTrack;
+      if (prev != null) {
+        final isEarlySkip =
+            _playback.position > Duration.zero &&
+            (_playback.position < const Duration(seconds: 20) ||
+                (prev.duration > Duration.zero &&
+                    _playback.position.inMilliseconds <
+                        prev.duration.inMilliseconds * 0.25));
+        if (isEarlySkip) {
+          _sessionEarlySkippedIds.add(prev.id);
+          final artistKey = prev.artist.trim().toLowerCase();
+          if (artistKey.isNotEmpty && artistKey != 'unknown artist') {
+            _sessionPenalizedArtists.add(artistKey);
+          }
+          final now = DateTime.now();
+          unawaited(
+            onRecordAiInteraction?.call(
+              trackId: prev.id,
+              eventType: 'early_skip',
+              reward: -1.0,
+              hourOfDay: now.hour,
+              dayOfWeek: now.weekday,
+            ),
+          );
+        } else if (_playback.position >= const Duration(seconds: 20)) {
+          final bucket = _sessionTransitions.putIfAbsent(
+            prev.id,
+            () => <String, int>{},
+          );
+          bucket[track.id] = (bucket[track.id] ?? 0) + 1;
+          unawaited(
+            onRecordTransition?.call(fromTrackId: prev.id, toTrackId: track.id),
+          );
+        }
+      }
+      _lastSessionTrack = track;
+    }
     if (_coordinator == null &&
         _sleepTimerPlan?.isEndOfTrack == true &&
         _sleepTimerArmedTrackId != null &&
@@ -3971,6 +4617,10 @@ final class PlayerController extends ChangeNotifier {
     }
     if (track != null) {
       unawaited(_maybeFetchArtwork(track));
+      final nextIdx = snapshot.currentIndex + 1;
+      if (nextIdx >= 0 && nextIdx < snapshot.tracks.length) {
+        unawaited(_maybeFetchArtwork(snapshot.tracks[nextIdx]));
+      }
       if (track.id != _lastAutoFillSeedId) {
         _lastAutoFillSeedId = track.id;
         unawaited(maybeAutoFillQueue());
@@ -3985,6 +4635,44 @@ final class PlayerController extends ChangeNotifier {
     required Duration position,
   }) {
     final track = snapshot.currentTrack;
+    if (track != null && _lastSessionTrack?.id != track.id) {
+      final prev = _lastSessionTrack;
+      if (prev != null) {
+        final isEarlySkip =
+            _playback.position > Duration.zero &&
+            (_playback.position < const Duration(seconds: 20) ||
+                (prev.duration > Duration.zero &&
+                    _playback.position.inMilliseconds <
+                        prev.duration.inMilliseconds * 0.25));
+        if (isEarlySkip) {
+          _sessionEarlySkippedIds.add(prev.id);
+          final artistKey = prev.artist.trim().toLowerCase();
+          if (artistKey.isNotEmpty && artistKey != 'unknown artist') {
+            _sessionPenalizedArtists.add(artistKey);
+          }
+          final now = DateTime.now();
+          unawaited(
+            onRecordAiInteraction?.call(
+              trackId: prev.id,
+              eventType: 'early_skip',
+              reward: -1.0,
+              hourOfDay: now.hour,
+              dayOfWeek: now.weekday,
+            ),
+          );
+        } else if (_playback.position >= const Duration(seconds: 20)) {
+          final bucket = _sessionTransitions.putIfAbsent(
+            prev.id,
+            () => <String, int>{},
+          );
+          bucket[track.id] = (bucket[track.id] ?? 0) + 1;
+          unawaited(
+            onRecordTransition?.call(fromTrackId: prev.id, toTrackId: track.id),
+          );
+        }
+      }
+      _lastSessionTrack = track;
+    }
     if (track == null) {
       return const PlaybackSnapshot.idle();
     }
@@ -3996,8 +4684,37 @@ final class PlayerController extends ChangeNotifier {
     );
   }
 
+  void _notifySettings() {
+    if (!_disposed) {
+      _settingsVersion.value++;
+      _notify();
+    }
+  }
+
+  void _notifyPlugins() {
+    if (!_disposed) {
+      _pluginsVersion.value++;
+      _notify();
+    }
+  }
+
   void _notify() {
     if (!_disposed) {
+      final track = _snapshot.currentTrack;
+      if (_trackNotifier.value != track) {
+        _trackNotifier.value = track;
+      }
+      final playing = _playback.isPlaying;
+      if (_isPlayingNotifier.value != playing) {
+        _isPlayingNotifier.value = playing;
+      }
+      if (_queueNotifier.value != _snapshot) {
+        _queueNotifier.value = _snapshot;
+      }
+      final lyrics = currentLyrics;
+      if (_lyricsNotifier.value != lyrics) {
+        _lyricsNotifier.value = lyrics;
+      }
       notifyListeners();
     }
   }
@@ -4005,9 +4722,22 @@ final class PlayerController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _aiWorker.dispose();
     _sleepTimer?.cancel();
     _sleepTimerVolumeSubscription?.cancel();
     _playbackNotifier.dispose();
+    _trackNotifier.dispose();
+    _isPlayingNotifier.dispose();
+    _queueNotifier.dispose();
+    _lyricsNotifier.dispose();
+    _libraryVersion.dispose();
+    _homeFeedVersion.dispose();
+    _aiVersion.dispose();
+    _archiveMetaVersion.dispose();
+    _bookmarksVersion.dispose();
+    _settingsVersion.dispose();
+    _pluginsVersion.dispose();
+    _updateStateNotifier.dispose();
     _nowPlayingVisibleNotifier.dispose();
     _dynamicAccentColor.dispose();
     undoController.dispose();
@@ -4020,6 +4750,35 @@ final class PlayerController extends ChangeNotifier {
     }
     super.dispose();
   }
+}
+
+/// Granular state emitted on [PlayerController.updateStateListenable].
+sealed class AppUpdateState {
+  const AppUpdateState();
+}
+
+final class AppUpdateIdle extends AppUpdateState {
+  const AppUpdateIdle();
+}
+
+final class AppUpdateChecking extends AppUpdateState {
+  const AppUpdateChecking();
+}
+
+final class AppUpdateAvailable extends AppUpdateState {
+  const AppUpdateAvailable(this.release);
+  final AppReleaseInfo release;
+}
+
+final class AppUpdateDownloading extends AppUpdateState {
+  const AppUpdateDownloading(this.release, this.progress);
+  final AppReleaseInfo release;
+  final double progress;
+}
+
+final class AppUpdateError extends AppUpdateState {
+  const AppUpdateError(this.message);
+  final String message;
 }
 
 /// A non-destructive 1-tap question used to calibrate on-device AI taste.

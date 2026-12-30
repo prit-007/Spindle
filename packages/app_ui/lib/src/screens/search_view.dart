@@ -6,6 +6,7 @@ import 'package:forui/forui.dart';
 
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/screens/artist_view.dart';
+import 'package:app_ui/src/widgets/studio_page_route.dart';
 import 'package:app_ui/src/widgets/studio_skeleton.dart';
 import 'package:app_ui/src/widgets/track_action_sheet.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
@@ -69,15 +70,21 @@ class _SearchViewState extends State<SearchView> {
   }
 
   List<Track> _defaultOffline() {
+    const cap = 30;
     final ai = widget.controller.aiRecommendations;
     final lib = widget.controller.libraryTracks;
-    if (ai.isEmpty) return lib;
-    final seen = <String>{for (final t in ai) t.id};
-    return [
-      ...ai,
-      for (final t in lib)
-        if (seen.add(t.id)) t,
-    ];
+    if (ai.isEmpty) return lib.take(cap).toList(growable: false);
+    final seen = <String>{};
+    final out = <Track>[];
+    for (final t in ai) {
+      if (out.length >= cap) break;
+      if (seen.add(t.id)) out.add(t);
+    }
+    for (final t in lib) {
+      if (out.length >= cap) break;
+      if (seen.add(t.id)) out.add(t);
+    }
+    return out;
   }
 
   void _onQueryChanged(String value) {
@@ -95,7 +102,9 @@ class _SearchViewState extends State<SearchView> {
     }
     setState(() {
       _onlineError = null;
-      _localResults = widget.controller.searchLibrary(value);
+      if (widget.controller.libraryTracks.length <= 200) {
+        _localResults = widget.controller.searchLibrary(value);
+      }
     });
     widget.controller.logger.info('Search: "$value"');
     final shouldSearchOnline =
@@ -487,6 +496,8 @@ class _SearchViewState extends State<SearchView> {
                                         borderRadius: 10,
                                         icon: FLucideIcons.disc3,
                                         colorSeed: entry.albumTitle,
+                                        heroTag:
+                                            'album_art_${entry.tracks.first.sourceId}_${entry.tracks.first.id}',
                                       ),
                                       title: Text(
                                         MetadataCleaner.clean(entry.albumTitle),
@@ -545,6 +556,8 @@ class _SearchViewState extends State<SearchView> {
                                         borderRadius: 999,
                                         icon: FLucideIcons.userRound,
                                         colorSeed: entry.artistName,
+                                        heroTag:
+                                            'artist_art_${entry.artistName}',
                                       ),
                                       title: Text(
                                         entry.artistName,
@@ -559,19 +572,17 @@ class _SearchViewState extends State<SearchView> {
                                         size: 16,
                                       ),
                                       onPress: () => Navigator.of(context).push(
-                                        PageRouteBuilder<void>(
-                                          pageBuilder: (_, _, _) => ArtistView(
+                                        StudioPageRoute<void>(
+                                          origin:
+                                              StudioPageRoute.originFromContext(
+                                                context,
+                                              ),
+                                          builder: (_) => ArtistView(
                                             artistName: entry.artistName,
                                             tracks: entry.tracks,
                                             controller: widget.controller,
                                             onOpenAlbum: widget.onOpenAlbum,
                                           ),
-                                          transitionsBuilder:
-                                              (_, animation, _, child) =>
-                                                  FadeTransition(
-                                                    opacity: animation,
-                                                    child: child,
-                                                  ),
                                         ),
                                       ),
                                     ),
@@ -591,202 +602,211 @@ class _SearchViewState extends State<SearchView> {
                                     ),
                                   ),
                                 for (final track in results)
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 6),
-                                    child: GestureDetector(
-                                      onLongPress: () => showTrackActionSheet(
-                                        context,
-                                        controller: widget.controller,
-                                        track: track,
-                                        onOpenAlbum: widget.onOpenAlbum,
-                                      ),
-                                      onSecondaryTapUp: (_) =>
-                                          showTrackActionSheet(
-                                            context,
-                                            controller: widget.controller,
-                                            track: track,
-                                            onOpenAlbum: widget.onOpenAlbum,
+                                  RepaintBoundary(
+                                    key: ValueKey('search_track_${track.id}'),
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(bottom: 6),
+                                      child: GestureDetector(
+                                        onLongPress: () => showTrackActionSheet(
+                                          context,
+                                          controller: widget.controller,
+                                          track: track,
+                                          onOpenAlbum: widget.onOpenAlbum,
+                                        ),
+                                        onSecondaryTapUp: (_) =>
+                                            showTrackActionSheet(
+                                              context,
+                                              controller: widget.controller,
+                                              track: track,
+                                              onOpenAlbum: widget.onOpenAlbum,
+                                            ),
+                                        child: FTile(
+                                          title: Text(
+                                            MetadataCleaner.clean(track.title),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                           ),
-                                      child: FTile(
-                                        title: Text(
-                                          MetadataCleaner.clean(track.title),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                        subtitle: Text(
-                                          track.album == null
-                                              ? MultiArtistParser.normalizeDisplay(
-                                                  MetadataCleaner.clean(
-                                                    track.artist,
+                                          subtitle: Text(
+                                            track.album == null
+                                                ? MultiArtistParser.normalizeDisplay(
+                                                    MetadataCleaner.clean(
+                                                      track.artist,
+                                                    ),
+                                                  )
+                                                : '${MultiArtistParser.normalizeDisplay(MetadataCleaner.clean(track.artist))} • ${MetadataCleaner.clean(track.album!)}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          prefix: TrackArtwork(
+                                            uri: widget.controller
+                                                .resolvedArtworkUri(track),
+                                            thumbnailUri: widget.controller
+                                                .resolvedThumbnailUri(track),
+                                            size: 42,
+                                            borderRadius: 10,
+                                            colorSeed:
+                                                track.album ?? track.artist,
+                                          ),
+                                          details: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              if (track.sourceId !=
+                                                  'local') ...[
+                                                FBadge(
+                                                  key: Key(
+                                                    'search_source_badge_${track.id}',
                                                   ),
-                                                )
-                                              : '${MultiArtistParser.normalizeDisplay(MetadataCleaner.clean(track.artist))} • ${MetadataCleaner.clean(track.album!)}',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                        prefix: TrackArtwork(
-                                          uri: widget.controller
-                                              .resolvedArtworkUri(track),
-                                          thumbnailUri: widget.controller
-                                              .resolvedThumbnailUri(track),
-                                          size: 42,
-                                          borderRadius: 10,
-                                          colorSeed:
-                                              track.album ?? track.artist,
-                                        ),
-                                        details: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            if (track.sourceId != 'local') ...[
-                                              FBadge(
-                                                key: Key(
-                                                  'search_source_badge_${track.id}',
+                                                  variant:
+                                                      FBadgeVariant.secondary,
+                                                  child: Text(
+                                                    track.sourceId == 'yt_music'
+                                                        ? 'YT MUSIC'
+                                                        : track.sourceId
+                                                              .toUpperCase(),
+                                                  ),
                                                 ),
-                                                variant:
-                                                    FBadgeVariant.secondary,
-                                                child: Text(
-                                                  track.sourceId == 'yt_music'
-                                                      ? 'YT MUSIC'
-                                                      : track.sourceId
-                                                            .toUpperCase(),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 6),
-                                            ],
-                                            if (track.sourceId != 'local' &&
-                                                !track.isLiveStream) ...[
-                                              Builder(
-                                                builder: (context) {
-                                                  final dlProg = widget
-                                                      .controller
-                                                      .downloadProgressFor(
-                                                        track.id,
-                                                      );
-                                                  final isDl = widget.controller
-                                                      .isTrackDownloaded(
-                                                        track.id,
-                                                      );
-                                                  if (dlProg != null) {
-                                                    return Padding(
-                                                      padding:
-                                                          const EdgeInsets.only(
-                                                            right: 4,
-                                                          ),
-                                                      child: Text(
-                                                        '${(dlProg * 100).round()}%',
-                                                        style: const TextStyle(
-                                                          fontSize: 11,
-                                                          fontWeight:
-                                                              FontWeight.w700,
+                                                const SizedBox(width: 6),
+                                              ],
+                                              if (track.sourceId != 'local' &&
+                                                  !track.isLiveStream) ...[
+                                                Builder(
+                                                  builder: (context) {
+                                                    final dlProg = widget
+                                                        .controller
+                                                        .downloadProgressFor(
+                                                          track.id,
+                                                        );
+                                                    final isDl = widget
+                                                        .controller
+                                                        .isTrackDownloaded(
+                                                          track.id,
+                                                        );
+                                                    if (dlProg != null) {
+                                                      return Padding(
+                                                        padding:
+                                                            const EdgeInsets.only(
+                                                              right: 4,
+                                                            ),
+                                                        child: Text(
+                                                          '${(dlProg * 100).round()}%',
+                                                          style:
+                                                              const TextStyle(
+                                                                fontSize: 11,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w700,
+                                                              ),
                                                         ),
+                                                      );
+                                                    }
+                                                    return FButton.icon(
+                                                      key: Key(
+                                                        'download_track_${track.id}',
+                                                      ),
+                                                      variant:
+                                                          FButtonVariant.ghost,
+                                                      size:
+                                                          FButtonSizeVariant.xs,
+                                                      onPress: isDl
+                                                          ? null
+                                                          : () => unawaited(
+                                                              widget.controller
+                                                                  .downloadTrack(
+                                                                    track,
+                                                                  ),
+                                                            ),
+                                                      child: Icon(
+                                                        isDl
+                                                            ? FLucideIcons.check
+                                                            : FLucideIcons
+                                                                  .download,
+                                                        size: 15,
                                                       ),
                                                     );
-                                                  }
-                                                  return FButton.icon(
-                                                    key: Key(
-                                                      'download_track_${track.id}',
-                                                    ),
-                                                    variant:
-                                                        FButtonVariant.ghost,
-                                                    size: FButtonSizeVariant.xs,
-                                                    onPress: isDl
-                                                        ? null
-                                                        : () => unawaited(
-                                                            widget.controller
-                                                                .downloadTrack(
-                                                                  track,
-                                                                ),
-                                                          ),
-                                                    child: Icon(
-                                                      isDl
-                                                          ? FLucideIcons.check
-                                                          : FLucideIcons
-                                                                .download,
-                                                      size: 15,
-                                                    ),
-                                                  );
-                                                },
-                                              ),
-                                            ],
-                                            Text(_format(track.duration)),
-                                            const SizedBox(width: 4),
-                                            FButton.icon(
-                                              variant: FButtonVariant.ghost,
-                                              size: FButtonSizeVariant.xs,
-                                              onPress: () => widget.controller
-                                                  .addToQueue(track),
-                                              child: const Icon(
-                                                FLucideIcons.listPlus,
-                                                size: 15,
-                                              ),
-                                            ),
-                                            FPopoverMenu(
-                                              menu: [
-                                                FItemGroup(
-                                                  children: [
-                                                    FItem(
-                                                      prefix: const Icon(
-                                                        FLucideIcons.listPlus,
-                                                        size: 15,
-                                                      ),
-                                                      title: const Text(
-                                                        'Play next',
-                                                      ),
-                                                      onPress: () => widget
-                                                          .controller
-                                                          .playNext(track),
-                                                    ),
-                                                    FItem(
-                                                      prefix: const Icon(
-                                                        FLucideIcons.plus,
-                                                        size: 15,
-                                                      ),
-                                                      title: const Text(
-                                                        'Add to queue',
-                                                      ),
-                                                      onPress: () => widget
-                                                          .controller
-                                                          .addToQueue(track),
-                                                    ),
-                                                    FItem(
-                                                      prefix: const Icon(
-                                                        FLucideIcons.radio,
-                                                        size: 15,
-                                                      ),
-                                                      title: const Text(
-                                                        'Start radio',
-                                                      ),
-                                                      onPress: () => widget
-                                                          .controller
-                                                          .startRadio(
-                                                            seed: track,
-                                                          ),
-                                                    ),
-                                                  ],
+                                                  },
                                                 ),
                                               ],
-                                              builder:
-                                                  (
-                                                    context,
-                                                    popoverController,
-                                                    _,
-                                                  ) => FButton.icon(
-                                                    variant:
-                                                        FButtonVariant.ghost,
-                                                    size: FButtonSizeVariant.xs,
-                                                    onPress: popoverController
-                                                        .toggle,
-                                                    child: const Icon(
-                                                      FLucideIcons
-                                                          .ellipsisVertical,
-                                                      size: 16,
-                                                    ),
+                                              Text(_format(track.duration)),
+                                              const SizedBox(width: 4),
+                                              FButton.icon(
+                                                variant: FButtonVariant.ghost,
+                                                size: FButtonSizeVariant.xs,
+                                                onPress: () => widget.controller
+                                                    .addToQueue(track),
+                                                child: const Icon(
+                                                  FLucideIcons.listPlus,
+                                                  size: 15,
+                                                ),
+                                              ),
+                                              FPopoverMenu(
+                                                menu: [
+                                                  FItemGroup(
+                                                    children: [
+                                                      FItem(
+                                                        prefix: const Icon(
+                                                          FLucideIcons.listPlus,
+                                                          size: 15,
+                                                        ),
+                                                        title: const Text(
+                                                          'Play next',
+                                                        ),
+                                                        onPress: () => widget
+                                                            .controller
+                                                            .playNext(track),
+                                                      ),
+                                                      FItem(
+                                                        prefix: const Icon(
+                                                          FLucideIcons.plus,
+                                                          size: 15,
+                                                        ),
+                                                        title: const Text(
+                                                          'Add to queue',
+                                                        ),
+                                                        onPress: () => widget
+                                                            .controller
+                                                            .addToQueue(track),
+                                                      ),
+                                                      FItem(
+                                                        prefix: const Icon(
+                                                          FLucideIcons.radio,
+                                                          size: 15,
+                                                        ),
+                                                        title: const Text(
+                                                          'Start radio',
+                                                        ),
+                                                        onPress: () => widget
+                                                            .controller
+                                                            .startRadio(
+                                                              seed: track,
+                                                            ),
+                                                      ),
+                                                    ],
                                                   ),
-                                            ),
-                                          ],
+                                                ],
+                                                builder:
+                                                    (
+                                                      context,
+                                                      popoverController,
+                                                      _,
+                                                    ) => FButton.icon(
+                                                      variant:
+                                                          FButtonVariant.ghost,
+                                                      size:
+                                                          FButtonSizeVariant.xs,
+                                                      onPress: popoverController
+                                                          .toggle,
+                                                      child: const Icon(
+                                                        FLucideIcons
+                                                            .ellipsisVertical,
+                                                        size: 16,
+                                                      ),
+                                                    ),
+                                              ),
+                                            ],
+                                          ),
+                                          onPress: () => widget.controller
+                                              .playTrack(track),
                                         ),
-                                        onPress: () =>
-                                            widget.controller.playTrack(track),
                                       ),
                                     ),
                                   ),

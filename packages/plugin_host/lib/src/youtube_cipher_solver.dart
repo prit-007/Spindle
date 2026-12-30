@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:plugin_host/src/plugin_security.dart';
 
 enum _CipherOpKind { reverse, splice, swap }
@@ -14,12 +17,68 @@ final class _CipherOp {
 /// Caches extracted operation sequences by `playerJsUrl` so subsequent
 /// resolutions decipher in-memory without re-fetching `base.js`.
 class YouTubeCipherSolver {
-  YouTubeCipherSolver({required AllowlistedHttpClient httpClient})
-    : _http = httpClient;
+  YouTubeCipherSolver({
+    required AllowlistedHttpClient httpClient,
+    this.cacheFile,
+  }) : _http = httpClient;
 
   final AllowlistedHttpClient _http;
+  final File? cacheFile;
   final Map<String, List<_CipherOp>> _opsCache = <String, List<_CipherOp>>{};
   String? _lastPlayerJsUrl;
+  bool _diskLoaded = false;
+
+  Future<void> _ensureDiskCacheLoaded() async {
+    if (_diskLoaded) return;
+    _diskLoaded = true;
+    final file = cacheFile;
+    if (file == null) return;
+    try {
+      if (!await file.exists()) return;
+      final raw = jsonDecode(await file.readAsString());
+      if (raw is! Map) return;
+      for (final entry in raw.entries) {
+        final list = entry.value;
+        if (list is! List) continue;
+        final ops = <_CipherOp>[];
+        for (final item in list) {
+          if (item is! Map) continue;
+          final kindName = item['k']?.toString();
+          final arg = (item['a'] as num?)?.toInt();
+          final kind = _CipherOpKind.values
+              .where((k) => k.name == kindName)
+              .firstOrNull;
+          if (kind != null && arg != null) {
+            ops.add(_CipherOp(kind, arg));
+          }
+        }
+        if (ops.isNotEmpty) {
+          final url = entry.key.toString();
+          _opsCache[url] = ops;
+          _lastPlayerJsUrl ??= url;
+        }
+      }
+    } on Object {
+      // Ignore corrupt disk cache; will re-extract from player.js.
+    }
+  }
+
+  Future<void> _persistDiskCache() async {
+    final file = cacheFile;
+    if (file == null || _opsCache.isEmpty) return;
+    try {
+      await file.parent.create(recursive: true);
+      final encoded = <String, List<Map<String, Object>>>{
+        for (final entry in _opsCache.entries)
+          entry.key: [
+            for (final op in entry.value) {'k': op.kind.name, 'a': op.arg},
+          ],
+      };
+      await file.writeAsString(jsonEncode(encoded), flush: true);
+    } on Object {
+      // Best-effort disk cache.
+    }
+  }
 
   /// Deciphers [signatureCipher] (e.g. `s=...&sp=sig&url=...`) for [videoId].
   /// Returns `null` if the cipher string or player.js cannot be parsed.
@@ -48,6 +107,7 @@ class YouTubeCipherSolver {
   }
 
   Future<List<_CipherOp>?> _resolveOps(String videoId) async {
+    await _ensureDiskCacheLoaded();
     if (_lastPlayerJsUrl != null && _opsCache.containsKey(_lastPlayerJsUrl)) {
       return _opsCache[_lastPlayerJsUrl];
     }
@@ -67,6 +127,7 @@ class YouTubeCipherSolver {
     final ops = _extractCipherOps(jsResp.body);
     if (ops.isEmpty) return null;
     _opsCache[jsUrl] = ops;
+    await _persistDiskCache();
     return ops;
   }
 

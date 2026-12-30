@@ -29,6 +29,33 @@ class TrackArtwork extends StatelessWidget {
   final String? colorSeed;
   final String? heroTag;
 
+  /// Pre-decodes [uri] into the Flutter image cache at a DPR-clamped
+  /// [ResizeImage] resolution so track transitions do not hitch on frame 1.
+  static Future<void> precache(
+    BuildContext context,
+    Uri? uri, {
+    double size = 280,
+  }) async {
+    if (uri == null) return;
+    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
+    final decodePx = (size * dpr).round().clamp(48, 512);
+    ImageProvider? base;
+    if (uri.scheme == 'http' || uri.scheme == 'https') {
+      base = NetworkImage(uri.toString());
+    } else if (uri.scheme == 'file') {
+      base = FileImage(File.fromUri(uri));
+    }
+    if (base == null) return;
+    try {
+      await precacheImage(
+        ResizeImage(base, width: decodePx, height: decodePx),
+        context,
+      );
+    } on Object {
+      // Ignore transient network or file decode errors during speculative prefetch.
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
@@ -152,7 +179,17 @@ class TrackArtwork extends StatelessWidget {
 
     final tag = heroTag;
     if (tag != null) {
-      return Hero(tag: tag, child: child);
+      return Hero(
+        tag: tag,
+        flightShuttleBuilder:
+            (_, animation, direction, fromHeroContext, toHeroContext) {
+              return ClipRRect(
+                borderRadius: BorderRadius.circular(borderRadius),
+                child: toHeroContext.widget,
+              );
+            },
+        child: child,
+      );
     }
     return child;
   }

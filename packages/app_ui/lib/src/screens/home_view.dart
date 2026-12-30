@@ -2,7 +2,7 @@ import 'package:core_domain/core_domain.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:local_ai/local_ai.dart';
-import 'package:material_ui/material_ui.dart' show MaterialPageRoute;
+import 'package:app_ui/src/widgets/studio_page_route.dart';
 
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/screens/for_you_view.dart';
@@ -61,6 +61,13 @@ class _HomeViewState extends State<HomeView> {
       case HomeShowFilter.recent:
         return filtered.reversed.toList(growable: false);
       case HomeShowFilter.gems:
+        final forgotten = widget
+            .controller
+            .offlineDashboardShelves
+            .forgottenFavorites
+            .where((t) => !disliked.contains(t.id))
+            .toList(growable: false);
+        if (forgotten.isNotEmpty) return forgotten;
         final recentIds = widget.controller.recentlyPlayed
             .map((t) => t.id)
             .toSet();
@@ -73,9 +80,9 @@ class _HomeViewState extends State<HomeView> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: widget.controller,
-      builder: (context, _) {
+    return ValueListenableBuilder<int>(
+      valueListenable: widget.controller.homeFeedListenable,
+      builder: (context, _, _) {
         final allTracks = widget.controller.libraryTracks;
         if (widget.controller.isLibraryLoading && allTracks.isEmpty) {
           return const HomeDashboardSkeleton();
@@ -87,6 +94,19 @@ class _HomeViewState extends State<HomeView> {
             .where((t) => !widget.controller.dislikedTrackIds.contains(t.id))
             .toList(growable: false);
         final aiPicks = widget.controller.aiRecommendations;
+        final offlineShelves = widget.controller.offlineDashboardShelves;
+        final quickPicks = offlineShelves.quickPicks
+            .where((t) => !widget.controller.dislikedTrackIds.contains(t.id))
+            .toList(growable: false);
+        final todPicks = offlineShelves.timeOfDayPicks
+            .where((t) => !widget.controller.dislikedTrackIds.contains(t.id))
+            .toList(growable: false);
+        final todTitle = switch (offlineShelves.dayPart) {
+          DashboardDayPart.morning => 'Morning Rhythm',
+          DashboardDayPart.afternoon => 'Afternoon Rhythm',
+          DashboardDayPart.evening => 'Evening Rhythm',
+          DashboardDayPart.lateNight => 'Late-Night Rhythm',
+        };
         final suggested = widget.controller.suggestedTracks
             .where((t) => !widget.controller.dislikedTrackIds.contains(t.id))
             .toList(growable: false);
@@ -168,6 +188,18 @@ class _HomeViewState extends State<HomeView> {
                         : recent.take(4).toList(),
                     wide: wide || isCompactLandscape,
                   ),
+                  if (quickPicks.isNotEmpty) ...[
+                    const SizedBox(height: 20),
+                    _sectionLabel(context, 'Quick Picks'),
+                    const SizedBox(height: 10),
+                    _suggestedShelf(context, quickPicks.take(10).toList()),
+                  ],
+                  if (todPicks.isNotEmpty) ...[
+                    const SizedBox(height: 20),
+                    _sectionLabel(context, todTitle),
+                    const SizedBox(height: 10),
+                    _suggestedShelf(context, todPicks.take(10).toList()),
+                  ],
                   const SizedBox(height: 20),
                   _sectionLabel(context, 'Recently Added'),
                   const SizedBox(height: 10),
@@ -288,7 +320,8 @@ class _HomeViewState extends State<HomeView> {
             onPress: () {
               Navigator.push(
                 context,
-                MaterialPageRoute<void>(
+                StudioPageRoute<void>(
+                  origin: StudioPageRoute.originFromContext(context),
                   builder: (_) =>
                       ListeningRewindView(controller: widget.controller),
                 ),
@@ -303,7 +336,8 @@ class _HomeViewState extends State<HomeView> {
             onPress: () {
               Navigator.push(
                 context,
-                MaterialPageRoute<void>(
+                StudioPageRoute<void>(
+                  origin: StudioPageRoute.originFromContext(context),
                   builder: (_) => HistoryView(
                     controller: widget.controller,
                     onOpenAlbum: widget.onOpenAlbum,
@@ -326,7 +360,8 @@ class _HomeViewState extends State<HomeView> {
             size: FButtonSizeVariant.sm,
             onPress: () {
               Navigator.of(context).push(
-                MaterialPageRoute<void>(
+                StudioPageRoute<void>(
+                  origin: StudioPageRoute.originFromContext(context),
                   builder: (_) => ForYouView(
                     controller: widget.controller,
                     onOpenAlbum: widget.onOpenAlbum,
@@ -981,6 +1016,7 @@ class _HomeViewState extends State<HomeView> {
                     size: 136,
                     borderRadius: 12,
                     colorSeed: entry.key,
+                    heroTag: 'album_art_${track.sourceId}_${track.id}',
                   ),
                   const SizedBox(height: 8),
                   Text(
@@ -1105,7 +1141,8 @@ class _HomeViewState extends State<HomeView> {
       onTap: () {
         Navigator.push(
           context,
-          MaterialPageRoute<void>(
+          StudioPageRoute<void>(
+            origin: StudioPageRoute.originFromContext(context),
             builder: (_) => ListeningRewindView(controller: widget.controller),
           ),
         );

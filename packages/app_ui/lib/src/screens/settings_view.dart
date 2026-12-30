@@ -1,5 +1,4 @@
 import 'package:core_domain/core_domain.dart';
-import 'package:material_ui/material_ui.dart' show MaterialPageRoute;
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
@@ -46,14 +45,9 @@ class _SettingsViewState extends State<SettingsView> {
     (id: 'bluetooth', label: 'Bluetooth'),
     (id: 'speaker', label: 'Speaker'),
   ];
-  final _subsonicUrlController = TextEditingController();
-  final _subsonicUserController = TextEditingController();
-  final _subsonicTokenController = TextEditingController();
-  final _subsonicSaltController = TextEditingController();
   bool _showSubsonicForm = false;
   bool _parametricEqMode = false;
   int _parametricEqBand = 0;
-  bool _showAdvancedReplayGain = false;
   final _searchController = TextEditingController();
   String _searchQuery = '';
 
@@ -73,10 +67,6 @@ class _SettingsViewState extends State<SettingsView> {
 
   @override
   void dispose() {
-    _subsonicUrlController.dispose();
-    _subsonicUserController.dispose();
-    _subsonicTokenController.dispose();
-    _subsonicSaltController.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -84,7 +74,7 @@ class _SettingsViewState extends State<SettingsView> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: controller,
+      listenable: controller.settingsListenable,
       builder: (context, _) {
         final dsp = controller.dspProfile;
         final colors = context.theme.colors;
@@ -265,92 +255,7 @@ class _SettingsViewState extends State<SettingsView> {
                       if (_matchesTile(
                         'replaygain gain mode album track smart normal consistent loudness',
                       ))
-                        FTile(
-                          prefix: const Icon(FLucideIcons.disc, size: 17),
-                          title: const Text('ReplayGain mode'),
-                          subtitle: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Choose Normal or Consistent loudness, or open Advanced modes',
-                              ),
-                              const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 6,
-                                runSpacing: 6,
-                                children: [
-                                  FButton(
-                                    key: const Key('replaygain_simple_normal'),
-                                    size: FButtonSizeVariant.xs,
-                                    mainAxisSize: MainAxisSize.min,
-                                    variant:
-                                        dsp.replayGainMode == ReplayGainMode.off
-                                        ? FButtonVariant.primary
-                                        : FButtonVariant.outline,
-                                    onPress: () => controller.setReplayGainMode(
-                                      ReplayGainMode.off,
-                                    ),
-                                    child: const Text('Normal'),
-                                  ),
-                                  FButton(
-                                    key: const Key(
-                                      'replaygain_simple_consistent',
-                                    ),
-                                    size: FButtonSizeVariant.xs,
-                                    mainAxisSize: MainAxisSize.min,
-                                    variant:
-                                        dsp.replayGainMode != ReplayGainMode.off
-                                        ? FButtonVariant.primary
-                                        : FButtonVariant.outline,
-                                    onPress: () => controller.setReplayGainMode(
-                                      ReplayGainMode.smart,
-                                    ),
-                                    child: const Text('Consistent loudness'),
-                                  ),
-                                  FButton(
-                                    key: const Key(
-                                      'replaygain_advanced_toggle',
-                                    ),
-                                    size: FButtonSizeVariant.xs,
-                                    mainAxisSize: MainAxisSize.min,
-                                    variant: _showAdvancedReplayGain
-                                        ? FButtonVariant.secondary
-                                        : FButtonVariant.ghost,
-                                    onPress: () => setState(
-                                      () => _showAdvancedReplayGain =
-                                          !_showAdvancedReplayGain,
-                                    ),
-                                    child: const Text('Advanced'),
-                                  ),
-                                ],
-                              ),
-                              if (_showAdvancedReplayGain) ...[
-                                const SizedBox(height: 8),
-                                Wrap(
-                                  spacing: 6,
-                                  runSpacing: 6,
-                                  children: [
-                                    for (final mode in ReplayGainMode.values)
-                                      FButton(
-                                        key: Key('replaygain_${mode.name}'),
-                                        size: FButtonSizeVariant.xs,
-                                        mainAxisSize: MainAxisSize.min,
-                                        variant: dsp.replayGainMode == mode
-                                            ? FButtonVariant.primary
-                                            : FButtonVariant.outline,
-                                        onPress: () =>
-                                            controller.setReplayGainMode(mode),
-                                        child: Text(
-                                          mode.name[0].toUpperCase() +
-                                              mode.name.substring(1),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
+                        _ReplayGainTile(controller: controller),
                       if (_matchesTile(
                         'limiter anti-clipping dBFS protect output',
                       ))
@@ -743,7 +648,7 @@ class _SettingsViewState extends State<SettingsView> {
                             size: 16,
                           ),
                           onPress: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
+                            StudioPageRoute<void>(
                               builder: (_) =>
                                   PrivacyDashboardView(controller: controller),
                             ),
@@ -858,7 +763,7 @@ class _SettingsViewState extends State<SettingsView> {
                           ),
                           onPress: () {
                             Navigator.of(context).push(
-                              MaterialPageRoute(
+                              StudioPageRoute<void>(
                                 builder: (_) => CacheManagementView(
                                   controller: widget.controller,
                                 ),
@@ -886,7 +791,7 @@ class _SettingsViewState extends State<SettingsView> {
                               'Navigation: opened Backup & Restore',
                             );
                             Navigator.of(context).push(
-                              MaterialPageRoute(
+                              StudioPageRoute<void>(
                                 builder: (_) => BackupRestoreView(
                                   controller: widget.controller,
                                 ),
@@ -990,71 +895,13 @@ class _SettingsViewState extends State<SettingsView> {
                   ),
                   if (_showSubsonicForm) ...[
                     const SizedBox(height: 12),
-                    FCard(
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            FTextField(
-                              control: FTextFieldControl.managed(
-                                controller: _subsonicUrlController,
-                              ),
-                              hint: 'https://music.example.com',
-                              label: const Text('Server URL'),
-                            ),
-                            const SizedBox(height: 10),
-                            FTextField(
-                              control: FTextFieldControl.managed(
-                                controller: _subsonicUserController,
-                              ),
-                              hint: 'Username',
-                              label: const Text('Username'),
-                            ),
-                            const SizedBox(height: 10),
-                            FTextField(
-                              control: FTextFieldControl.managed(
-                                controller: _subsonicTokenController,
-                              ),
-                              hint: 'Subsonic auth token',
-                              label: const Text('Token'),
-                            ),
-                            const SizedBox(height: 10),
-                            FTextField(
-                              control: FTextFieldControl.managed(
-                                controller: _subsonicSaltController,
-                              ),
-                              hint: 'Salt',
-                              label: const Text('Salt'),
-                            ),
-                            const SizedBox(height: 12),
-                            FButton(
-                              size: FButtonSizeVariant.sm,
-                              mainAxisSize: MainAxisSize.min,
-                              onPress: () async {
-                                final url = _subsonicUrlController.text.trim();
-                                final user = _subsonicUserController.text
-                                    .trim();
-                                final token = _subsonicTokenController.text
-                                    .trim();
-                                final salt = _subsonicSaltController.text
-                                    .trim();
-                                if (url.isEmpty || user.isEmpty) return;
-                                await controller.configureOpenSubsonic(
-                                  baseUrl: url,
-                                  username: user,
-                                  token: token,
-                                  salt: salt,
-                                );
-                                if (mounted) {
-                                  setState(() => _showSubsonicForm = false);
-                                }
-                              },
-                              child: const Text('Connect Server'),
-                            ),
-                          ],
-                        ),
-                      ),
+                    _OpenSubsonicFormCard(
+                      controller: controller,
+                      onConnected: () {
+                        if (mounted) {
+                          setState(() => _showSubsonicForm = false);
+                        }
+                      },
                     ),
                   ],
                 ],
@@ -1112,43 +959,45 @@ class _SettingsViewState extends State<SettingsView> {
                           ignoring: dsp.bitPerfect,
                           child: Opacity(
                             opacity: dsp.bitPerfect ? 0.45 : 1.0,
-                            child: EqPanel(
-                              profile: dsp,
-                              selectedPreset: controller.selectedPreset,
-                              onSelectPreset: (preset) {
-                                controller.logger.info(
-                                  'EQ: preset "${preset.label}"',
-                                );
-                                controller.applyEqPreset(preset);
-                              },
-                              onBandChanged: (index, gainDb) {
-                                controller.logger.info(
-                                  'EQ: band $index = ${gainDb.toStringAsFixed(1)} dB',
-                                );
-                                controller.setEqBandGain(index, gainDb);
-                              },
-                              onFrequencyChanged: (index, freq) {
-                                controller.logger.info(
-                                  'EQ: band $index freq ${freq.toStringAsFixed(1)} Hz',
-                                );
-                                controller.setEqBandFrequency(index, freq);
-                              },
-                              onQChanged: (index, q) {
-                                controller.logger.info(
-                                  'EQ: band $index Q ${q.toStringAsFixed(2)}',
-                                );
-                                controller.setEqBandQ(index, q);
-                              },
-                              onReset: () {
-                                controller.logger.info('EQ: reset');
-                                controller.applyEqPreset(EqPreset.flat);
-                              },
-                              parametricMode: _parametricEqMode,
-                              selectedParametricBand: _parametricEqBand,
-                              onParametricModeChanged: (v) =>
-                                  setState(() => _parametricEqMode = v),
-                              onParametricBandChanged: (v) =>
-                                  setState(() => _parametricEqBand = v),
+                            child: RepaintBoundary(
+                              child: EqPanel(
+                                profile: dsp,
+                                selectedPreset: controller.selectedPreset,
+                                onSelectPreset: (preset) {
+                                  controller.logger.info(
+                                    'EQ: preset "${preset.label}"',
+                                  );
+                                  controller.applyEqPreset(preset);
+                                },
+                                onBandChanged: (index, gainDb) {
+                                  controller.logger.info(
+                                    'EQ: band $index = ${gainDb.toStringAsFixed(1)} dB',
+                                  );
+                                  controller.setEqBandGain(index, gainDb);
+                                },
+                                onFrequencyChanged: (index, freq) {
+                                  controller.logger.info(
+                                    'EQ: band $index freq ${freq.toStringAsFixed(1)} Hz',
+                                  );
+                                  controller.setEqBandFrequency(index, freq);
+                                },
+                                onQChanged: (index, q) {
+                                  controller.logger.info(
+                                    'EQ: band $index Q ${q.toStringAsFixed(2)}',
+                                  );
+                                  controller.setEqBandQ(index, q);
+                                },
+                                onReset: () {
+                                  controller.logger.info('EQ: reset');
+                                  controller.applyEqPreset(EqPreset.flat);
+                                },
+                                parametricMode: _parametricEqMode,
+                                selectedParametricBand: _parametricEqBand,
+                                onParametricModeChanged: (v) =>
+                                    setState(() => _parametricEqMode = v),
+                                onParametricBandChanged: (v) =>
+                                    setState(() => _parametricEqBand = v),
+                              ),
                             ),
                           ),
                         ),
@@ -1231,7 +1080,7 @@ class _SettingsViewState extends State<SettingsView> {
                             size: 16,
                           ),
                           onPress: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
+                            StudioPageRoute<void>(
                               builder: (_) => SmartPlaylistsView(
                                 controller: widget.controller,
                                 initialPlaylists:
@@ -1265,7 +1114,7 @@ class _SettingsViewState extends State<SettingsView> {
                                   widget.controller.libraryTracks,
                                 );
                             Navigator.of(context).push(
-                              MaterialPageRoute<void>(
+                              StudioPageRoute<void>(
                                 builder: (_) => FixTagsReviewView(
                                   proposals: proposals,
                                   onAcceptProposal: (proposal) {
@@ -1294,7 +1143,7 @@ class _SettingsViewState extends State<SettingsView> {
                             size: 16,
                           ),
                           onPress: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
+                            StudioPageRoute<void>(
                               builder: (_) => DuplicateReviewView(
                                 groups: [],
                                 onKeepOnlyTrack: (group, kept) {},
@@ -1355,7 +1204,7 @@ class _SettingsViewState extends State<SettingsView> {
                               'Navigation: opened About',
                             );
                             Navigator.of(context).push(
-                              MaterialPageRoute(
+                              StudioPageRoute<void>(
                                 builder: (_) =>
                                     AboutView(controller: widget.controller),
                               ),
@@ -1431,6 +1280,16 @@ class _SettingsViewState extends State<SettingsView> {
                 '${controller.trainedAiEvents} events • Home & Library sections',
             keywords: 'ai intelligence layout home library customize',
             pageBuilder: (_) => AiLayoutSettingsPage(controller: controller),
+          ),
+          (
+            key: 'settings_updates_tile',
+            icon: FLucideIcons.download,
+            title: 'App Updates',
+            subtitle: controller.availableUpdate != null
+                ? 'Update available: ${controller.availableUpdate!.tagName}'
+                : 'v${controller.currentAppVersion}',
+            keywords: 'update upgrade version release changelog',
+            pageBuilder: (_) => UpdatesSettingsPage(controller: controller),
           ),
           (
             key: 'settings_about_tile',
@@ -1714,6 +1573,183 @@ class _SettingsViewState extends State<SettingsView> {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _ReplayGainTile extends StatefulWidget with FTileMixin {
+  const _ReplayGainTile({required this.controller});
+
+  final PlayerController controller;
+
+  @override
+  State<_ReplayGainTile> createState() => _ReplayGainTileState();
+}
+
+class _ReplayGainTileState extends State<_ReplayGainTile> {
+  bool _showAdvanced = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final dsp = widget.controller.dspProfile;
+    return FTile(
+      prefix: const Icon(FLucideIcons.disc, size: 17),
+      title: const Text('ReplayGain mode'),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Choose Normal or Consistent loudness, or open Advanced modes',
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              FButton(
+                key: const Key('replaygain_simple_normal'),
+                size: FButtonSizeVariant.xs,
+                mainAxisSize: MainAxisSize.min,
+                variant: dsp.replayGainMode == ReplayGainMode.off
+                    ? FButtonVariant.primary
+                    : FButtonVariant.outline,
+                onPress: () =>
+                    widget.controller.setReplayGainMode(ReplayGainMode.off),
+                child: const Text('Normal'),
+              ),
+              FButton(
+                key: const Key('replaygain_simple_consistent'),
+                size: FButtonSizeVariant.xs,
+                mainAxisSize: MainAxisSize.min,
+                variant: dsp.replayGainMode != ReplayGainMode.off
+                    ? FButtonVariant.primary
+                    : FButtonVariant.outline,
+                onPress: () =>
+                    widget.controller.setReplayGainMode(ReplayGainMode.smart),
+                child: const Text('Consistent loudness'),
+              ),
+              FButton(
+                key: const Key('replaygain_advanced_toggle'),
+                size: FButtonSizeVariant.xs,
+                mainAxisSize: MainAxisSize.min,
+                variant: _showAdvanced
+                    ? FButtonVariant.secondary
+                    : FButtonVariant.ghost,
+                onPress: () => setState(() => _showAdvanced = !_showAdvanced),
+                child: const Text('Advanced'),
+              ),
+            ],
+          ),
+          if (_showAdvanced) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final mode in ReplayGainMode.values)
+                  FButton(
+                    key: Key('replaygain_${mode.name}'),
+                    size: FButtonSizeVariant.xs,
+                    mainAxisSize: MainAxisSize.min,
+                    variant: dsp.replayGainMode == mode
+                        ? FButtonVariant.primary
+                        : FButtonVariant.outline,
+                    onPress: () => widget.controller.setReplayGainMode(mode),
+                    child: Text(
+                      mode.name[0].toUpperCase() + mode.name.substring(1),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _OpenSubsonicFormCard extends StatefulWidget {
+  const _OpenSubsonicFormCard({
+    required this.controller,
+    required this.onConnected,
+  });
+
+  final PlayerController controller;
+  final VoidCallback onConnected;
+
+  @override
+  State<_OpenSubsonicFormCard> createState() => _OpenSubsonicFormCardState();
+}
+
+class _OpenSubsonicFormCardState extends State<_OpenSubsonicFormCard> {
+  final _urlController = TextEditingController();
+  final _userController = TextEditingController();
+  final _tokenController = TextEditingController();
+  final _saltController = TextEditingController();
+
+  @override
+  void dispose() {
+    _urlController.dispose();
+    _userController.dispose();
+    _tokenController.dispose();
+    _saltController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FCard(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FTextField(
+              control: FTextFieldControl.managed(controller: _urlController),
+              hint: 'https://music.example.com',
+              label: const Text('Server URL'),
+            ),
+            const SizedBox(height: 10),
+            FTextField(
+              control: FTextFieldControl.managed(controller: _userController),
+              hint: 'Username',
+              label: const Text('Username'),
+            ),
+            const SizedBox(height: 10),
+            FTextField(
+              control: FTextFieldControl.managed(controller: _tokenController),
+              hint: 'Subsonic auth token',
+              label: const Text('Token'),
+            ),
+            const SizedBox(height: 10),
+            FTextField(
+              control: FTextFieldControl.managed(controller: _saltController),
+              hint: 'Salt',
+              label: const Text('Salt'),
+            ),
+            const SizedBox(height: 12),
+            FButton(
+              size: FButtonSizeVariant.sm,
+              mainAxisSize: MainAxisSize.min,
+              onPress: () async {
+                final url = _urlController.text.trim();
+                final user = _userController.text.trim();
+                final token = _tokenController.text.trim();
+                final salt = _saltController.text.trim();
+                if (url.isEmpty || user.isEmpty) return;
+                await widget.controller.configureOpenSubsonic(
+                  baseUrl: url,
+                  username: user,
+                  token: token,
+                  salt: salt,
+                );
+                widget.onConnected();
+              },
+              child: const Text('Connect Server'),
+            ),
+          ],
+        ),
       ),
     );
   }

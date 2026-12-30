@@ -1,7 +1,6 @@
 import 'package:app_ui/app_ui.dart';
 import 'package:app_ui/src/screens/home_view.dart';
 import 'package:app_ui/src/screens/search_view.dart';
-import 'package:app_ui/src/shell/adaptive_shell.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
 import 'package:app_ui/src/widgets/marquee_text.dart';
 import 'package:flutter/widgets.dart';

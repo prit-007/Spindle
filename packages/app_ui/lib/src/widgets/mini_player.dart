@@ -96,7 +96,10 @@ class _MiniPlayerState extends State<MiniPlayer> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     return RepaintBoundary(
       child: ListenableBuilder(
-        listenable: widget.controller,
+        listenable: Listenable.merge([
+          widget.controller.trackListenable,
+          widget.controller.isPlayingListenable,
+        ]),
         builder: (context, _) {
           final track = widget.controller.currentTrack;
           if (track == null) {

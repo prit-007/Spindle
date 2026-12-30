@@ -1,4 +1,5 @@
 export 'src/ai_state_repository.dart';
+export 'src/audio_preload_cache.dart';
 export 'src/background_embedding_indexer.dart';
 export 'src/database.dart';
 export 'src/device_dsp_repository.dart';
@@ -6,6 +7,7 @@ export 'src/layout_repository.dart';
 export 'src/download_manager.dart';
 export 'src/duplicate_detector.dart';
 export 'src/embedding_repository.dart';
+export 'src/github_update_repository.dart';
 export 'src/lease_cache.dart';
 export 'src/storage_budget.dart';
 export 'src/library_scanner.dart';

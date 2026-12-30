@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:app_ui/app_ui.dart';
 import 'package:app_ui/src/l10n/app_localizations.dart';
-import 'package:app_ui/src/shell/adaptive_shell.dart';
 import 'package:app_ui/src/widgets/audio_equalizer_bars.dart';
 import 'package:app_ui/src/widgets/eq_panel.dart';
 import 'package:app_ui/src/widgets/spectrum_analyzer.dart';

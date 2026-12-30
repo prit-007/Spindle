@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:core_domain/core_domain.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
@@ -57,6 +59,50 @@ class EqPanel extends StatefulWidget {
 }
 
 class _EqPanelState extends State<EqPanel> {
+  late final ValueNotifier<List<EqBand>> _liveBands =
+      ValueNotifier<List<EqBand>>(widget.profile.eqBands);
+  Timer? _throttleTimer;
+  ({int index, double gainDb})? _pendingBand;
+
+  @override
+  void didUpdateWidget(covariant EqPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_pendingBand == null &&
+        oldWidget.profile.eqBands != widget.profile.eqBands) {
+      _liveBands.value = widget.profile.eqBands;
+    }
+  }
+
+  @override
+  void dispose() {
+    _throttleTimer?.cancel();
+    _liveBands.dispose();
+    super.dispose();
+  }
+
+  void _onLocalBandChanged(int index, double gainDb) {
+    final current = _liveBands.value;
+    if (index < 0 || index >= current.length) return;
+    final clamped = gainDb.clamp(-12.0, 12.0);
+    _liveBands.value = [
+      for (var i = 0; i < current.length; i++)
+        i == index ? current[i].copyWith(gainDb: clamped) : current[i],
+    ];
+    if (!(_throttleTimer?.isActive ?? false)) {
+      widget.onBandChanged(index, clamped);
+      _pendingBand = null;
+      _throttleTimer = Timer(const Duration(milliseconds: 50), () {
+        final pending = _pendingBand;
+        _pendingBand = null;
+        if (mounted && pending != null) {
+          widget.onBandChanged(pending.index, pending.gainDb);
+        }
+      });
+    } else {
+      _pendingBand = (index: index, gainDb: clamped);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
@@ -158,7 +204,7 @@ class _EqPanelState extends State<EqPanel> {
                 child: RepaintBoundary(
                   child: CustomPaint(
                     painter: _EqCurvePainter(
-                      bands: bands,
+                      bandsListenable: _liveBands,
                       lineColor: colors.primary,
                       gridColor: colors.border,
                       fillColor: colors.primary.withValues(alpha: 0.14),
@@ -174,10 +220,17 @@ class _EqPanelState extends State<EqPanel> {
                   children: [
                     for (var i = 0; i < bands.length; i++)
                       Expanded(
-                        child: _EqBandSlider(
-                          band: bands[i],
-                          onChanged: (gain) => widget.onBandChanged(i, gain),
-                          onReset: () => widget.onBandChanged(i, 0),
+                        child: RepaintBoundary(
+                          child: ValueListenableBuilder<List<EqBand>>(
+                            valueListenable: _liveBands,
+                            builder: (context, liveBands, _) => _EqBandSlider(
+                              band: i < liveBands.length
+                                  ? liveBands[i]
+                                  : bands[i],
+                              onChanged: (gain) => _onLocalBandChanged(i, gain),
+                              onReset: () => widget.onBandChanged(i, 0),
+                            ),
+                          ),
                         ),
                       ),
                   ],
@@ -526,13 +579,13 @@ String _formatFreq(double hz) {
 
 class _EqCurvePainter extends CustomPainter {
   const _EqCurvePainter({
-    required this.bands,
+    required this.bandsListenable,
     required this.lineColor,
     required this.gridColor,
     required this.fillColor,
-  });
+  }) : super(repaint: bandsListenable);
 
-  final List<EqBand> bands;
+  final ValueListenable<List<EqBand>> bandsListenable;
   final Color lineColor;
   final Color gridColor;
   final Color fillColor;
@@ -542,6 +595,8 @@ class _EqCurvePainter extends CustomPainter {
     if (size.width <= 0 || size.height <= 0) {
       return;
     }
+
+    final bands = bandsListenable.value;
 
     final zeroY = size.height / 2;
     final gridPaint = Paint()
@@ -595,5 +650,5 @@ class _EqCurvePainter extends CustomPainter {
   bool shouldRepaint(_EqCurvePainter oldDelegate) =>
       lineColor != oldDelegate.lineColor ||
       gridColor != oldDelegate.gridColor ||
-      bands != oldDelegate.bands;
+      bandsListenable != oldDelegate.bandsListenable;
 }

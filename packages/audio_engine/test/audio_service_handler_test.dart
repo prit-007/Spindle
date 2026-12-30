@@ -223,6 +223,9 @@ final class FakeAudioEngine implements AudioEngine {
   Future<void> setVolume(double volume) async {}
 
   @override
+  Future<void> prepareNextSource(AudioSourceItem item) async {}
+
+  @override
   Future<void> dispose() async {
     disposed = true;
     await _state.close();

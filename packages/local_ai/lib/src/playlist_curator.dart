@@ -10,6 +10,20 @@ final class PlaylistCopilotResult {
   final List<Track> flaggedWeakTracks;
 }
 
+final class AlbumRecommendation {
+  const AlbumRecommendation({
+    required this.albumTitle,
+    required this.artist,
+    required this.tracks,
+    required this.score,
+  });
+
+  final String albumTitle;
+  final String artist;
+  final List<Track> tracks;
+  final double score;
+}
+
 /// Stage 3: Maximal Marginal Relevance (MMR) diversity reranker and
 /// Playlist AI Co-Pilot.
 final class PlaylistCurator {
@@ -149,5 +163,60 @@ final class PlaylistCurator {
     }
     scored.sort((a, b) => b.similarity.compareTo(a.similarity));
     return scored.take(limit).toList(growable: false);
+  }
+
+  /// Ranks albums with >= 2 tracks using mean track affinity, unplayed-gem
+  /// bonus, and an artist-diversity cap (max 2 albums per artist).
+  List<AlbumRecommendation> recommendAlbums({
+    required List<Track> library,
+    required Map<String, double> trackAffinityScores,
+    Set<String> playedTrackIds = const {},
+    int limit = 10,
+  }) {
+    if (library.isEmpty || limit <= 0) return const [];
+    final grouped = <String, List<Track>>{};
+    for (final track in library) {
+      final album = track.album?.trim();
+      if (album == null || album.isEmpty) continue;
+      final key =
+          '${album.toLowerCase()}\u0000${track.artist.trim().toLowerCase()}';
+      grouped.putIfAbsent(key, () => <Track>[]).add(track);
+    }
+
+    final candidates = <AlbumRecommendation>[];
+    for (final tracks in grouped.values) {
+      if (tracks.length < 2) continue;
+      var totalScore = 0.0;
+      var unplayedCount = 0;
+      for (final t in tracks) {
+        totalScore += trackAffinityScores[t.id] ?? 0.5;
+        if (!playedTrackIds.contains(t.id)) {
+          unplayedCount++;
+        }
+      }
+      final meanScore = totalScore / tracks.length;
+      final unplayedBonus = (unplayedCount / tracks.length) * 0.12;
+      candidates.add(
+        AlbumRecommendation(
+          albumTitle: tracks.first.album!.trim(),
+          artist: tracks.first.artist,
+          tracks: tracks,
+          score: meanScore + unplayedBonus,
+        ),
+      );
+    }
+    candidates.sort((a, b) => b.score.compareTo(a.score));
+
+    final selected = <AlbumRecommendation>[];
+    final artistCounts = <String, int>{};
+    for (final rec in candidates) {
+      final artistKey = rec.artist.trim().toLowerCase();
+      final count = artistCounts[artistKey] ?? 0;
+      if (count >= 2) continue;
+      artistCounts[artistKey] = count + 1;
+      selected.add(rec);
+      if (selected.length >= limit) break;
+    }
+    return selected;
   }
 }

@@ -105,6 +105,7 @@ final class PlaybackCoordinator {
   bool _dirty = false;
   bool _flushing = false;
   final Set<String> _recoveryAttemptedTrackIds = <String>{};
+  final Set<String> _preResolvingTrackIds = <String>{};
   final Set<String> _durationHealedTrackIds = <String>{};
   bool _flushAgain = false;
   bool _disposed = false;
@@ -464,6 +465,7 @@ final class PlaybackCoordinator {
           _recoveryAttemptedTrackIds.remove(snapshot.trackId);
         }
         _dirty = true;
+        _maybePreResolveNextTrack(snapshot);
       case PlaybackStatus.loading:
         _dirty = true;
       case PlaybackStatus.paused:
@@ -556,6 +558,58 @@ final class PlaybackCoordinator {
     } finally {
       _flushing = false;
     }
+  }
+
+  void _maybePreResolveNextTrack(PlaybackSnapshot snapshot) {
+    final refresher = trackRefresher;
+    if (_disposed || refresher == null) return;
+    if (snapshot.duration <= Duration.zero) return;
+    final remaining = snapshot.duration - snapshot.position;
+    if (remaining > const Duration(seconds: 18)) return;
+
+    final snap = queue.snapshot;
+    final nextIdx = snap.currentIndex + 1;
+    if (nextIdx < 0 || nextIdx >= snap.tracks.length) return;
+    final nextTrack = snap.tracks[nextIdx];
+    if (nextTrack.uri != null || _preResolvingTrackIds.contains(nextTrack.id)) {
+      return;
+    }
+    _preResolvingTrackIds.add(nextTrack.id);
+    unawaited(
+      refresher(nextTrack)
+          .then((refreshed) {
+            if (_disposed || refreshed == null || refreshed.uri == null) return;
+            final latestSnap = queue.snapshot;
+            if (nextIdx >= latestSnap.tracks.length ||
+                latestSnap.tracks[nextIdx].id != nextTrack.id) {
+              return;
+            }
+            final updated = List<Track>.of(latestSnap.tracks);
+            updated[nextIdx] = refreshed;
+            queue.restore(
+              updated,
+              startIndex: latestSnap.currentIndex,
+              shuffle: latestSnap.shuffleEnabled,
+              repeatMode: latestSnap.repeatMode,
+            );
+            final resolvedUri = refreshed.uri;
+            if (resolvedUri != null) {
+              unawaited(
+                engine.prepareNextSource(
+                  AudioSourceItem(
+                    trackId: refreshed.id,
+                    uri: resolvedUri,
+                    isRemote: refreshed.sourceId != 'local',
+                    headers: refreshed.streamHeaders,
+                  ),
+                ),
+              );
+            }
+          })
+          .catchError((Object _) {
+            // Best-effort pre-resolution; playback-time resolution handles errors.
+          }),
+    );
   }
 
   void _maybeSelfHealDuration(PlaybackSnapshot snapshot) {

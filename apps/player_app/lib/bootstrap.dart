@@ -324,7 +324,11 @@ Future<void> main() async {
   );
   final artworkClient = ItunesArtworkClient();
   final audiusPlugin = AudiusPlugin();
-  final ytMusicPlugin = YtMusicPlugin();
+  final ytMusicPlugin = YtMusicPlugin(
+    cipherCacheFile: File(
+      '${supportDir.path}${Platform.pathSeparator}yt_cipher_cache.json',
+    ),
+  );
   final internetArchivePlugin = InternetArchivePlugin();
   final repoClient = PluginRepositoryClient();
   final pluginInstaller = PluginArchiveInstaller();
@@ -441,11 +445,70 @@ Future<void> main() async {
     return normalized;
   }
 
+  final audioPreloadCache = AudioPreloadCache(
+    cacheDir: Directory(
+      '${supportDir.path}${Platform.pathSeparator}audio_preload',
+    ),
+    resolveStream: pluginHost.resolveWithFailover,
+    shouldPreload: () async => !controller.isOffline,
+  );
+  final updateRepo = GitHubReleasesUpdateRepository(
+    prefsFile: File(
+      '${supportDir.path}${Platform.pathSeparator}update_prefs.json',
+    ),
+  );
+  final initialUpdatePrefs = await updateRepo.loadPrefs();
+
   controller = PlayerController(
     coordinator: coordinator,
     playlistRepository: playlistRepository,
+    currentAppVersion: '1.5.0',
+    isFdroidBuild: kIsFdroidBuild,
+    initialAutoCheckUpdates: initialUpdatePrefs.autoCheckUpdates,
+    initialIncludePrereleaseUpdates: initialUpdatePrefs.includePrereleases,
+    initialLastUpdateCheckAt: initialUpdatePrefs.lastCheckedAt,
+    initialLastNotifiedReleaseTag: initialUpdatePrefs.lastNotifiedTag,
+    onCheckForUpdates: ({includePrereleases = false}) =>
+        updateRepo.fetchLatestRelease(includePrereleases: includePrereleases),
+    onSaveUpdatePrefs:
+        ({
+          required autoCheckUpdates,
+          required includePrereleases,
+          lastCheckedAt,
+          lastNotifiedTag,
+        }) => updateRepo.savePrefs(
+          UpdateCheckPrefs(
+            autoCheckUpdates: autoCheckUpdates,
+            includePrereleases: includePrereleases,
+            lastCheckedAt: lastCheckedAt,
+            lastNotifiedTag: lastNotifiedTag,
+          ),
+        ),
+    onInstallUpdate: (release, onProgress) async {
+      final updatesDir = Directory(
+        '${supportDir.path}${Platform.pathSeparator}updates',
+      );
+      final file = await updateRepo.downloadAndVerifyAsset(
+        release,
+        updatesDir,
+        onProgress: onProgress,
+      );
+      if (Platform.isAndroid) {
+        await _mediaScannerChannel.invokeMethod<void>('installApk', {
+          'path': file.path,
+        });
+      } else if (Platform.isLinux) {
+        await Process.start('xdg-open', [file.parent.path]);
+      } else if (Platform.isWindows) {
+        await Process.start('explorer', ['/select,${file.path}']);
+      } else if (Platform.isMacOS) {
+        await Process.start('open', [file.path]);
+      }
+    },
     libraryFolders: libraryFolders,
     excludedFolders: excludedFolders,
+    onPersistTrackPalette: (trackId, dominantColor) =>
+        libraryRepository.updateTrackPalette(trackId, dominantColor),
     onAddLibraryFolder: (rawPath) async {
       final normalized = normalizeFolderPath(rawPath);
       if (!libraryFolders.contains(normalized)) {
@@ -530,6 +593,13 @@ Future<void> main() async {
       await smartPlaylistRepository.delete(id);
     },
     onRecordAiInteraction: aiStateRepository.recordEvent,
+    onRecordTransition: aiStateRepository.recordTransition,
+    onLoadSessionSignals: () async {
+      final transitions = await aiStateRepository.loadTransitionCounts();
+      final earlySkippedIds = await aiStateRepository
+          .loadRecentEarlySkippedIds();
+      return (transitions: transitions, earlySkippedIds: earlySkippedIds);
+    },
     onPickBackupFile: Platform.isLinux || Platform.isMacOS || Platform.isWindows
         ? _browseNativeBackupFile
         : Platform.isAndroid
@@ -684,8 +754,6 @@ Future<void> main() async {
       return result;
     },
     onDownloadTrack: (track, onProgress) async {
-      final resolved = await pluginHost.resolveWithFailover(track);
-      final uri = resolved.uri;
       final downloadsDir = Directory(
         '${supportDir.path}${Platform.pathSeparator}downloads',
       );
@@ -693,13 +761,40 @@ Future<void> main() async {
         downloadsDir.createSync(recursive: true);
       }
       final safeId = track.id.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+      final cached = audioPreloadCache.cachedAudioFor(track.id);
+      if (cached != null) {
+        final outFile = File(
+          '${downloadsDir.path}${Platform.pathSeparator}$safeId.${cached.codec}',
+        );
+        final tmpFile = File('${outFile.path}.tmp');
+        await cached.audioFile.copy(tmpFile.path);
+        await tmpFile.rename(outFile.path);
+        if (cached.lrcFile != null && await cached.lrcFile!.exists()) {
+          await cached.lrcFile!.copy(
+            '${downloadsDir.path}${Platform.pathSeparator}$safeId.lrc',
+          );
+        }
+        onProgress(1.0);
+        final promoted = track.copyWith(
+          sourceId: 'local',
+          uri: outFile.uri,
+          format: cached.codec,
+        );
+        await libraryRepository.upsertTracks([promoted]);
+        return promoted;
+      }
+
+      final resolved = await pluginHost.resolveWithFailover(track);
+      final uri = resolved.uri;
       final rawExt = (track.format ?? 'm4a').toLowerCase().trim();
       final ext = RegExp(r'^[a-z0-9]{2,5}$').hasMatch(rawExt) ? rawExt : 'm4a';
       final outFile = File(
         '${downloadsDir.path}${Platform.pathSeparator}$safeId.$ext',
       );
+      final tmpFile = File('${outFile.path}.tmp');
       if (uri.scheme == 'file') {
-        await File(uri.toFilePath()).copy(outFile.path);
+        await File(uri.toFilePath()).copy(tmpFile.path);
+        await tmpFile.rename(outFile.path);
         onProgress(1.0);
       } else {
         final client = HttpClient();
@@ -714,7 +809,7 @@ Future<void> main() async {
           }
           final total = response.contentLength;
           var received = 0;
-          final sink = outFile.openWrite();
+          final sink = tmpFile.openWrite();
           try {
             await for (final chunk in response) {
               sink.add(chunk);
@@ -726,7 +821,16 @@ Future<void> main() async {
           } finally {
             await sink.close();
           }
+          if (!await tmpFile.exists() || await tmpFile.length() == 0) {
+            throw HttpException('Downloaded empty file for ${track.title}');
+          }
+          await tmpFile.rename(outFile.path);
           onProgress(1.0);
+        } catch (_) {
+          if (await tmpFile.exists()) {
+            await tmpFile.delete();
+          }
+          rethrow;
         } finally {
           client.close(force: true);
         }
@@ -967,6 +1071,7 @@ Future<void> main() async {
           );
         },
     onSearchPlugins: (query) => pluginHost.searchAll(query),
+    onFetchRadioTracks: (seed) => ytMusicPlugin.fetchRadioTracks(seed),
     onFetchArtistImage: ytMusicPlugin.fetchArtistImage,
     onScanRadioStations: ({genre, country, bitrate, limit = 25}) async {
       final radioPlugins = pluginHost.registeredPlugins
@@ -1102,18 +1207,22 @@ Future<void> main() async {
     },
   );
 
-  // Chameleon: update dynamic accent when track changes
+  // Chameleon: update dynamic accent when track changes (post-frame to avoid
+  // mutating theme listeners synchronously mid-build / mid-playback tick).
   String? lastAccentTrackId;
   controller.playbackListenable.addListener(() {
     final track = controller.currentTrack;
     if (track == null || track.id == lastAccentTrackId) return;
     lastAccentTrackId = track.id;
-    final accent = controller.activeAccentColor(
-      controller.themePreset == PlayerThemePreset.metrolist
-          ? const Color(0xFF38BDF8)
-          : const Color(0xFFF59E0B),
-    );
-    controller.setDynamicAccentColor(accent);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (controller.currentTrack?.id != track.id) return;
+      final accent = controller.activeAccentColor(
+        controller.themePreset == PlayerThemePreset.metrolist
+            ? const Color(0xFF38BDF8)
+            : const Color(0xFFF59E0B),
+      );
+      controller.setDynamicAccentColor(accent);
+    });
   });
 
   runApp(
@@ -1142,6 +1251,13 @@ Future<void> main() async {
   // Defer heavy I/O, AudioService registration, queue restore, lyrics fetch,
   // and directory scanning until after the first frame so Android does not
   // skip frames on the main thread during cold start.
+  coordinator.queue.changes.listen((snap) {
+    final idx = snap.currentIndex;
+    if (idx < 0 || idx + 1 >= snap.tracks.length) return;
+    final upcoming = snap.tracks.skip(idx + 1).take(2).toList(growable: false);
+    if (upcoming.isEmpty) return;
+    unawaited(audioPreloadCache.preloadUpcoming(upcoming, maxTracks: 2));
+  });
   unawaited(
     _initializeBackground(
       coordinator: coordinator,
@@ -1286,8 +1402,19 @@ Future<void> _initializeBackground({
     if (savedAiState != null) {
       controller.restoreAiState(savedAiState);
     }
+    unawaited(controller.warmStartAiFromHistory());
   } catch (error) {
     debugPrint('AI state restore skipped: $error');
+  }
+  if (!kIsFdroidBuild) {
+    if (Platform.isAndroid) {
+      unawaited(
+        _mediaScannerChannel
+            .invokeMethod<void>('ensureUpdateNotificationChannel')
+            .catchError((Object _) {}),
+      );
+    }
+    unawaited(controller.checkForUpdates());
   }
   try {
     final savedCreds = await credentialStore.loadOpenSubsonic();

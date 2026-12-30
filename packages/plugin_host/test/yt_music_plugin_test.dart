@@ -415,5 +415,118 @@ void main() {
         'https://lh3.googleusercontent.com/ar-large=w544-h544',
       );
     });
+
+    test(
+      'fetchRadioTracks calls Innertube /youtubei/v1/next with RDAMVM<videoId>',
+      () async {
+        String? seenPlaylistId;
+        String? seenVideoId;
+        final mockClient = MockClient((request) async {
+          if (request.url.path.contains('/youtubei/v1/next')) {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            seenVideoId = body['videoId'] as String?;
+            seenPlaylistId = body['playlistId'] as String?;
+            return http.Response(
+              jsonEncode({
+                'contents': {
+                  'singleColumnMusicWatchNextResultsRenderer': {
+                    'tabbedRenderer': {
+                      'watchNextTabbedResultsRenderer': {
+                        'tabs': [
+                          {
+                            'tabRenderer': {
+                              'content': {
+                                'musicQueueRenderer': {
+                                  'content': {
+                                    'playlistPanelRenderer': {
+                                      'contents': [
+                                        {
+                                          'playlistPanelVideoRenderer': {
+                                            'videoId': 'seedVid1234',
+                                            'title': {
+                                              'runs': [
+                                                {'text': 'Seed Song'},
+                                              ],
+                                            },
+                                            'longBylineText': {
+                                              'runs': [
+                                                {'text': 'Seed Artist'},
+                                              ],
+                                            },
+                                          },
+                                        },
+                                        {
+                                          'playlistPanelVideoRenderer': {
+                                            'videoId': 'nextVid5678',
+                                            'title': {
+                                              'runs': [
+                                                {'text': 'Midnight Echo'},
+                                              ],
+                                            },
+                                            'longBylineText': {
+                                              'runs': [
+                                                {'text': 'Timecop1983'},
+                                                {'text': ' • '},
+                                                {'text': 'Night Drive'},
+                                                {'text': ' • '},
+                                                {'text': '3:45'},
+                                              ],
+                                            },
+                                            'thumbnail': {
+                                              'thumbnails': [
+                                                {
+                                                  'url': 'https://lh3.googleusercontent.com/echo.jpg',
+                                                  'width': 544,
+                                                },
+                                              ],
+                                            },
+                                          },
+                                        },
+                                      ],
+                                    },
+                                  },
+                                },
+                              },
+                            },
+                          },
+                        ],
+                      },
+                    },
+                  },
+                },
+              }),
+              200,
+              headers: const {
+                'content-type': 'application/json; charset=utf-8',
+              },
+            );
+          }
+          return http.Response('{}', 404);
+        });
+
+        final plugin = YtMusicPlugin(
+          httpClient: AllowlistedHttpClient(
+            allowedDomains: const {'music.youtube.com'},
+            inner: mockClient,
+          ),
+        );
+
+        final tracks = await plugin.fetchRadioTracks(
+          const Track(
+            id: 'seedVid1234',
+            sourceId: 'ytmusic',
+            title: 'Seed Song',
+            artist: 'Seed Artist',
+          ),
+        );
+        expect(seenVideoId, 'seedVid1234');
+        expect(seenPlaylistId, 'RDAMVMseedVid1234');
+        expect(tracks.length, 1);
+        expect(tracks.single.id, 'nextVid5678');
+        expect(tracks.single.title, 'Midnight Echo');
+        expect(tracks.single.artist, 'Timecop1983');
+        expect(tracks.single.duration, const Duration(minutes: 3, seconds: 45));
+      },
+    );
   });
 }

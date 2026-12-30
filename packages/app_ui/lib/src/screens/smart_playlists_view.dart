@@ -182,18 +182,20 @@ class _SmartPlaylistsViewState extends State<SmartPlaylistsView> {
                 ),
               )
             else
-              FTileGroup(
-                children: [
-                  for (final t in matches)
-                    FTile(
-                      title: Text(t.title),
-                      subtitle: Text(
-                        t.artist,
-                        style: TextStyle(color: colors.mutedForeground),
+              RepaintBoundary(
+                child: FTileGroup(
+                  children: [
+                    for (final t in matches)
+                      FTile(
+                        title: Text(t.title),
+                        subtitle: Text(
+                          t.artist,
+                          style: TextStyle(color: colors.mutedForeground),
+                        ),
+                        onPress: () => widget.controller.playTrack(t),
                       ),
-                      onPress: () => widget.controller.playTrack(t),
-                    ),
-                ],
+                  ],
+                ),
               ),
           ],
         ],

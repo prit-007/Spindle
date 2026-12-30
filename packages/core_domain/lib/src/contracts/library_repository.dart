@@ -17,6 +17,14 @@ abstract interface class LibraryRepository {
 
   /// Updates only the duration for [trackId]. No-op when the track is missing.
   Future<void> updateTrackDuration(String trackId, Duration duration);
+
+  /// Persists extracted palette colors for [trackId] so artwork does not need
+  /// to be re-analyzed on future sessions.
+  Future<void> updateTrackPalette(
+    String trackId,
+    int dominantColor, {
+    int? secondaryColor,
+  });
 }
 
 /// Persistence boundary for cached lyrics.

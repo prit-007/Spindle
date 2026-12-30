@@ -27,6 +27,7 @@ class CinemaLyricStage extends StatelessWidget {
     this.fontSize = 26.0,
     this.goldenLineIndex,
     this.onToggleGoldenLine,
+    this.onCreateLyricPosterCard,
     super.key,
   });
 
@@ -41,6 +42,7 @@ class CinemaLyricStage extends StatelessWidget {
   final double fontSize;
   final int? goldenLineIndex;
   final ValueChanged<int>? onToggleGoldenLine;
+  final ValueChanged<int>? onCreateLyricPosterCard;
 
   static const Duration _bridgeThreshold = Duration(milliseconds: 3500);
   static const Color _goldenUnderlineColor = Color(0xFFE9C46A);
@@ -199,11 +201,13 @@ class CinemaLyricStage extends StatelessWidget {
 
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onLongPress: onToggleGoldenLine == null
+          onLongPress:
+              (onToggleGoldenLine == null && onCreateLyricPosterCard == null)
               ? null
               : () {
                   HapticFeedback.selectionClick();
-                  onToggleGoldenLine!(activeIdx);
+                  onToggleGoldenLine?.call(activeIdx);
+                  onCreateLyricPosterCard?.call(activeIdx);
                 },
           child: Column(
             mainAxisSize: MainAxisSize.min,

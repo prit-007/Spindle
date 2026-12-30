@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/screens/artist_view.dart';
 import 'package:app_ui/src/widgets/audio_equalizer_bars.dart';
+import 'package:app_ui/src/widgets/studio_page_route.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/services.dart';
@@ -172,7 +173,7 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
     final colors = context.theme.colors;
 
     return ListenableBuilder(
-      listenable: widget.controller,
+      listenable: widget.controller.queueListenable,
       builder: (context, _) {
         final snapshot = widget.controller.queue;
         final tracks = snapshot.tracks;
@@ -245,6 +246,26 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                         ],
                       ),
                     ),
+                    FButton.icon(
+                      key: const Key('queue_save_as_playlist_btn'),
+                      variant: FButtonVariant.ghost,
+                      size: FButtonSizeVariant.xs,
+                      onPress: tracks.isEmpty
+                          ? null
+                          : () async {
+                              HapticFeedback.selectionClick();
+                              final seedTitle =
+                                  currentTrack?.title ?? tracks.first.title;
+                              final created = await widget.controller
+                                  .createPlaylist('Queue • $seedTitle');
+                              await widget.controller.addTracksToPlaylist(
+                                created.id,
+                                tracks,
+                              );
+                            },
+                      child: const Icon(FLucideIcons.listPlus, size: 16),
+                    ),
+                    const SizedBox(width: 4),
                     FButton.icon(
                       key: const Key('queue_lock_button'),
                       variant: widget.controller.isQueueLocked
@@ -1008,13 +1029,9 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                                                       );
                                                   unawaited(
                                                     nav.push(
-                                                      PageRouteBuilder<void>(
-                                                        pageBuilder:
-                                                            (
-                                                              _,
-                                                              _,
-                                                              _,
-                                                            ) => ArtistView(
+                                                      StudioPageRoute<void>(
+                                                        builder: (_) =>
+                                                            ArtistView(
                                                               artistName:
                                                                   primaryArtist,
                                                               tracks:
@@ -1026,17 +1043,6 @@ class _UpNextQueueSheetState extends State<_UpNextQueueSheet> {
                                                                   .controller,
                                                               onOpenAlbum: widget
                                                                   .onOpenAlbum,
-                                                            ),
-                                                        transitionsBuilder:
-                                                            (
-                                                              _,
-                                                              animation,
-                                                              _,
-                                                              child,
-                                                            ) => FadeTransition(
-                                                              opacity:
-                                                                  animation,
-                                                              child: child,
                                                             ),
                                                       ),
                                                     ),

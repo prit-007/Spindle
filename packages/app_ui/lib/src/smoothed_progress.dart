@@ -64,8 +64,24 @@ class SmoothedProgress extends ValueNotifier<Duration> {
     return step.clamp(50, 500);
   }
 
+  /// Display-latency presentation lead added while playing so word-level
+  /// karaoke highlights land visually on the beat.
+  static const Duration presentationLead = Duration(milliseconds: 24);
+
   /// Whether the internal ticker is currently driving interpolation.
   bool get isAnimating => _ticker.isActive;
+
+  /// Current position compensated for display latency while playing.
+  Duration get compensatedPosition {
+    if (!_isPlaying) return value;
+    final safeSpeed = (!_speed.isFinite || _speed < 0.02) ? 1.0 : _speed;
+    final leadMs = (presentationLead.inMilliseconds * safeSpeed).round();
+    final compensated = value + Duration(milliseconds: leadMs);
+    if (_duration > Duration.zero && compensated > _duration) {
+      return _duration;
+    }
+    return compensated < Duration.zero ? Duration.zero : compensated;
+  }
 
   /// Re-anchors interpolation to a fresh engine [position].
   ///

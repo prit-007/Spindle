@@ -38,6 +38,14 @@ class KaraokeLyricLine extends StatelessWidget {
     r'[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]',
   );
 
+  @visibleForTesting
+  static int get debugLayoutCount => _WordGradientPainter._layoutCount;
+
+  @visibleForTesting
+  static void debugResetLayoutCache() {
+    _WordGradientPainter.resetCache();
+  }
+
   String _primaryText() {
     switch (displayMode) {
       case LyricsDisplayMode.original:
@@ -84,29 +92,26 @@ class KaraokeLyricLine extends StatelessWidget {
 
     Widget content;
     if (showWordSync) {
-      content = ValueListenableBuilder<Duration>(
-        valueListenable: positionListenable,
-        builder: (context, pos, _) {
-          return Wrap(
-            spacing: 0,
-            runSpacing: 2,
-            children: [
-              for (var i = 0; i < line.words.length; i++)
-                _WordSweepSpan(
-                  word: line.words[i],
-                  displayText:
-                      (i < line.words.length - 1 &&
-                          !line.words[i].text.endsWith(' '))
-                      ? '${line.words[i].text} '
-                      : line.words[i].text,
-                  position: pos,
-                  fontSize: fontSize,
-                  brightColor: colors.foreground,
-                  accentColor: colors.primary,
-                ),
-            ],
-          );
-        },
+      content = RepaintBoundary(
+        child: Wrap(
+          spacing: 0,
+          runSpacing: 2,
+          children: [
+            for (var i = 0; i < line.words.length; i++)
+              _WordSweepSpan(
+                word: line.words[i],
+                displayText:
+                    (i < line.words.length - 1 &&
+                        !line.words[i].text.endsWith(' '))
+                    ? '${line.words[i].text} '
+                    : line.words[i].text,
+                positionListenable: positionListenable,
+                fontSize: fontSize,
+                brightColor: colors.foreground,
+                accentColor: colors.primary,
+              ),
+          ],
+        ),
       );
     } else {
       content = Text(
@@ -179,7 +184,7 @@ class _WordSweepSpan extends StatelessWidget {
   const _WordSweepSpan({
     required this.word,
     required this.displayText,
-    required this.position,
+    required this.positionListenable,
     required this.fontSize,
     required this.brightColor,
     required this.accentColor,
@@ -187,38 +192,31 @@ class _WordSweepSpan extends StatelessWidget {
 
   final LyricWord word;
   final String displayText;
-  final Duration position;
+  final ValueListenable<Duration> positionListenable;
   final double fontSize;
   final Color brightColor;
   final Color accentColor;
 
   @override
   Widget build(BuildContext context) {
-    final startMs = word.start.inMilliseconds;
-    final endMs = math.max(startMs + 1, word.end.inMilliseconds);
-    final posMs = position.inMilliseconds;
-    final p = ((posMs - startMs) / (endMs - startMs)).clamp(0.0, 1.0);
-    final isCurrentlySweeping = p > 0.0 && p < 1.0;
-
-    return Transform.translate(
-      offset: Offset(0, isCurrentlySweeping ? -1.5 : 0.0),
-      child: CustomPaint(
-        painter: _WordGradientPainter(
-          text: displayText,
-          progress: p,
+    return CustomPaint(
+      painter: _WordGradientPainter(
+        text: displayText,
+        word: word,
+        positionListenable: positionListenable,
+        fontSize: fontSize,
+        brightColor: brightColor,
+        accentColor: accentColor,
+        mutedColor: brightColor.withValues(alpha: 0.36),
+      ),
+      child: Text(
+        displayText,
+        style: TextStyle(
           fontSize: fontSize,
-          brightColor: p >= 1.0 ? brightColor : accentColor,
-          mutedColor: brightColor.withValues(alpha: 0.36),
-        ),
-        child: Text(
-          displayText,
-          style: TextStyle(
-            fontSize: fontSize,
-            fontWeight: FontWeight.w800,
-            height: 1.32,
-            // Transparent placeholder sizes layout identically to CustomPaint.
-            color: const Color(0x00000000),
-          ),
+          fontWeight: FontWeight.w800,
+          height: 1.32,
+          // Transparent placeholder sizes layout identically to CustomPaint.
+          color: const Color(0x00000000),
         ),
       ),
     );
@@ -226,46 +224,111 @@ class _WordSweepSpan extends StatelessWidget {
 }
 
 class _WordGradientPainter extends CustomPainter {
-  const _WordGradientPainter({
+  _WordGradientPainter({
     required this.text,
-    required this.progress,
+    required this.word,
+    required this.positionListenable,
     required this.fontSize,
     required this.brightColor,
+    required this.accentColor,
     required this.mutedColor,
-  });
+  }) : super(repaint: positionListenable);
 
   final String text;
-  final double progress;
+  final LyricWord word;
+  final ValueListenable<Duration> positionListenable;
   final double fontSize;
   final Color brightColor;
+  final Color accentColor;
   final Color mutedColor;
+
+  static const int _maxCacheEntries = 512;
+  static final Map<String, TextPainter> _painterCache = <String, TextPainter>{};
+  static int _layoutCount = 0;
+
+  static void resetCache() {
+    for (final p in _painterCache.values) {
+      p.dispose();
+    }
+    _painterCache.clear();
+    _layoutCount = 0;
+  }
+
+  static TextPainter _cachedPainter(String text, double fontSize, Color color) {
+    final key =
+        '$text\u0000${fontSize.toStringAsFixed(2)}\u0000${color.toARGB32()}';
+    final existing = _painterCache.remove(key);
+    if (existing != null) {
+      _painterCache[key] = existing;
+      return existing;
+    }
+    if (_painterCache.length >= _maxCacheEntries) {
+      final oldestKey = _painterCache.keys.first;
+      _painterCache.remove(oldestKey)?.dispose();
+    }
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          fontSize: fontSize,
+          fontWeight: FontWeight.w800,
+          height: 1.32,
+          color: color,
+        ),
+      ),
+      maxLines: 1,
+      textDirection: TextDirection.ltr,
+    )..layout();
+    _layoutCount++;
+    _painterCache[key] = painter;
+    return painter;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.width <= 0 || size.height <= 0) return;
-    final style = TextStyle(
-      fontSize: fontSize,
-      fontWeight: FontWeight.w800,
-      height: 1.32,
-      foreground: Paint()
-        ..shader = LinearGradient(
-          colors: [brightColor, brightColor, mutedColor, mutedColor],
-          stops: [0.0, progress, progress, 1.0],
-        ).createShader(Rect.fromLTWH(0, 0, size.width, size.height)),
-    );
-    final painter = TextPainter(
-      text: TextSpan(text: text, style: style),
-      maxLines: 1,
-      textDirection: TextDirection.ltr,
-    )..layout();
-    painter.paint(canvas, Offset.zero);
+    final startMs = word.start.inMilliseconds;
+    final endMs = math.max(startMs + 1, word.end.inMilliseconds);
+    final posMs = positionListenable.value.inMilliseconds;
+    final progress = ((posMs - startMs) / (endMs - startMs)).clamp(0.0, 1.0);
+    final isCurrentlySweeping = progress > 0.0 && progress < 1.0;
+
+    if (progress <= 0.0) {
+      _cachedPainter(text, fontSize, mutedColor).paint(canvas, Offset.zero);
+      return;
+    }
+    if (progress >= 1.0) {
+      _cachedPainter(text, fontSize, brightColor).paint(canvas, Offset.zero);
+      return;
+    }
+
+    final splitX = size.width * progress;
+    canvas.save();
+    if (isCurrentlySweeping) {
+      canvas.translate(0, -1.5);
+    }
+
+    // Paint muted right-hand portion using cached TextPainter.
+    canvas.save();
+    canvas.clipRect(Rect.fromLTRB(splitX, -2, size.width, size.height + 4));
+    _cachedPainter(text, fontSize, mutedColor).paint(canvas, Offset.zero);
+    canvas.restore();
+
+    // Paint active left-hand portion using cached TextPainter.
+    canvas.save();
+    canvas.clipRect(Rect.fromLTRB(0, -2, splitX, size.height + 4));
+    _cachedPainter(text, fontSize, accentColor).paint(canvas, Offset.zero);
+    canvas.restore();
+
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(covariant _WordGradientPainter oldDelegate) =>
-      oldDelegate.progress != progress ||
+      oldDelegate.word != word ||
       oldDelegate.text != text ||
       oldDelegate.fontSize != fontSize ||
       oldDelegate.brightColor != brightColor ||
+      oldDelegate.accentColor != accentColor ||
       oldDelegate.mutedColor != mutedColor;
 }

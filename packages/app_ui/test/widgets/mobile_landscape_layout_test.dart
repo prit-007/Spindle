@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart' show MaterialApp;
 
 import 'package:app_ui/app_ui.dart';
 import 'package:app_ui/src/screens/home_view.dart';
-import 'package:app_ui/src/shell/adaptive_shell.dart';
 
 Widget _wrapLandscape(
   Widget child, {

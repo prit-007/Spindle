@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:developer' as developer;
+import 'dart:math' as math;
 
 import 'package:core_domain/core_domain.dart';
 
@@ -211,13 +212,16 @@ final class MpvAudioEngine implements AudioEngine {
       return;
     }
     final nextIndex = _queueIndex + 1;
-    final canCrossfade =
-        gaplessEnabled &&
-        _crossfadeDuration > Duration.zero &&
-        _deckB != null &&
-        _standbyPreparedIndex == nextIndex;
-    if (canCrossfade) {
-      await _crossfadeToStandby();
+    final canSwapStandby =
+        gaplessEnabled && _deckB != null && _standbyPreparedIndex == nextIndex;
+    if (canSwapStandby) {
+      if (_crossfadeDuration > Duration.zero) {
+        await _crossfadeToStandby();
+      } else {
+        await _activeDeck.pause();
+        _activeIsA = !_activeIsA;
+        await _activeDeck.setVolume(100);
+      }
       _queueIndex = nextIndex;
       _standbyPreparedIndex = null;
     } else {
@@ -341,14 +345,10 @@ final class MpvAudioEngine implements AudioEngine {
     return created;
   }
 
-  /// Warms up the standby deck once the active track enters the crossfade
-  /// window. No-op when crossfade is disabled, the queue has no next track,
-  /// or the next track is already preloaded.
+  /// Warms up the standby deck once the active track enters the warmup
+  /// window (15s when crossfade is 0s, or `crossfade + 5s` when enabled).
   Future<void> _maybePrepareStandby() async {
-    if (!gaplessEnabled ||
-        _crossfadeDuration <= Duration.zero ||
-        _preparingStandby ||
-        _crossfadeTimer != null) {
+    if (!gaplessEnabled || _preparingStandby || _crossfadeTimer != null) {
       return;
     }
     final nextIndex = _queueIndex + 1;
@@ -360,13 +360,16 @@ final class MpvAudioEngine implements AudioEngine {
     }
 
     // Wait until the decoder reports a duration; before that the remaining
-    // time is unknown, so preloading would eagerly create a second AudioTrack.
+    // time is unknown, so preloading would eagerly create a second player.
     final duration = _current.duration;
     if (duration <= Duration.zero) {
       return;
     }
     final remaining = duration - _current.position;
-    if (remaining > _crossfadeDuration + _crossfadeWarmupWindow) {
+    final warmupWindow = _crossfadeDuration > Duration.zero
+        ? _crossfadeDuration + _crossfadeWarmupWindow
+        : const Duration(seconds: 15);
+    if (remaining > warmupWindow) {
       return;
     }
 
@@ -381,18 +384,90 @@ final class MpvAudioEngine implements AudioEngine {
     }
   }
 
+  @override
+  Future<void> prepareNextSource(AudioSourceItem item) async {
+    if (!gaplessEnabled || _preparingStandby) return;
+    final nextIndex = _queueIndex + 1;
+    if (nextIndex < 0 || nextIndex >= _queue.length) return;
+    if (_queue[nextIndex].trackId != item.trackId) return;
+
+    final updated = List<AudioSourceItem>.of(_queue);
+    updated[nextIndex] = item;
+    _queue = List<AudioSourceItem>.unmodifiable(updated);
+    if (_standbyPreparedIndex == nextIndex) return;
+
+    _preparingStandby = true;
+    try {
+      final standby = await _ensureStandbyDeck();
+      await standby.openItemAtomic(item, play: false);
+      await standby.setVolume(0);
+      _standbyPreparedIndex = nextIndex;
+    } finally {
+      _preparingStandby = false;
+    }
+  }
+
+  /// Equal-power (sin/cos) volume pair in percent for [progress] in `[0, 1]`.
+  static ({double active, double standby}) equalPowerVolumes(double progress) {
+    final p = progress.clamp(0.0, 1.0);
+    final angle = p * math.pi * 0.5;
+    return (
+      active: (100.0 * math.cos(angle)).clamp(0.0, 100.0),
+      standby: (100.0 * math.sin(angle)).clamp(0.0, 100.0),
+    );
+  }
+
+  /// Scales [base] crossfade duration by BPM compatibility between [currentBpm]
+  /// and [nextBpm] (matching tempos blend longer; clashing tempos shorten).
+  static Duration bpmAwareCrossfadeDuration({
+    required Duration base,
+    double? currentBpm,
+    double? nextBpm,
+  }) {
+    if (base <= Duration.zero ||
+        currentBpm == null ||
+        nextBpm == null ||
+        currentBpm <= 0 ||
+        nextBpm <= 0) {
+      return base;
+    }
+    final ratio1 =
+        math.min(currentBpm, nextBpm) / math.max(currentBpm, nextBpm);
+    final ratioHalf =
+        math.min(currentBpm * 2, nextBpm) / math.max(currentBpm * 2, nextBpm);
+    final ratioDouble =
+        math.min(currentBpm, nextBpm * 2) / math.max(currentBpm, nextBpm * 2);
+    final compat = math.max(ratio1, math.max(ratioHalf, ratioDouble));
+
+    final scale = compat >= 0.90
+        ? 1.25
+        : compat < 0.78
+        ? 0.55
+        : 1.0;
+    final scaledMs = (base.inMilliseconds * scale).round().clamp(100, 12000);
+    return Duration(milliseconds: scaledMs);
+  }
+
   // ------------------------------------------------------------------------
   // Gapless crossfade
   // ------------------------------------------------------------------------
 
-  /// Crossfade from the active deck to the standby deck over
-  /// [_crossfadeDuration].
-  ///
-  /// Returns a [Future] that completes when the crossfade finishes and the
-  /// decks have swapped roles.
+  /// Crossfade from the active deck to the standby deck over the BPM-aware
+  /// effective crossfade duration.
   Future<void> _crossfadeToStandby() async {
     const steps = 20;
-    final totalMs = _crossfadeDuration.inMilliseconds;
+    final currentItem = (_queueIndex >= 0 && _queueIndex < _queue.length)
+        ? _queue[_queueIndex]
+        : null;
+    final nextItem = (_queueIndex + 1 >= 0 && _queueIndex + 1 < _queue.length)
+        ? _queue[_queueIndex + 1]
+        : null;
+    final effective = bpmAwareCrossfadeDuration(
+      base: _crossfadeDuration,
+      currentBpm: currentItem?.bpm,
+      nextBpm: nextItem?.bpm,
+    );
+    final totalMs = effective.inMilliseconds;
     final stepDuration = totalMs <= 0
         ? 1
         : (totalMs / steps).round().clamp(1, totalMs);
@@ -419,11 +494,10 @@ final class MpvAudioEngine implements AudioEngine {
   }
 
   void _applyCrossfadeVolumes() {
-    final activeVol = (100 * (1.0 - _crossfadeProgress)).clamp(0.0, 100.0);
-    final standbyVol = (100 * _crossfadeProgress).clamp(0.0, 100.0);
+    final vols = equalPowerVolumes(_crossfadeProgress);
     // Fire-and-forget volume updates; the crossfade timer drives the ramp.
-    unawaited(_activeDeck.setVolume(activeVol));
-    unawaited(_standbyDeck.setVolume(standbyVol));
+    unawaited(_activeDeck.setVolume(vols.active));
+    unawaited(_standbyDeck.setVolume(vols.standby));
   }
 
   void _completeCrossfade() {

@@ -85,6 +85,9 @@ final class _FakeEngine implements AudioEngine {
   Future<void> setVolume(double volume) async {}
 
   @override
+  Future<void> prepareNextSource(AudioSourceItem item) async {}
+
+  @override
   Future<void> dispose() => _states.close();
 }
 
@@ -113,6 +116,13 @@ final class _FakeLibraryRepo implements LibraryRepository {
 
   @override
   Future<void> updateTrackDuration(String trackId, Duration duration) async {}
+
+  @override
+  Future<void> updateTrackPalette(
+    String trackId,
+    int dominantColor, {
+    int? secondaryColor,
+  }) async {}
 
   @override
   Future<List<Track>> search(String query, {int limit = 50}) async {

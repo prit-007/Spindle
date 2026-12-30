@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:core_domain/core_domain.dart';
 
@@ -16,6 +17,7 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     String instanceBaseUrl = defaultInstanceUrl,
     List<String>? fallbackInstanceUrls,
     AllowlistedHttpClient? httpClient,
+    this.cipherCacheFile,
   }) : _baseUri = Uri.parse(instanceBaseUrl),
        _mirrorUris = _buildMirrorUris(
          instanceBaseUrl,
@@ -40,6 +42,8 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
 
   static const String _innertubeSearchUrl =
       'https://music.youtube.com/youtubei/v1/search?prettyPrint=false';
+  static const String _innertubeNextUrl =
+      'https://music.youtube.com/youtubei/v1/next?prettyPrint=false';
   static const String _innertubePlayerUrl =
       'https://www.youtube.com/youtubei/v1/player?prettyPrint=false';
   static const String _songsSearchParams = 'EgWKAQIIAWoKEAMQBBAJEAoQBQ==';
@@ -71,8 +75,10 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
   final Uri _baseUri;
   final List<Uri> _mirrorUris;
   final AllowlistedHttpClient _http;
+  final File? cipherCacheFile;
   late final YouTubeCipherSolver _cipherSolver = YouTubeCipherSolver(
     httpClient: _http,
+    cacheFile: cipherCacheFile,
   );
 
   @override
@@ -102,6 +108,174 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
       ),
     ],
   );
+
+  /// Fetches true YTM Radio / Up Next tracks via `/youtubei/v1/next` using
+  /// `playlistId = RDAMVM<videoId>`.
+  ///
+  /// When [seed] is a local track without a YouTube videoId, resolves its YTM
+  /// match once via [searchTracks] before seeding `RDAMVM`.
+  Future<List<Track>> fetchRadioTracks(Track seed, {int limit = 20}) async {
+    if (!_http.isHostAllowed('music.youtube.com') || limit <= 0) {
+      return const [];
+    }
+    var seedVideoId =
+        (seed.sourceId == 'ytmusic' ||
+            seed.sourceId == 'yt_music' ||
+            RegExp(r'^[a-zA-Z0-9_-]{11}$').hasMatch(seed.id))
+        ? seed.id
+        : null;
+    if (seedVideoId == null) {
+      final q = '${seed.artist} ${seed.title}'.trim();
+      if (q.isEmpty) return const [];
+      final matches = await searchTracks(q, limit: 1);
+      if (matches.isEmpty) return const [];
+      seedVideoId = matches.first.id;
+    }
+
+    try {
+      final response = await _http.post(
+        Uri.parse(_innertubeNextUrl),
+        headers: const {
+          'Content-Type': 'application/json',
+          'Origin': 'https://music.youtube.com',
+          'Referer': 'https://music.youtube.com/',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        },
+        body: jsonEncode({
+          'context': {
+            'client': {
+              'clientName': 'WEB_REMIX',
+              'clientVersion': '1.20241218.01.00',
+              'hl': 'en',
+              'gl': 'US',
+            },
+          },
+          'videoId': seedVideoId,
+          'playlistId': 'RDAMVM$seedVideoId',
+          'isAudioOnly': true,
+        }),
+      );
+      if (response.statusCode != 200) return const [];
+      final decoded = jsonDecode(response.body);
+      final renderers = <Map<String, dynamic>>[];
+      _collectPanelVideoRenderers(decoded, renderers);
+      final out = <Track>[];
+      final seen = <String>{seedVideoId};
+      for (final r in renderers) {
+        if (out.length >= limit) break;
+        final track = _panelVideoToTrack(r);
+        if (track == null || !seen.add(track.id)) continue;
+        out.add(track);
+      }
+      return out;
+    } on Exception {
+      return const [];
+    }
+  }
+
+  static void _collectPanelVideoRenderers(
+    dynamic node,
+    List<Map<String, dynamic>> out,
+  ) {
+    if (node is Map<String, dynamic>) {
+      final renderer = node['playlistPanelVideoRenderer'];
+      if (renderer is Map<String, dynamic>) {
+        out.add(renderer);
+        return;
+      }
+      for (final value in node.values) {
+        _collectPanelVideoRenderers(value, out);
+      }
+    } else if (node is List<dynamic>) {
+      for (final item in node) {
+        _collectPanelVideoRenderers(item, out);
+      }
+    }
+  }
+
+  static Track? _panelVideoToTrack(Map<String, dynamic> r) {
+    final videoId = r['videoId']?.toString().trim();
+    if (videoId == null || videoId.isEmpty) return null;
+    final title = _runsText(r['title']);
+    if (title == null || title.isEmpty) return null;
+
+    final bylineRuns =
+        (r['longBylineText'] as Map<String, dynamic>?)?['runs']
+            as List<dynamic>? ??
+        (r['shortBylineText'] as Map<String, dynamic>?)?['runs']
+            as List<dynamic>? ??
+        const <dynamic>[];
+    final parts = <String>[];
+    for (final run in bylineRuns) {
+      if (run is! Map<String, dynamic>) continue;
+      final t = run['text']?.toString().trim() ?? '';
+      if (t.isNotEmpty && t != '•' && t != '·') {
+        parts.add(t);
+      }
+    }
+    final artist = parts.isNotEmpty ? parts.first : 'YouTube Music';
+    String? album;
+    var duration = Duration.zero;
+    for (var i = 1; i < parts.length; i++) {
+      final parsedDur = _parseDurationText(parts[i]);
+      if (parsedDur > Duration.zero) {
+        duration = parsedDur;
+      } else {
+        album ??= parts[i];
+      }
+    }
+    if (duration == Duration.zero) {
+      final lenText = _runsText(r['lengthText']);
+      if (lenText != null) {
+        duration = _parseDurationText(lenText);
+      }
+    }
+    final thumbs =
+        (r['thumbnail'] as Map<String, dynamic>?)?['thumbnails']
+            as List<dynamic>?;
+    final thumbUrl = (thumbs?.lastOrNull as Map<String, dynamic>?)?['url']
+        ?.toString();
+    return Track(
+      id: videoId,
+      sourceId: 'ytmusic',
+      title: title,
+      artist: artist,
+      album: album,
+      duration: duration,
+      artworkUri: thumbUrl == null ? null : Uri.tryParse(thumbUrl),
+    );
+  }
+
+  static String? _runsText(dynamic node) {
+    if (node is! Map<String, dynamic>) return null;
+    final runs = node['runs'] as List<dynamic>?;
+    if (runs == null || runs.isEmpty) {
+      return node['simpleText']?.toString().trim();
+    }
+    final buffer = StringBuffer();
+    for (final run in runs) {
+      if (run is Map<String, dynamic>) {
+        buffer.write(run['text']?.toString() ?? '');
+      }
+    }
+    final text = buffer.toString().trim();
+    return text.isEmpty ? null : text;
+  }
+
+  static Duration _parseDurationText(String raw) {
+    final segments = raw.trim().split(':');
+    if (segments.length < 2 || segments.length > 3) return Duration.zero;
+    final nums = <int>[];
+    for (final s in segments) {
+      final v = int.tryParse(s);
+      if (v == null || v < 0) return Duration.zero;
+      nums.add(v);
+    }
+    if (nums.length == 2) {
+      return Duration(minutes: nums[0], seconds: nums[1]);
+    }
+    return Duration(hours: nums[0], minutes: nums[1], seconds: nums[2]);
+  }
 
   @override
   Future<List<Track>> searchTracks(String query, {int limit = 25}) async {

@@ -63,6 +63,8 @@ dev_dependencies:
 # The following section is specific to Flutter packages.
 flutter:
   uses-material-design: true
+  shaders:
+    - shaders/ambient_mesh.frag
   assets:
     - assets/fonts/licenses/
   fonts:

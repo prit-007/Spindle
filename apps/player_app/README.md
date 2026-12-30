@@ -1,17 +1,35 @@
-# player_app
+# Spindle Shell (`apps/player_app`)
 
-A new Flutter project.
+Platform entrypoint, dependency bootstrap, native bridges, and release packaging for **Spindle**.
 
-## Getting Started
+## Bootstrap Responsibilities (`lib/bootstrap.dart`)
 
-This project is a starting point for a Flutter application.
+- Initializes Drift SQLite (`AppDatabase`), Rust FFI (`audio_indexer`, `mornye_js`), `libmpv` (`MpvAudioEngine`), and `audio_service` / MPRIS / SMTC (`PlatformMediaBridge`).
+- Hydrates persisted queue, playback DSP, personal archive metadata, AI trainer weights, and library folders off the UI isolate (`_initializeBackground`).
+- Wires `AudioPreloadCache` (Wi-Fi-gated background preloading of the next 2 remote tracks + zero-redownload promotion in `onDownloadTrack`).
+- Wires `GitHubReleasesUpdateRepository` + `MainActivity` / desktop installer hooks when `FDROID=false`.
 
-A few resources to get you started if this is your first Flutter project:
+## Distribution Modes (`standard` vs. `fdroid`)
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+| Mode | Dart Define | Self-Updater & `REQUEST_INSTALL_PACKAGES` |
+| --- | --- | --- |
+| **Standard (GitHub Releases)** | *(default)* `--dart-define=FDROID=false` | Enabled (`GitHubReleasesUpdateRepository`, `UpdatesSettingsPage`, SHA-256 verified APK/desktop download) |
+| **F-Droid (Reproducible)** | `--dart-define=FDROID=true` | Disabled at compile time (`kIsFdroidBuild == true`; zero update network calls or installer intents) |
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Android Build & Signing
+
+```bash
+# Standard split-per-ABI APKs
+flutter build apk --split-per-abi
+
+# F-Droid reproducible build (updater disabled)
+flutter build apk --split-per-abi --dart-define=FDROID=true
+```
+
+Release signing uses environment variables or `android/key.properties` in CI; debug builds fall back to the standard Android debug keystore.
+
+## Desktop Packaging
+
+- **Linux**: `flutter build linux --release` (packaged as AppImage / tarball with bundled `libmpv` + Rust `.so`).
+- **Windows**: `flutter build windows --release` (packaged as ZIP / installer with `libmpv-2.dll` + Rust `.dll`).
+- **macOS**: `flutter build macos --release` (packaged as `.dmg`).

@@ -9,8 +9,10 @@
 //! runtime free of platform assumptions and lets the Flutter/FFI layer supply
 //! the real, policy-checked implementation.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::collections::hash_map::DefaultHasher;
 use std::fmt;
+use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 pub mod capi;
@@ -86,6 +88,7 @@ pub struct MornyeJsEngine {
     _runtime: Runtime,
     context: Context,
     host: Rc<RefCell<HostState>>,
+    loaded_script_hash: Cell<Option<u64>>,
 }
 
 impl MornyeJsEngine {
@@ -123,12 +126,23 @@ impl MornyeJsEngine {
             _runtime: runtime,
             context,
             host,
+            loaded_script_hash: Cell::new(None),
         })
     }
 
     /// Evaluates an extension script. The script is expected to call the global
     /// `registerExtension({...})` exactly once.
+    ///
+    /// Identical scripts are cached by content hash so repeated `load` calls
+    /// skip re-parsing/evaluating the script.
     pub fn load(&self, script: &str) -> Result<(), EngineError> {
+        let mut hasher = DefaultHasher::new();
+        script.hash(&mut hasher);
+        let script_hash = hasher.finish();
+        if self.loaded_script_hash.get() == Some(script_hash) && self.has_extension() {
+            return Ok(());
+        }
+
         let wrapped = format!(
             "(function () {{\n  try {{\n{script}\n  }} catch (error) {{\n    globalThis.__mornye_load_error = String((error && error.message) || error);\n    return;\n  }}\n  globalThis.__mornye_load_error = null;\n}})()"
         );
@@ -147,7 +161,10 @@ impl MornyeJsEngine {
 
         match load_error {
             Some(message) => Err(EngineError::new(message)),
-            None => Ok(()),
+            None => {
+                self.loaded_script_hash.set(Some(script_hash));
+                Ok(())
+            }
         }
     }
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:core_domain/core_domain.dart';
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kBackMouseButton, kForwardMouseButton;
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
@@ -10,19 +11,23 @@ import 'package:forui/forui.dart';
 import 'package:app_ui/src/performance_monitor.dart';
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/screens/album_view.dart';
+import 'package:app_ui/src/screens/artist_view.dart';
 import 'package:app_ui/src/screens/home_view.dart';
 import 'package:app_ui/src/screens/library_view.dart';
-import 'package:app_ui/src/widgets/section_morph_route.dart';
 import 'package:app_ui/src/screens/now_playing_view.dart';
 import 'package:app_ui/src/screens/plugins_view.dart';
 import 'package:app_ui/src/screens/radio_screen.dart';
 import 'package:app_ui/src/screens/search_view.dart';
 import 'package:app_ui/src/screens/settings_view.dart';
+import 'package:app_ui/src/screens/settings_subpages.dart';
+import 'package:app_ui/src/theme/studio_motion.dart';
+import 'package:app_ui/src/widgets/studio_page_route.dart';
 import 'package:app_ui/src/widgets/command_palette_dialog.dart';
 import 'package:app_ui/src/widgets/desktop_inspector.dart';
 import 'package:app_ui/src/widgets/keyboard_shortcuts_overlay.dart';
 import 'package:app_ui/src/widgets/library_folders_dialog.dart';
 import 'package:app_ui/src/widgets/mini_player.dart';
+import 'package:app_ui/src/widgets/player_sheet_container.dart';
 import 'package:app_ui/src/widgets/up_next_queue_sheet.dart';
 import 'package:app_ui/src/window_size_class.dart';
 
@@ -45,7 +50,7 @@ class AdaptiveShell extends StatefulWidget {
 }
 
 class _AdaptiveShellState extends State<AdaptiveShell>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   static const _destinations = <({String label, IconData icon})>[
     (label: 'Home', icon: FLucideIcons.house),
     (label: 'Library', icon: FLucideIcons.libraryBig),
@@ -152,6 +157,7 @@ class _AdaptiveShellState extends State<AdaptiveShell>
   /// Album requested from inside Now Playing, opened once the route's pop
   /// transition has finished so the tab tree is not rebuilt mid-animation.
   ({String title, List<Track> tracks})? _pendingAlbumAfterPop;
+  ({String artistName, List<Track> tracks})? _pendingArtistAfterPop;
 
   /// Whether the screen is wide enough (≥840dp) for the desktop inspector.
   bool _isLargeScreen(BuildContext context) {
@@ -168,6 +174,14 @@ class _AdaptiveShellState extends State<AdaptiveShell>
   /// for the Library, Search, Plugins and Settings trees.
   final Set<int> _visitedTabs = <int>{0};
 
+  late final AnimationController _sheetController;
+  final GlobalKey _miniPlayerKey = GlobalKey();
+  final GlobalKey _shellStackKey = GlobalKey();
+  Rect _collapsedSheetRect = Rect.zero;
+  bool _sheetMounted = false;
+  bool _closingSheet = false;
+  bool _sheetOpenQueueOnInit = false;
+
   late final PerformanceMonitor _performanceMonitor;
   final FocusNode _shellFocusNode = FocusNode();
   final List<FocusNode> _sidebarFocusNodes = List.generate(
@@ -178,6 +192,8 @@ class _AdaptiveShellState extends State<AdaptiveShell>
   @override
   void initState() {
     super.initState();
+    _sheetController = AnimationController(vsync: this, value: 0.0)
+      ..addStatusListener(_onSheetStatusChanged);
     _performanceMonitor = PerformanceMonitor(logger: widget.controller.logger)
       ..addListener(_onPerformanceChanged);
     WidgetsBinding.instance.addObserver(this);
@@ -419,6 +435,9 @@ class _AdaptiveShellState extends State<AdaptiveShell>
     for (final node in _sidebarFocusNodes) {
       node.dispose();
     }
+    _sheetController
+      ..removeStatusListener(_onSheetStatusChanged)
+      ..dispose();
     _inspectorTabNotifier.dispose();
     _performanceMonitor
       ..removeListener(_onPerformanceChanged)
@@ -558,51 +577,139 @@ class _AdaptiveShellState extends State<AdaptiveShell>
     };
   }
 
+  Rect _measureMiniPlayerRect() {
+    final stackBox =
+        _shellStackKey.currentContext?.findRenderObject() as RenderBox?;
+    final miniBox =
+        _miniPlayerKey.currentContext?.findRenderObject() as RenderBox?;
+    if (stackBox != null &&
+        stackBox.hasSize &&
+        miniBox != null &&
+        miniBox.hasSize) {
+      final topLeft = miniBox.localToGlobal(Offset.zero, ancestor: stackBox);
+      return topLeft & miniBox.size;
+    }
+    return Rect.zero;
+  }
+
+  void _onSheetStatusChanged(AnimationStatus status) {
+    if (_closingSheet &&
+        (status == AnimationStatus.completed ||
+            status == AnimationStatus.dismissed) &&
+        _sheetMounted) {
+      _finishNowPlayingClose();
+    }
+  }
+
   Future<void> _openNowPlaying({bool openQueueSheet = false}) async {
-    if (_nowPlayingOpen) return;
+    if (_nowPlayingOpen && !_closingSheet) return;
     HapticFeedback.selectionClick();
     widget.controller.logger.info('Navigation: opened Now Playing');
     widget.controller.setNowPlayingVisible(true);
-    setState(() => _nowPlayingOpen = true);
-    final navigator = Navigator.maybeOf(context);
-    if (navigator == null) return;
-    final route = SectionMorphRoute<void>(
-      reducedMotion: _performanceMonitor.liteMode,
-      destinationBuilder: (_) => NowPlayingView(
-        controller: widget.controller,
-        liteMode: _performanceMonitor.liteMode,
-        openQueueOnInit: openQueueSheet,
-        onOpenAlbum: (albumTitle, tracks) {
-          HapticFeedback.selectionClick();
-          // Open the album only after Now Playing has animated away.
-          _pendingAlbumAfterPop = (title: albumTitle, tracks: tracks);
-          _closeNowPlayingRoute();
-        },
-        onClose: _closeNowPlayingRoute,
-      ),
+    final measuredRect = _measureMiniPlayerRect();
+    setState(() {
+      _collapsedSheetRect = measuredRect;
+      _sheetOpenQueueOnInit = openQueueSheet;
+      _sheetMounted = true;
+      _closingSheet = false;
+      _nowPlayingOpen = true;
+    });
+    final reducedMotion =
+        _performanceMonitor.liteMode ||
+        (mounted && MediaQuery.disableAnimationsOf(context));
+    if (reducedMotion) {
+      _sheetController.value = 1.0;
+      return;
+    }
+    final sim = SpringSimulation(
+      StudioMotion.playerSheetSpring,
+      _sheetController.value,
+      1.0,
+      0.0,
     );
-    await Future.wait<void>([navigator.push(route), route.completed]);
-    if (!mounted) return;
-    _finishNowPlayingClose();
+    await _sheetController.animateWith(sim);
   }
 
-  /// Pops the Now Playing route without touching shell state. Tickers and the
-  /// `IndexedStack` stay gated until the reverse transition completes, so the
-  /// offstage tabs are not rebuilt/re-enabled during the pop animation.
   void _closeNowPlayingRoute() {
-    Navigator.maybeOf(context)?.pop();
+    if ((!_sheetMounted && !_nowPlayingOpen) || _closingSheet) return;
+    _closingSheet = true;
+    final reducedMotion =
+        _performanceMonitor.liteMode ||
+        (mounted && MediaQuery.disableAnimationsOf(context));
+    if (reducedMotion) {
+      _sheetController.value = 0.0;
+      _finishNowPlayingClose();
+      return;
+    }
+    final sim = SpringSimulation(
+      StudioMotion.playerSheetSpring,
+      _sheetController.value,
+      0.0,
+      -1.5,
+    );
+    unawaited(_sheetController.animateWith(sim));
+  }
+
+  void _handleSheetDragUpdate(DragUpdateDetails details) {
+    final stackBox =
+        _shellStackKey.currentContext?.findRenderObject() as RenderBox?;
+    final height = stackBox != null && stackBox.hasSize
+        ? stackBox.size.height
+        : 720.0;
+    if (height <= 0) return;
+    final delta = details.primaryDelta ?? 0.0;
+    _sheetController.value = (_sheetController.value - (delta / height)).clamp(
+      0.0,
+      1.0,
+    );
+  }
+
+  void _handleSheetDragEnd(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0.0;
+    if (velocity > 500 || _sheetController.value < 0.72) {
+      _closeNowPlayingRoute();
+    } else {
+      _closingSheet = false;
+      final sim = SpringSimulation(
+        StudioMotion.playerSheetSpring,
+        _sheetController.value,
+        1.0,
+        (-velocity / 800.0).clamp(-4.0, 4.0),
+      );
+      unawaited(_sheetController.animateWith(sim));
+    }
   }
 
   void _finishNowPlayingClose() {
-    final pending = _pendingAlbumAfterPop;
+    final pendingAlbum = _pendingAlbumAfterPop;
+    final pendingArtist = _pendingArtistAfterPop;
     _pendingAlbumAfterPop = null;
+    _pendingArtistAfterPop = null;
     widget.controller.setNowPlayingVisible(false);
     setState(() {
+      _sheetMounted = false;
+      _closingSheet = false;
+      _sheetOpenQueueOnInit = false;
       _nowPlayingOpen = false;
-      if (pending != null) {
-        _openAlbum = pending;
+      if (pendingAlbum != null) {
+        _openAlbum = pendingAlbum;
       }
     });
+    if (pendingArtist != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Navigator.of(context).push(
+          StudioPageRoute<void>(
+            builder: (_) => ArtistView(
+              controller: widget.controller,
+              artistName: pendingArtist.artistName,
+              tracks: pendingArtist.tracks,
+              onOpenAlbum: _openAlbumView,
+            ),
+          ),
+        );
+      });
+    }
   }
 
   void _setNowPlaying(bool open) {
@@ -702,7 +809,21 @@ class _AdaptiveShellState extends State<AdaptiveShell>
                         i == _index &&
                         _openAlbum == null &&
                         _secondaryRoute == _SecondaryRoute.none,
-                    child: _buildTabRoot(i),
+                    child: AnimatedOpacity(
+                      opacity: i == _index ? 1.0 : 0.0,
+                      duration: disableAnimations
+                          ? Duration.zero
+                          : const Duration(milliseconds: 160),
+                      curve: StudioMotion.fastEffectsCurve,
+                      child: AnimatedScale(
+                        scale: i == _index ? 1.0 : 0.985,
+                        duration: disableAnimations
+                            ? Duration.zero
+                            : const Duration(milliseconds: 160),
+                        curve: StudioMotion.fastEffectsCurve,
+                        child: _buildTabRoot(i),
+                      ),
+                    ),
                   )
                 : const SizedBox.shrink(),
           ),
@@ -715,6 +836,82 @@ class _AdaptiveShellState extends State<AdaptiveShell>
       fit: StackFit.expand,
       children: [
         tabs,
+        ListenableBuilder(
+          listenable: widget.controller.settingsListenable,
+          builder: (context, _) {
+            final rel = widget.controller.availableUpdate;
+            if (!widget.controller.hasUnnotifiedUpdate || rel == null) {
+              return const SizedBox.shrink();
+            }
+            return Positioned(
+              top: 12,
+              right: 16,
+              left: 16,
+              child: SafeArea(
+                bottom: false,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 460),
+                    child: FCard(
+                      key: const Key('in_app_update_banner'),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(FLucideIcons.download, size: 16),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Update available: ${rel.tagName}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            FButton(
+                              key: const Key('in_app_update_view_btn'),
+                              size: FButtonSizeVariant.xs,
+                              mainAxisSize: MainAxisSize.min,
+                              onPress: () {
+                                widget.controller.dismissUpdateNotification();
+                                Navigator.of(context).push(
+                                  StudioPageRoute<void>(
+                                    origin: StudioPageRoute.originFromContext(
+                                      context,
+                                    ),
+                                    builder: (_) => UpdatesSettingsPage(
+                                      controller: widget.controller,
+                                    ),
+                                  ),
+                                );
+                              },
+                              child: const Text('View'),
+                            ),
+                            const SizedBox(width: 4),
+                            FButton.icon(
+                              key: const Key('in_app_update_dismiss_btn'),
+                              variant: FButtonVariant.ghost,
+                              size: FButtonSizeVariant.xs,
+                              onPress:
+                                  widget.controller.dismissUpdateNotification,
+                              child: const Icon(FLucideIcons.x, size: 14),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
         TickerMode(
           key: const Key('shell_secondary_ticker'),
           enabled:
@@ -817,6 +1014,7 @@ class _AdaptiveShellState extends State<AdaptiveShell>
           right: 0,
           bottom: 0,
           child: MiniPlayer(
+            key: _miniPlayerKey,
             controller: widget.controller,
             onOpenNowPlaying: (_) => _openNowPlaying(),
             onToggleLyrics: _isLargeScreen(context)
@@ -1142,14 +1340,47 @@ class _AdaptiveShellState extends State<AdaptiveShell>
                 autofocus: true,
                 focusNode: _shellFocusNode,
                 child: Stack(
+                  key: _shellStackKey,
                   fit: StackFit.expand,
                   children: [
                     RepaintBoundary(
-                      child: TickerMode(
-                        enabled: !_nowPlayingOpen,
-                        child: shellRoot,
+                      child: IgnorePointer(
+                        ignoring: _nowPlayingOpen,
+                        child: TickerMode(
+                          enabled: !_nowPlayingOpen,
+                          child: shellRoot,
+                        ),
                       ),
                     ),
+                    if (_sheetMounted)
+                      PlayerSheetContainer(
+                        progress: _sheetController,
+                        collapsedRect: _collapsedSheetRect,
+                        onVerticalDragUpdate: _handleSheetDragUpdate,
+                        onVerticalDragEnd: _handleSheetDragEnd,
+                        expandedChild: NowPlayingView(
+                          controller: widget.controller,
+                          liteMode: _performanceMonitor.liteMode,
+                          openQueueOnInit: _sheetOpenQueueOnInit,
+                          onOpenAlbum: (albumTitle, tracks) {
+                            HapticFeedback.selectionClick();
+                            _pendingAlbumAfterPop = (
+                              title: albumTitle,
+                              tracks: tracks,
+                            );
+                            _closeNowPlayingRoute();
+                          },
+                          onOpenArtist: (artistName, tracks) {
+                            HapticFeedback.selectionClick();
+                            _pendingArtistAfterPop = (
+                              artistName: artistName,
+                              tracks: tracks,
+                            );
+                            _closeNowPlayingRoute();
+                          },
+                          onClose: _closeNowPlayingRoute,
+                        ),
+                      ),
                   ],
                 ),
               ),

@@ -763,6 +763,61 @@ void main() {
       },
     );
   });
+
+  test(
+    'pre-resolves next online track within 18s of current track completion',
+    () async {
+      final refreshedIds = <String>[];
+      final preCoordinator = PlaybackCoordinator(
+        engine: engine,
+        queueRepository: repository,
+        queue: QueueController(),
+        persistInterval: const Duration(milliseconds: 20),
+        trackRefresher: (t) async {
+          refreshedIds.add(t.id);
+          return t.copyWith(
+            uri: Uri.parse('https://stream.example.com/${t.id}.m4a'),
+          );
+        },
+      );
+      addTearDown(preCoordinator.dispose);
+
+      const first = Track(
+        id: 'local_1',
+        title: 'First',
+        artist: 'Artist',
+        duration: Duration(seconds: 30),
+      );
+      final localFirst = first.copyWith(uri: Uri.file('/music/first.flac'));
+      const nextOnline = Track(
+        id: 'yt_next',
+        sourceId: 'ytmusic',
+        title: 'Next Online',
+        artist: 'Online Artist',
+        duration: Duration(minutes: 3),
+      );
+
+      preCoordinator.queue.setQueue([localFirst, nextOnline], startIndex: 0);
+      await preCoordinator.playAt(0);
+      expect(refreshedIds, isEmpty);
+
+      engine.emit(
+        const PlaybackSnapshot(
+          trackId: 'local_1',
+          status: PlaybackStatus.playing,
+          position: Duration(seconds: 15),
+          duration: Duration(seconds: 30),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+
+      expect(refreshedIds, ['yt_next']);
+      expect(
+        preCoordinator.queue.snapshot.tracks[1].uri,
+        Uri.parse('https://stream.example.com/yt_next.m4a'),
+      );
+    },
+  );
 }
 
 final class FakeLyricsRepository implements LyricsRepository {
@@ -874,6 +929,9 @@ final class FakeAudioEngine implements AudioEngine {
   Future<void> setVolume(double volume) async {}
 
   @override
+  Future<void> prepareNextSource(AudioSourceItem item) async {}
+
+  @override
   Future<void> dispose() async {
     disposed = true;
     await _state.close();
@@ -896,6 +954,13 @@ final class FakeLibraryRepository implements LibraryRepository {
   Future<void> updateTrackDuration(String trackId, Duration duration) async {
     updatedDurations[trackId] = duration;
   }
+
+  @override
+  Future<void> updateTrackPalette(
+    String trackId,
+    int dominantColor, {
+    int? secondaryColor,
+  }) async {}
 
   @override
   Future<void> upsertTracks(Iterable<Track> tracks) async {}

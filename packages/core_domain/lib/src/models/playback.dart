@@ -81,6 +81,7 @@ final class AudioSourceItem {
     required this.uri,
     this.isRemote = false,
     this.headers = const {},
+    this.bpm,
   });
 
   /// Domain track id.
@@ -94,6 +95,9 @@ final class AudioSourceItem {
 
   /// Optional HTTP request headers passed to libmpv.
   final Map<String, String> headers;
+
+  /// Optional track tempo in beats per minute for BPM-aware crossfade.
+  final double? bpm;
 }
 
 /// Preferred stream quality.

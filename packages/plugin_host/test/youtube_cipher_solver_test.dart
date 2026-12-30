@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:core_domain/core_domain.dart';
 import 'package:http/http.dart' as http;
@@ -118,6 +119,59 @@ void main() {
       expect(resolved.url.queryParameters['sig'], 'dabc');
       expect(resolved.codec, 'opus');
       expect(resolved.bitrateKbps, 160);
+    });
+
+    test('persists cipher ops to disk cacheFile and reuses across instances without HTTP', () async {
+      final tmpDir = await Directory.systemTemp.createTemp('yt_cipher_cache_');
+      addTearDown(() => tmpDir.delete(recursive: true));
+      final cacheFile = File('${tmpDir.path}/cipher_ops.json');
+
+      var httpCalls = 0;
+      final mock1 = MockClient((request) async {
+        httpCalls++;
+        if (request.url.path == '/embed/vidDisk') {
+          return http.Response(
+            '<script>ytcfg.set({"PLAYER_JS_URL":"/s/player/disk1/base.js"});</script>',
+            200,
+          );
+        }
+        if (request.url.path == '/s/player/disk1/base.js') {
+          return http.Response(_samplePlayerJs, 200);
+        }
+        return http.Response('not found', 404);
+      });
+
+      final solver1 = YouTubeCipherSolver(
+        httpClient: AllowlistedHttpClient(
+          allowedDomains: const {'www.youtube.com'},
+          inner: mock1,
+        ),
+        cacheFile: cacheFile,
+      );
+      final cipher =
+          's=abcde&sp=sig&url=${Uri.encodeComponent('https://rr1.googlevideo.com/videoplayback?itag=251')}';
+      final url1 = await solver1.decipherFormatUrl(
+        videoId: 'vidDisk',
+        signatureCipher: cipher,
+      );
+      expect(url1?.queryParameters['sig'], 'dabc');
+      expect(httpCalls, 2);
+      expect(await cacheFile.exists(), isTrue);
+
+      // Fresh solver instance with a mock that fails all HTTP calls must still
+      // decipher using the persisted disk cache.
+      final solver2 = YouTubeCipherSolver(
+        httpClient: AllowlistedHttpClient(
+          allowedDomains: const {'www.youtube.com'},
+          inner: MockClient((_) async => http.Response('offline', 500)),
+        ),
+        cacheFile: cacheFile,
+      );
+      final url2 = await solver2.decipherFormatUrl(
+        videoId: 'vidDisk',
+        signatureCipher: cipher,
+      );
+      expect(url2?.queryParameters['sig'], 'dabc');
     });
   });
 }

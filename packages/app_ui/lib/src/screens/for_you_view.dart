@@ -4,6 +4,7 @@ import 'package:forui/forui.dart';
 
 import 'package:app_ui/src/player_controller.dart';
 import 'package:app_ui/src/widgets/glass_surface.dart';
+import 'package:app_ui/src/widgets/studio_skeleton.dart';
 import 'package:app_ui/src/widgets/track_action_sheet.dart';
 import 'package:app_ui/src/widgets/track_artwork.dart';
 
@@ -30,9 +31,9 @@ class ForYouView extends StatelessWidget {
           FHeaderAction.back(onPress: () => Navigator.of(context).pop()),
         ],
       ),
-      child: ListenableBuilder(
-        listenable: controller,
-        builder: (context, _) {
+      child: ValueListenableBuilder<int>(
+        valueListenable: controller.aiRecommendationsListenable,
+        builder: (context, _, _) {
           final aiPicks = controller.aiRecommendations;
           final suggested = controller.suggestedTracks
               .where((t) => !controller.dislikedTrackIds.contains(t.id))
@@ -75,6 +76,141 @@ class ForYouView extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 18),
+                  FCard(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  'Discovery vs. Familiar',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                '${(controller.discoveryBalance * 100).round()}% Discovery',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: colors.mutedForeground,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              for (final preset in const [
+                                (label: 'Familiar', value: 0.15),
+                                (label: 'Balanced', value: 0.35),
+                                (label: 'Discovery', value: 0.80),
+                              ])
+                                FButton(
+                                  key: Key(
+                                    'discovery_preset_${preset.label.toLowerCase()}',
+                                  ),
+                                  size: FButtonSizeVariant.xs,
+                                  mainAxisSize: MainAxisSize.min,
+                                  variant:
+                                      (controller.discoveryBalance -
+                                                  preset.value)
+                                              .abs() <
+                                          0.12
+                                      ? FButtonVariant.primary
+                                      : FButtonVariant.outline,
+                                  onPress: () => controller.setDiscoveryBalance(
+                                    preset.value,
+                                  ),
+                                  child: Text(preset.label),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  if (controller.recommendedAlbums.isNotEmpty) ...[
+                    Text(
+                      'ALBUMS FOR YOU',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.2,
+                        color: colors.mutedForeground,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 188,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: controller.recommendedAlbums.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 12),
+                        itemBuilder: (context, index) {
+                          final rec = controller.recommendedAlbums[index];
+                          final lead = rec.tracks.first;
+                          return RepaintBoundary(
+                            child: GestureDetector(
+                              onTap: () =>
+                                  onOpenAlbum(rec.albumTitle, rec.tracks),
+                              child: SizedBox(
+                                width: 132,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    TrackArtwork(
+                                      uri: controller.resolvedArtworkUri(lead),
+                                      thumbnailUri: controller
+                                          .resolvedThumbnailUri(lead),
+                                      size: 132,
+                                      borderRadius: 14,
+                                      colorSeed: rec.albumTitle,
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      rec.albumTitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    Text(
+                                      '${rec.artist} • ${rec.tracks.length} tracks',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: colors.mutedForeground,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                  ],
+                  if (aiPicks.isEmpty &&
+                      suggested.isEmpty &&
+                      controller.recommendedAlbums.isEmpty &&
+                      controller.libraryTracks.isNotEmpty) ...[
+                    const TrackListSkeleton(itemCount: 5),
+                    const SizedBox(height: 16),
+                  ],
                   if (aiPicks.isNotEmpty) ...[
                     Text(
                       'AI PICKS',

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:developer' as developer;
 import 'dart:io';
 
+import 'package:core_data/src/audio_preload_cache.dart';
 import 'package:core_domain/core_domain.dart';
 import 'package:http/http.dart' as http;
 
@@ -48,6 +49,7 @@ class DownloadManager {
     required this.resolveStream,
     required this.libraryRepository,
     required this.downloadsDir,
+    this.preloadCache,
     http.Client? httpClient,
   }) : _client = httpClient ?? http.Client(),
        _ownsClient = httpClient == null;
@@ -55,6 +57,7 @@ class DownloadManager {
   final Future<ResolvedStream> Function(Track track) resolveStream;
   final LibraryRepository libraryRepository;
   final Directory downloadsDir;
+  final AudioPreloadCache? preloadCache;
   final http.Client _client;
   final bool _ownsClient;
   final _states = StreamController<DownloadTaskState>.broadcast();
@@ -69,6 +72,36 @@ class DownloadManager {
     _emit(DownloadTaskState(trackId: track.id, status: DownloadStatus.queued));
     File? partFile;
     try {
+      // Fast-path: promote preloaded audio + optional .lrc directly to library.
+      final preloaded = preloadCache?.cachedAudioFor(track.id);
+      if (preloaded != null) {
+        final promotedStream = ResolvedStream(
+          url: preloaded.audioFile.uri,
+          codec: preloaded.codec,
+        );
+        final target = _targetFile(track, promotedStream);
+        await target.parent.create(recursive: true);
+        await preloaded.audioFile.copy(target.path);
+        final lrc = preloaded.lrcFile;
+        if (lrc != null && await lrc.exists()) {
+          final lrcTargetPath = target.path.replaceAll(
+            RegExp(r'\.[^.]+$'),
+            '.lrc',
+          );
+          await lrc.copy(lrcTargetPath);
+        }
+        final localTrack = _localTrack(track, target, promotedStream);
+        await libraryRepository.upsertTracks([localTrack]);
+        final completed = DownloadTaskState(
+          trackId: track.id,
+          status: DownloadStatus.completed,
+          progress: 1.0,
+          filePath: target.path,
+        );
+        _emit(completed);
+        return completed;
+      }
+
       _emit(
         DownloadTaskState(trackId: track.id, status: DownloadStatus.resolving),
       );

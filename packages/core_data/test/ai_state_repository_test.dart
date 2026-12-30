@@ -62,4 +62,28 @@ void main() {
       expect(await scrobbleRepo.pendingBatch(), isEmpty);
     },
   );
+
+  test('DriftAiStateRepository records and loads transitionCounts and earlySkippedTrackIds', () async {
+    final db = openMemoryDb();
+    addTearDown(db.close);
+    final repo = DriftAiStateRepository(db);
+
+    await repo.recordTransition(fromTrackId: 't1', toTrackId: 't2');
+    await repo.recordTransition(fromTrackId: 't1', toTrackId: 't2');
+    await repo.recordTransition(fromTrackId: 't1', toTrackId: 't3');
+    await repo.recordEvent(
+      trackId: 't_skip',
+      eventType: 'early_skip',
+      reward: -1.0,
+      hourOfDay: 14,
+      dayOfWeek: 2,
+    );
+
+    final transitions = await repo.loadTransitionCounts();
+    expect(transitions['t1']?['t2'], 2);
+    expect(transitions['t1']?['t3'], 1);
+
+    final skipped = await repo.loadRecentEarlySkippedIds();
+    expect(skipped, contains('t_skip'));
+  });
 }
