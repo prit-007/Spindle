@@ -96,7 +96,9 @@ impl MornyeJsEngine {
     pub fn new(transport: Box<dyn HostTransport>) -> Result<Self, EngineError> {
         let runtime = Runtime::new().map_err(js_err)?;
         runtime.set_memory_limit(64 * 1024 * 1024);
-        runtime.set_max_stack_size(1024 * 1024);
+        // Dart isolates may migrate across OS worker threads between FFI calls,
+        // so QuickJS's thread-local stack-top pointer check must be disabled.
+        runtime.set_max_stack_size(0);
         let context = Context::full(&runtime).map_err(js_err)?;
         let host = Rc::new(RefCell::new(HostState::new(transport)));
 

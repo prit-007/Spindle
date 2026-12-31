@@ -1,12 +1,16 @@
 import 'dart:ui' as ui show lerpDouble;
 
 import 'package:app_ui/src/theme/studio_motion.dart';
-import 'package:app_ui/src/widgets/expressive_squircle_shape.dart';
 import 'package:flutter/widgets.dart';
 
 /// Single-surface bounds-morphing container that expands a collapsed bar's
 /// exact [Rect] into a full-screen player sheet with split-phase crossfading
 /// and interactive vertical drag-to-collapse.
+///
+/// Lays out [expandedChild] once at full viewport size inside a
+/// [RepaintBoundary] and drives the entire open/close spring via GPU-composited
+/// `Transform` + `ClipRRect` + `Opacity` (zero per-frame relayout or custom
+/// `ClipPath` rasterization).
 class PlayerSheetContainer extends StatelessWidget {
   const PlayerSheetContainer({
     required this.progress,
@@ -47,61 +51,77 @@ class PlayerSheetContainer extends StatelessWidget {
               )
             : collapsedRect;
 
+        final cachedExpanded = RepaintBoundary(
+          child: SizedBox.fromSize(
+            size: fullSize,
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onVerticalDragUpdate: onVerticalDragUpdate,
+              onVerticalDragEnd: onVerticalDragEnd,
+              child: expandedChild,
+            ),
+          ),
+        );
+
         return AnimatedBuilder(
           animation: progress,
-          builder: (context, _) {
+          child: cachedExpanded,
+          builder: (context, prebuiltExpanded) {
             final t = progress.value.clamp(0.0, 1.0);
             if (t <= 0.001) {
               return const SizedBox.shrink();
             }
             final rect = Rect.lerp(effectiveCollapsed, fullRect, t) ?? fullRect;
             final radius = ui.lerpDouble(collapsedRadius, 0.0, t) ?? 0.0;
-            final smoothness = 0.6 * (1.0 - (t / 0.2).clamp(0.0, 1.0));
             final collapsedOpacity = StudioMotion.splitCollapsedOpacity(t);
             final expandedOpacity = StudioMotion.splitExpandedOpacity(t);
-            final mountExpanded = expandedOpacity > 0.0;
+            final scaleX = fullSize.width > 0
+                ? (rect.width / fullSize.width).clamp(0.01, 1.0)
+                : 1.0;
+            final scaleY = fullSize.height > 0
+                ? (rect.height / fullSize.height).clamp(0.01, 1.0)
+                : 1.0;
 
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                Positioned(
-                  left: rect.left,
-                  top: rect.top,
-                  width: rect.width,
-                  height: rect.height,
-                  child: ClipPath(
-                    clipper: ExpressiveSquircleClipper(
-                      radius: radius,
-                      smoothness: smoothness,
-                    ),
-                    child: ColoredBox(
-                      color: surfaceColor,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          if (mountExpanded)
-                            Opacity(
-                              opacity: expandedOpacity,
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.translucent,
-                                onVerticalDragUpdate: onVerticalDragUpdate,
-                                onVerticalDragEnd: onVerticalDragEnd,
-                                child: expandedChild,
-                              ),
-                            ),
-                          if (collapsedChild != null && collapsedOpacity > 0.0)
-                            IgnorePointer(
-                              child: Opacity(
-                                opacity: collapsedOpacity,
-                                child: collapsedChild,
-                              ),
-                            ),
-                        ],
-                      ),
+            Widget surface = ColoredBox(
+              color: surfaceColor,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Offstage(
+                    offstage: expandedOpacity <= 0.0,
+                    child: Opacity(
+                      opacity: expandedOpacity,
+                      child: prebuiltExpanded,
                     ),
                   ),
-                ),
-              ],
+                  if (collapsedChild != null && collapsedOpacity > 0.0)
+                    IgnorePointer(
+                      child: Opacity(
+                        opacity: collapsedOpacity,
+                        child: collapsedChild,
+                      ),
+                    ),
+                ],
+              ),
+            );
+
+            final clipActive = radius > 0.5;
+            final clippedSurface = ClipRRect(
+              borderRadius: clipActive
+                  ? BorderRadius.circular(radius)
+                  : BorderRadius.zero,
+              clipBehavior: clipActive ? Clip.antiAlias : Clip.none,
+              child: surface,
+            );
+
+            return Transform.translate(
+              offset: rect.topLeft,
+              child: Transform.scale(
+                alignment: Alignment.topLeft,
+                scaleX: scaleX,
+                scaleY: scaleY,
+                child: SizedBox.fromSize(size: fullSize, child: clippedSurface),
+              ),
             );
           },
         );

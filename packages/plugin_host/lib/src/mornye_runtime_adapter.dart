@@ -107,14 +107,57 @@ final class MornyeExtensionRuntime implements MusicProviderPlugin {
       const ['getStreamUrl', 'resolveStream', 'download'],
       [providerTrackId, preferred.name],
     );
-    final stream = _streamFrom(raw);
-    if (stream == null) {
+    final streams = _streamsFrom(raw);
+    if (streams.isEmpty) {
       throw TrackNotFoundException(
         'Extension "${manifest.id}" did not return a stream for '
         '"$providerTrackId".',
       );
     }
-    return stream;
+    return _pickBestStream(streams, preferred);
+  }
+
+  /// Resolves a download stream for [providerTrackId], preferring dedicated
+  /// download hooks (`getDownloadUrl`, `download`) before streaming hooks, and
+  /// selecting the variant matching [preferred].
+  Future<ResolvedStream> resolveDownloadStream(
+    String providerTrackId, {
+    AudioQuality preferred = AudioQuality.high,
+  }) async {
+    await load();
+    final raw = await _invokeAny(
+      const ['getDownloadUrl', 'download', 'getStreamUrl', 'resolveStream'],
+      [providerTrackId, preferred.name],
+    );
+    final streams = _streamsFrom(raw);
+    if (streams.isEmpty) {
+      throw TrackNotFoundException(
+        'Extension "${manifest.id}" did not return a download stream for '
+        '"$providerTrackId".',
+      );
+    }
+    return _pickBestStream(streams, preferred);
+  }
+
+  /// Lists all stream/quality variants provided by the extension for
+  /// [providerTrackId].
+  Future<List<ResolvedStream>> listAvailableStreams(
+    String providerTrackId,
+  ) async {
+    await load();
+    final raw = await _invokeAny(
+      const [
+        'getQualities',
+        'getStreamOptions',
+        'getFormats',
+        'getDownloadUrl',
+        'download',
+        'getStreamUrl',
+        'resolveStream',
+      ],
+      [providerTrackId],
+    );
+    return _streamsFrom(raw);
   }
 
   @override
@@ -178,6 +221,13 @@ final class MornyeExtensionRuntime implements MusicProviderPlugin {
       artist: (map['artist'] ?? map['artists'] ?? 'Unknown Artist').toString(),
       album: map['album']?.toString(),
       duration: _durationFrom(map),
+      format: (map['format'] ?? map['codec'])?.toString(),
+      bitrate:
+          (map['bitrate'] as num?)?.round() ??
+          (map['bitrateKbps'] as num?)?.round(),
+      sampleRate:
+          (map['sampleRate'] as num?)?.round() ??
+          (map['sampleRateHz'] as num?)?.round(),
       isrc: map['isrc']?.toString(),
       isExplicit: map['explicit'] == true || map['isExplicit'] == true,
       artworkUri: artwork == null || artwork.isEmpty
@@ -198,6 +248,46 @@ final class MornyeExtensionRuntime implements MusicProviderPlugin {
     return Duration.zero;
   }
 
+  List<ResolvedStream> _streamsFrom(Object? raw) {
+    if (raw is List) {
+      return [for (final item in raw) ?_streamFrom(item)];
+    }
+    if (raw is Map) {
+      final list =
+          raw['streams'] ??
+          raw['formats'] ??
+          raw['qualities'] ??
+          raw['options'];
+      if (list is List) {
+        final parsed = [for (final item in list) ?_streamFrom(item)];
+        if (parsed.isNotEmpty) return parsed;
+      }
+    }
+    final single = _streamFrom(raw);
+    return single == null ? const [] : [single];
+  }
+
+  static ResolvedStream _pickBestStream(
+    List<ResolvedStream> streams,
+    AudioQuality preferred,
+  ) {
+    for (final s in streams) {
+      if (s.quality == preferred) return s;
+    }
+    final sorted = List<ResolvedStream>.of(streams)
+      ..sort((a, b) {
+        final qCmp = a.quality.index.compareTo(b.quality.index);
+        if (qCmp != 0) return qCmp;
+        return (a.bitrateKbps ?? 0).compareTo(b.bitrateKbps ?? 0);
+      });
+    return switch (preferred) {
+      AudioQuality.low => sorted.first,
+      AudioQuality.medium =>
+        sorted[(sorted.length / 2).floor().clamp(0, sorted.length - 1)],
+      AudioQuality.high || AudioQuality.lossless => sorted.last,
+    };
+  }
+
   ResolvedStream? _streamFrom(Object? raw) {
     final Map<String, dynamic> map;
     if (raw is Map) {
@@ -213,25 +303,67 @@ final class MornyeExtensionRuntime implements MusicProviderPlugin {
       return null;
     }
     final rawHeaders = map['headers'];
+    final codec = (map['codec'] ?? map['format'])?.toString();
+    final bitrateKbps =
+        (map['bitrate'] as num?)?.round() ??
+        (map['bitrateKbps'] as num?)?.round();
     return ResolvedStream(
       url: uri,
       protocol: _protocolFrom(map['protocol'] ?? map['type']),
+      quality: _qualityFrom(
+        map['quality'],
+        bitrateKbps: bitrateKbps,
+        codec: codec,
+      ),
       headers: rawHeaders is Map
           ? {
               for (final entry in rawHeaders.entries)
                 entry.key.toString(): entry.value.toString(),
             }
           : const {},
-      codec: map['codec']?.toString(),
-      bitrateKbps:
-          (map['bitrate'] as num?)?.round() ??
-          (map['bitrateKbps'] as num?)?.round(),
+      codec: codec,
+      bitrateKbps: bitrateKbps,
       sampleRateHz:
           (map['sampleRate'] as num?)?.round() ??
           (map['sampleRateHz'] as num?)?.round(),
       isLive: map['isLive'] == true,
       expiresAt: _expiryFrom(map),
     );
+  }
+
+  static AudioQuality _qualityFrom(
+    Object? raw, {
+    int? bitrateKbps,
+    String? codec,
+  }) {
+    final text = raw?.toString().trim().toLowerCase() ?? '';
+    if (text == 'lossless' ||
+        text == 'flac' ||
+        text == 'hires' ||
+        text == 'hi-res' ||
+        text == 'master') {
+      return AudioQuality.lossless;
+    }
+    if (text == 'high' || text == '320' || text == '320kbps') {
+      return AudioQuality.high;
+    }
+    if (text == 'medium' || text == 'med' || text == 'normal') {
+      return AudioQuality.medium;
+    }
+    if (text == 'low') {
+      return AudioQuality.low;
+    }
+    final lowerCodec = codec?.toLowerCase() ?? '';
+    if (lowerCodec == 'flac' || lowerCodec == 'alac' || lowerCodec == 'wav') {
+      return AudioQuality.lossless;
+    }
+    if (bitrateKbps != null) {
+      if (bitrateKbps >= 700) return AudioQuality.lossless;
+      if (bitrateKbps >= 256) return AudioQuality.high;
+      if (bitrateKbps >= 128) return AudioQuality.medium;
+      return AudioQuality.low;
+    }
+    return AudioQuality.high;
   }
 
   static StreamProtocol _protocolFrom(Object? raw) {

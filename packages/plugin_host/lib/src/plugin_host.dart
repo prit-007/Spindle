@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:developer' as developer;
 
 import 'package:core_domain/core_domain.dart';
+import 'package:plugin_host/src/mornye_runtime_adapter.dart';
 import 'package:plugin_host/src/plugin_health_counter.dart';
 
 /// Plugin_host is a pure-Dart package (no Flutter/app_ui dependency), so
@@ -165,6 +166,45 @@ class PluginHost {
     return results;
   }
 
+  /// Lists all stream/quality variants exposed by [track]'s originating plugin.
+  ///
+  /// For [MornyeExtensionRuntime] plugins, invokes `listAvailableStreams` so
+  /// all qualities offered by the extension (`low`, `medium`, `high`,
+  /// `lossless`, etc.) are surfaced. Other plugins fall back to resolving the
+  /// default high-quality stream.
+  Future<List<ResolvedStream>> listStreamsForTrack(Track track) async {
+    final primary = _plugins[track.sourceId];
+    if (primary != null &&
+        primary.enabled &&
+        _canResolveAudio(primary.plugin.manifest)) {
+      final plugin = primary.plugin;
+      if (plugin is MornyeExtensionRuntime) {
+        final streams = await _runWithTimeout(
+          plugin.manifest.id,
+          () => plugin.listAvailableStreams(track.id),
+        );
+        if (streams.isNotEmpty) return streams;
+      }
+    }
+    return [await resolveWithFailover(track, preferred: AudioQuality.high)];
+  }
+
+  /// Resolves a download stream for [track] at [preferred] quality, preferring
+  /// dedicated download hooks on [MornyeExtensionRuntime] plugins before
+  /// streaming hooks and Smart Replace failover.
+  Future<ResolvedStream> resolveDownloadWithFailover(
+    Track track, {
+    AudioQuality preferred = AudioQuality.high,
+    bool smartReplaceEnabled = true,
+    RecoveryBudget? budget,
+  }) => resolveWithFailover(
+    track,
+    preferred: preferred,
+    smartReplaceEnabled: smartReplaceEnabled,
+    budget: budget,
+    preferDownloadHook: true,
+  );
+
   /// Resolves [track] from its originating `sourceId`, and if that fails
   /// (when [smartReplaceEnabled] is true), searches other enabled
   /// `contentResolver` plugins for a matching title, artist, and duration
@@ -174,6 +214,7 @@ class PluginHost {
     AudioQuality preferred = AudioQuality.high,
     bool smartReplaceEnabled = true,
     RecoveryBudget? budget,
+    bool preferDownloadHook = false,
   }) async {
     final stopwatch = Stopwatch()..start();
     var currentBudget =
@@ -182,6 +223,16 @@ class PluginHost {
           maxRequests: (_plugins.length * 2).clamp(4, 24),
           maxAttempts: (_plugins.length + 2).clamp(3, 12),
         );
+
+    Future<ResolvedStream> resolvePlugin(
+      MusicProviderPlugin plugin,
+      String id,
+    ) {
+      if (preferDownloadHook && plugin is MornyeExtensionRuntime) {
+        return plugin.resolveDownloadStream(id, preferred: preferred);
+      }
+      return plugin.resolveStream(id, preferred: preferred);
+    }
 
     final primary = _plugins[track.sourceId];
     if (primary != null &&
@@ -195,7 +246,7 @@ class PluginHost {
           );
           final resolved = await _runWithTimeout(
             primaryId,
-            () => primary.plugin.resolveStream(track.id, preferred: preferred),
+            () => resolvePlugin(primary.plugin, track.id),
           );
           healthCounter.recordSuccess(primaryId);
           return resolved;
@@ -260,7 +311,7 @@ class PluginHost {
         if (match == null) continue;
         final resolved = await _runWithTimeout(
           fallbackId,
-          () => entry.plugin.resolveStream(match.id, preferred: preferred),
+          () => resolvePlugin(entry.plugin, match.id),
         );
         healthCounter.recordSuccess(fallbackId);
         return resolved;

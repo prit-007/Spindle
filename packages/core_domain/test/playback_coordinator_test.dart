@@ -643,6 +643,38 @@ void main() {
       await coordinator.dispose();
     });
 
+    test('playAt stops previously playing track and throws when single remote track fails to resolve', () async {
+      final engine = FakeAudioEngine();
+      final queue = QueueController();
+      final coordinator = PlaybackCoordinator(
+        engine: engine,
+        queueRepository: FakeQueueRepository(),
+        queue: queue,
+        trackRefresher: (_) async =>
+            throw Exception('Smart Replace could not resolve "Radhimaa"'),
+      );
+      final localTrack = Track(
+        id: 'local-playing',
+        title: 'Local Song',
+        artist: 'Local Artist',
+        uri: Uri.parse('file:///music/local.flac'),
+      );
+      queue.setQueue([localTrack], startIndex: 0);
+      await coordinator.playAt(0);
+      expect(engine.played, 1);
+
+      const brokenRemote = Track(
+        id: 'broken-only',
+        title: 'Radhimaa',
+        artist: 'Sai Abhyankkar',
+        sourceId: 'ytmusic',
+      );
+      queue.setQueue([brokenRemote], startIndex: 0);
+      await expectLater(coordinator.playAt(0), throwsA(isA<Object>()));
+      expect(engine.stopped, 1);
+      await coordinator.dispose();
+    });
+
     group('sleep timer', () {
       test('startSleepTimer creates a timed plan with remaining time', () {
         coordinator.startSleepTimer(const Duration(minutes: 15));

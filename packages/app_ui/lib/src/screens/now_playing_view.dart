@@ -23,6 +23,7 @@ import 'package:app_ui/src/widgets/lyrics_view.dart';
 import 'package:app_ui/src/widgets/lyrics_provider_picker.dart';
 import 'package:app_ui/src/widgets/immersive_marquee.dart';
 import 'package:app_ui/src/widgets/radio_broadcast_stage.dart';
+import 'package:app_ui/src/widgets/save_offline_button.dart';
 import 'package:app_ui/src/widgets/signal_path_graph.dart';
 import 'package:app_ui/src/widgets/signal_path_panel.dart';
 import 'package:app_ui/src/widgets/solid_play_icon.dart';
@@ -1418,10 +1419,14 @@ class _NowPlayingViewState extends State<NowPlayingView>
     final isDl = controller.isTrackDownloaded(track.id);
     if (dlProg != null) {
       return Center(
-        child: FBadge(
+        child: Padding(
           key: const Key('np_download_track_btn'),
-          variant: FBadgeVariant.secondary,
-          child: Text('${(dlProg * 100).round()}%'),
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: DownloadProgressRing(
+            progress: dlProg,
+            size: compact ? 15 : 17,
+            color: colors.primary,
+          ),
         ),
       );
     }

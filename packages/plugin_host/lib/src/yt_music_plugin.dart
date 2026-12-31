@@ -18,6 +18,8 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     List<String>? fallbackInstanceUrls,
     AllowlistedHttpClient? httpClient,
     this.cipherCacheFile,
+    this.nTransformEvaluator,
+    this.onDiagnosticLog,
     this.hl = 'en',
     this.gl = 'US',
   }) : _baseUri = Uri.parse(instanceBaseUrl),
@@ -77,8 +79,6 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
       'https://music.youtube.com/youtubei/v1/search?prettyPrint=false';
   static const String _innertubeNextUrl =
       'https://music.youtube.com/youtubei/v1/next?prettyPrint=false';
-  static const String _innertubePlayerUrl =
-      'https://www.youtube.com/youtubei/v1/player?prettyPrint=false';
   static const String _songsSearchParams = 'EgWKAQIIAWoKEAMQBBAJEAoQBQ==';
 
   static const List<String> _defaultMirrors = <String>[
@@ -109,10 +109,23 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
   final List<Uri> _mirrorUris;
   final AllowlistedHttpClient _http;
   final File? cipherCacheFile;
+  final YouTubeNTransformEvaluator? nTransformEvaluator;
+  final void Function(String message)? onDiagnosticLog;
+  final Map<String, ({ResolvedStream stream, DateTime expiresAt})>
+  _streamCache = {};
+  final Map<String, DateTime> _clientCooldownUntil = {};
+  static const Duration _clientCooldownDuration = Duration(minutes: 5);
   late final YouTubeCipherSolver _cipherSolver = YouTubeCipherSolver(
     httpClient: _http,
     cacheFile: cipherCacheFile,
+    jsEvaluator: nTransformEvaluator,
   );
+
+  /// Clears any cached stream URL for [providerTrackId] (e.g., on HTTP 403).
+  void invalidateStreamCache(String providerTrackId) {
+    final videoId = _extractVideoId(providerTrackId);
+    _streamCache.removeWhere((key, _) => key.startsWith('$videoId|'));
+  }
 
   @override
   PluginManifest get manifest => PluginManifest(
@@ -494,20 +507,45 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     AudioQuality preferred = AudioQuality.high,
   }) async {
     final videoId = _extractVideoId(providerTrackId);
-    if (_http.isHostAllowed('www.youtube.com')) {
-      for (final client in _innertubePlayerClients) {
-        try {
-          final resolved = await _resolveInnertubeStream(
-            videoId,
-            client: client,
-            preferred: preferred,
-          );
-          if (resolved != null) {
-            return resolved;
-          }
-        } on Exception {
-          // Try next InnerTube client or Piped mirror.
+    final cacheKey = '$videoId|${preferred.name}';
+    final now = DateTime.now();
+    final cached = _streamCache[cacheKey];
+    if (cached != null && now.isBefore(cached.expiresAt)) {
+      return cached.stream;
+    }
+
+    var activeClients = _innertubePlayerClients
+        .where((c) {
+          final name = c['clientName'].toString();
+          final until = _clientCooldownUntil[name];
+          return until == null || !now.isBefore(until);
+        })
+        .toList(growable: false);
+    if (activeClients.isEmpty) {
+      _clientCooldownUntil.clear();
+      activeClients = _innertubePlayerClients;
+    }
+
+    for (final client in activeClients) {
+      final host = (client['endpointHost'] ?? 'www.youtube.com').toString();
+      if (!_http.isHostAllowed(host)) continue;
+      final clientName = client['clientName'].toString();
+      try {
+        final resolved = await _resolveInnertubeStream(
+          videoId,
+          client: client,
+          preferred: preferred,
+        );
+        if (resolved != null) {
+          _cacheResolvedStream(cacheKey, resolved, now);
+          return resolved;
         }
+        _clientCooldownUntil[clientName] = now.add(_clientCooldownDuration);
+      } on Exception catch (error) {
+        onDiagnosticLog?.call(
+          'YtMusicPlugin: $clientName failed for $videoId: $error',
+        );
+        _clientCooldownUntil[clientName] = now.add(_clientCooldownDuration);
       }
     }
 
@@ -526,7 +564,27 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
         (decoded['adaptiveFormats'] as List<dynamic>?) ??
         const [];
 
-    return _selectBestAudioStream(rawStreams, preferred: preferred);
+    final resolved = _selectBestAudioStream(rawStreams, preferred: preferred);
+    _cacheResolvedStream(cacheKey, resolved, now);
+    return resolved;
+  }
+
+  void _cacheResolvedStream(
+    String cacheKey,
+    ResolvedStream stream,
+    DateTime now,
+  ) {
+    final expireRaw = int.tryParse(stream.url.queryParameters['expire'] ?? '');
+    final expiresAt = expireRaw != null
+        ? DateTime.fromMillisecondsSinceEpoch(expireRaw * 1000)
+              .subtract(const Duration(seconds: 60))
+        : now.add(const Duration(minutes: 15));
+    if (expiresAt.isAfter(now)) {
+      if (_streamCache.length >= 64) {
+        _streamCache.remove(_streamCache.keys.first);
+      }
+      _streamCache[cacheKey] = (stream: stream, expiresAt: expiresAt);
+    }
   }
 
   ResolvedStream _selectBestAudioStream(
@@ -827,6 +885,8 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     {
       'clientName': 'ANDROID_VR',
       'clientVersion': '1.60.19',
+      'xClientName': '28',
+      'endpointHost': 'www.youtube.com',
       'deviceMake': 'Oculus',
       'deviceModel': 'Quest 3',
       'androidSdkVersion': 32,
@@ -838,28 +898,46 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     },
     {
       'clientName': 'IOS',
-      'clientVersion': '19.45.4',
+      'clientVersion': '20.10.4',
+      'xClientName': '5',
+      'endpointHost': 'www.youtube.com',
       'deviceMake': 'Apple',
       'deviceModel': 'iPhone16,2',
       'osName': 'iPhone',
-      'osVersion': '18.1.0.22B83',
+      'osVersion': '18.3.2.22D82',
       'hl': 'en',
       'gl': 'US',
-      'userAgent': 'com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)',
+      'userAgent': 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)',
     },
     {
       'clientName': 'ANDROID_MUSIC',
-      'clientVersion': '7.29.52',
+      'clientVersion': '8.10.52',
+      'xClientName': '21',
+      'endpointHost': 'music.youtube.com',
       'androidSdkVersion': 34,
       'osName': 'Android',
       'osVersion': '14',
       'hl': 'en',
       'gl': 'US',
-      'userAgent': 'com.google.android.apps.youtube.music/7.29.52 (Linux; U; Android 14; gzip)',
+      'userAgent': 'com.google.android.apps.youtube.music/8.10.52 (Linux; U; Android 14; gzip)',
+    },
+    {
+      'clientName': 'WEB_REMIX',
+      'clientVersion': '1.20250310.01.00',
+      'xClientName': '67',
+      'endpointHost': 'music.youtube.com',
+      'usesSts': true,
+      'hl': 'en',
+      'gl': 'US',
+      'userAgent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     },
     {
       'clientName': 'TVHTML5_SIMPLY_EMBEDDED_PLAYER',
       'clientVersion': '2.0',
+      'xClientName': '85',
+      'endpointHost': 'www.youtube.com',
+      'usesSts': true,
+      'thirdParty': true,
       'hl': 'en',
       'gl': 'US',
       'userAgent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
@@ -872,46 +950,108 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     required AudioQuality preferred,
   }) async {
     final userAgent = client['userAgent']?.toString() ?? 'Mozilla/5.0';
+    final clientName = client['clientName'].toString();
+    final clientVersion = client['clientVersion'].toString();
+    final xClientName = client['xClientName']?.toString();
+    final endpointHost = (client['endpointHost'] ?? 'www.youtube.com')
+        .toString();
+    final usesSts = client['usesSts'] == true;
+    final useThirdParty = client['thirdParty'] == true;
+
     final clientPayload = Map<String, dynamic>.from(client)
       ..remove('userAgent')
+      ..remove('xClientName')
+      ..remove('endpointHost')
+      ..remove('usesSts')
+      ..remove('thirdParty')
       ..['hl'] = hl
       ..['gl'] = gl;
+    if (_visitorId != null && _visitorId!.isNotEmpty) {
+      clientPayload['visitorData'] = _visitorId!;
+    }
+
+    final sts = usesSts
+        ? await _cipherSolver.resolveSignatureTimestamp(videoId)
+        : null;
+
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      'User-Agent': userAgent,
+      'X-YouTube-Client-Name': ?xClientName,
+      'X-YouTube-Client-Version': clientVersion,
+      if (_visitorId != null && _visitorId!.isNotEmpty)
+        'X-Goog-Visitor-Id': _visitorId!,
+      if (endpointHost == 'music.youtube.com') ...{
+        'Origin': 'https://music.youtube.com',
+        'Referer': 'https://music.youtube.com/',
+      },
+    };
+
+    final playerUri = Uri.parse(
+      'https://$endpointHost/youtubei/v1/player?prettyPrint=false',
+    );
     final response = await _http.post(
-      Uri.parse(_innertubePlayerUrl),
-      headers: {'Content-Type': 'application/json', 'User-Agent': userAgent},
+      playerUri,
+      headers: headers,
       body: jsonEncode({
-        'context': {'client': clientPayload},
+        'context': {
+          'client': clientPayload,
+          if (useThirdParty)
+            'thirdParty': {'embedUrl': 'https://www.youtube.com/'},
+        },
         'videoId': videoId,
         'contentCheckOk': true,
         'racyCheckOk': true,
+        if (sts != null)
+          'playbackContext': {
+            'contentPlaybackContext': {'signatureTimestamp': sts},
+          },
       }),
     );
-    if (response.statusCode != 200) return null;
+    if (response.statusCode != 200) {
+      onDiagnosticLog?.call(
+        'YtMusicPlugin: $clientName HTTP ${response.statusCode} for $videoId',
+      );
+      return null;
+    }
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) return null;
-    final playability =
-        (decoded['playabilityStatus'] as Map<String, dynamic>?)?['status']
-            ?.toString();
+    _captureVisitorId(response.headers, decoded);
+    final playabilityMap =
+        decoded['playabilityStatus'] as Map<String, dynamic>?;
+    final playability = playabilityMap?['status']?.toString();
     if (playability != null && playability != 'OK') {
+      final reason = playabilityMap?['reason']?.toString() ?? '';
+      onDiagnosticLog?.call(
+        'YtMusicPlugin: $clientName $playability ($reason) for $videoId',
+      );
       return null;
     }
     final streamingData = decoded['streamingData'] as Map<String, dynamic>?;
     final adaptive =
         (streamingData?['adaptiveFormats'] as List<dynamic>?) ?? const [];
     final legacy = (streamingData?['formats'] as List<dynamic>?) ?? const [];
-    final directAudio = adaptive
-        .whereType<Map<String, dynamic>>()
-        .where((f) {
-          final url = f['url']?.toString() ?? '';
-          final mime = (f['mimeType'] ?? '').toString();
-          return url.isNotEmpty && mime.startsWith('audio/');
-        })
-        .toList(growable: false);
+    final streamHeaders = <String, String>{
+      'User-Agent': userAgent.replaceAll(',', ';'),
+    };
+    final directAudio = <Map<String, dynamic>>[];
+    for (final f in adaptive.whereType<Map<String, dynamic>>()) {
+      final rawUrl = f['url']?.toString() ?? '';
+      final mime = (f['mimeType'] ?? '').toString();
+      if (rawUrl.isEmpty || !mime.startsWith('audio/')) continue;
+      final parsed = Uri.tryParse(rawUrl);
+      if (parsed == null) continue;
+      final transformed = await _cipherSolver.transformStreamUrl(
+        videoId: videoId,
+        url: parsed,
+      );
+      directAudio.add({...f, 'url': transformed.toString()});
+    }
     if (directAudio.isNotEmpty) {
       return _selectBestAudioStream(
         directAudio,
         preferred: preferred,
-        headers: {'User-Agent': userAgent},
+        headers: streamHeaders,
       );
     }
 
@@ -937,7 +1077,7 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
       return _selectBestAudioStream(
         cipheredAudio,
         preferred: preferred,
-        headers: {'User-Agent': userAgent},
+        headers: streamHeaders,
       );
     }
 
@@ -949,7 +1089,7 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
       return _selectBestAudioStream(
         muxedWithDirectUrl,
         preferred: preferred,
-        headers: {'User-Agent': userAgent},
+        headers: streamHeaders,
       );
     }
 
@@ -962,7 +1102,7 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
           codec: 'hls',
           bitrateKbps: 128,
           isLive: true,
-          headers: {'User-Agent': userAgent},
+          headers: streamHeaders,
         );
       }
     }
@@ -1057,14 +1197,27 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
   }
 
   static String _extractVideoId(String raw) {
-    if (raw.contains('v=')) {
-      final uri = Uri.tryParse(raw);
+    var trimmed = raw.trim();
+    for (final prefix in const ['ytm:', 'youtube:', 'yt:']) {
+      if (trimmed.startsWith(prefix)) {
+        trimmed = trimmed.substring(prefix.length).trim();
+        break;
+      }
+    }
+    if (trimmed.contains('youtu.be/')) {
+      final uri = Uri.tryParse(trimmed);
+      if (uri != null && uri.pathSegments.isNotEmpty) {
+        return uri.pathSegments.last.trim();
+      }
+    }
+    if (trimmed.contains('v=')) {
+      final uri = Uri.tryParse(trimmed);
       final v = uri?.queryParameters['v'];
-      if (v != null && v.isNotEmpty) return v;
+      if (v != null && v.isNotEmpty) return v.trim();
     }
-    if (raw.startsWith('/watch/')) {
-      return raw.substring('/watch/'.length);
+    if (trimmed.startsWith('/watch/')) {
+      return trimmed.substring('/watch/'.length).split('?').first.trim();
     }
-    return raw.trim();
+    return trimmed;
   }
 }

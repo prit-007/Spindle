@@ -3,6 +3,11 @@ import 'dart:io';
 
 import 'package:plugin_host/src/plugin_security.dart';
 
+typedef YouTubeNTransformEvaluator = Future<String?> Function(
+  String functionSource,
+  String nValue,
+);
+
 enum _CipherOpKind { reverse, splice, swap }
 
 final class _CipherOp {
@@ -20,11 +25,16 @@ class YouTubeCipherSolver {
   YouTubeCipherSolver({
     required AllowlistedHttpClient httpClient,
     this.cacheFile,
+    this.jsEvaluator,
   }) : _http = httpClient;
 
   final AllowlistedHttpClient _http;
   final File? cacheFile;
+  final YouTubeNTransformEvaluator? jsEvaluator;
   final Map<String, List<_CipherOp>> _opsCache = <String, List<_CipherOp>>{};
+  final Map<String, int> _stsCache = <String, int>{};
+  final Map<String, String> _nFnCache = <String, String>{};
+  final Map<String, String> _nValueCache = <String, String>{};
   String? _lastPlayerJsUrl;
   bool _diskLoaded = false;
 
@@ -38,10 +48,21 @@ class YouTubeCipherSolver {
       final raw = jsonDecode(await file.readAsString());
       if (raw is! Map) return;
       for (final entry in raw.entries) {
-        final list = entry.value;
-        if (list is! List) continue;
+        final url = entry.key.toString();
+        final value = entry.value;
+        List<dynamic>? opsList;
+        if (value is List) {
+          opsList = value;
+        } else if (value is Map) {
+          opsList = value['ops'] as List?;
+          final sts = (value['sts'] as num?)?.toInt();
+          if (sts != null) _stsCache[url] = sts;
+          final nFn = value['nFn']?.toString();
+          if (nFn != null && nFn.isNotEmpty) _nFnCache[url] = nFn;
+        }
+        if (opsList == null) continue;
         final ops = <_CipherOp>[];
-        for (final item in list) {
+        for (final item in opsList) {
           if (item is! Map) continue;
           final kindName = item['k']?.toString();
           final arg = (item['a'] as num?)?.toInt();
@@ -53,7 +74,6 @@ class YouTubeCipherSolver {
           }
         }
         if (ops.isNotEmpty) {
-          final url = entry.key.toString();
           _opsCache[url] = ops;
           _lastPlayerJsUrl ??= url;
         }
@@ -65,19 +85,78 @@ class YouTubeCipherSolver {
 
   Future<void> _persistDiskCache() async {
     final file = cacheFile;
-    if (file == null || _opsCache.isEmpty) return;
+    final urls = <String>{
+      ..._opsCache.keys,
+      ..._stsCache.keys,
+      ..._nFnCache.keys,
+    };
+    if (file == null || urls.isEmpty) return;
     try {
       await file.parent.create(recursive: true);
-      final encoded = <String, List<Map<String, Object>>>{
-        for (final entry in _opsCache.entries)
-          entry.key: [
-            for (final op in entry.value) {'k': op.kind.name, 'a': op.arg},
-          ],
+      final encoded = <String, Map<String, Object?>>{
+        for (final url in urls)
+          url: {
+            'ops': [
+              for (final op in _opsCache[url] ?? const <_CipherOp>[])
+                {'k': op.kind.name, 'a': op.arg},
+            ],
+            if (_stsCache[url] != null) 'sts': _stsCache[url],
+            if (_nFnCache[url] != null) 'nFn': _nFnCache[url],
+          },
       };
       await file.writeAsString(jsonEncode(encoded), flush: true);
     } on Object {
       // Best-effort disk cache.
     }
+  }
+
+  /// Resolves YouTube's `signatureTimestamp` (`sts`) from `base.js` or the
+  /// embed page for [videoId]. Returns `null` if unavailable.
+  Future<int?> resolveSignatureTimestamp(String videoId) async {
+    final jsUrl = await _ensurePlayerLoaded(videoId);
+    if (jsUrl != null && _stsCache.containsKey(jsUrl)) {
+      return _stsCache[jsUrl];
+    }
+    return _stsCache[_lastPlayerJsUrl];
+  }
+
+  /// Applies the `n`-parameter throttling transform to [url] when [jsEvaluator]
+  /// is configured and an `n` query parameter is present.
+  Future<Uri> transformStreamUrl({
+    required String videoId,
+    required Uri url,
+  }) async {
+    final nValue = url.queryParameters['n'];
+    final evaluator = jsEvaluator;
+    if (nValue == null || nValue.isEmpty || evaluator == null) {
+      return url;
+    }
+    final jsUrl = await _ensurePlayerLoaded(videoId) ?? _lastPlayerJsUrl;
+    if (jsUrl == null) return url;
+    final fnSource = _nFnCache[jsUrl];
+    if (fnSource == null || fnSource.isEmpty) return url;
+
+    final cacheKey = '$jsUrl|$nValue';
+    var transformed = _nValueCache[cacheKey];
+    if (transformed == null) {
+      try {
+        transformed = await evaluator(fnSource, nValue);
+        if (transformed != null && transformed.isNotEmpty) {
+          if (_nValueCache.length >= 256) {
+            _nValueCache.remove(_nValueCache.keys.first);
+          }
+          _nValueCache[cacheKey] = transformed;
+        }
+      } on Object {
+        return url;
+      }
+    }
+    if (transformed == null || transformed.isEmpty || transformed == nValue) {
+      return url;
+    }
+    final updatedQuery = Map<String, String>.from(url.queryParameters)
+      ..['n'] = transformed;
+    return url.replace(queryParameters: updatedQuery);
   }
 
   /// Deciphers [signatureCipher] (e.g. `s=...&sp=sig&url=...`) for [videoId].
@@ -103,44 +182,82 @@ class YouTubeCipherSolver {
         : 'sig';
     final updatedQuery = Map<String, String>.from(baseUri.queryParameters)
       ..[sigParam] = deciphered;
-    return baseUri.replace(queryParameters: updatedQuery);
+    return transformStreamUrl(
+      videoId: videoId,
+      url: baseUri.replace(queryParameters: updatedQuery),
+    );
   }
 
   Future<List<_CipherOp>?> _resolveOps(String videoId) async {
-    await _ensureDiskCacheLoaded();
+    final jsUrl = await _ensurePlayerLoaded(videoId);
+    if (jsUrl != null && _opsCache.containsKey(jsUrl)) {
+      return _opsCache[jsUrl];
+    }
     if (_lastPlayerJsUrl != null && _opsCache.containsKey(_lastPlayerJsUrl)) {
       return _opsCache[_lastPlayerJsUrl];
     }
-    final jsUrl = await _fetchPlayerJsUrl(videoId);
+    return null;
+  }
+
+  Future<String?> _ensurePlayerLoaded(String videoId) async {
+    await _ensureDiskCacheLoaded();
+    if (_lastPlayerJsUrl != null &&
+        (_opsCache.containsKey(_lastPlayerJsUrl) ||
+            _stsCache.containsKey(_lastPlayerJsUrl) ||
+            _nFnCache.containsKey(_lastPlayerJsUrl))) {
+      return _lastPlayerJsUrl;
+    }
+    final meta = await _fetchPlayerEmbedMeta(videoId);
+    final jsUrl = meta.jsUrl;
     if (jsUrl == null) return null;
     _lastPlayerJsUrl = jsUrl;
-    if (_opsCache.containsKey(jsUrl)) return _opsCache[jsUrl];
+    if (meta.sts != null) {
+      _stsCache[jsUrl] = meta.sts!;
+    }
+    if (_opsCache.containsKey(jsUrl) || _stsCache.containsKey(jsUrl)) {
+      return jsUrl;
+    }
 
     final resolvedUri = jsUrl.startsWith('http')
         ? Uri.parse(jsUrl)
         : Uri.parse('https://www.youtube.com$jsUrl');
-    if (!_http.isHostAllowed(resolvedUri.host)) return null;
+    if (!_http.isHostAllowed(resolvedUri.host)) return jsUrl;
 
     final jsResp = await _http.get(resolvedUri);
-    if (jsResp.statusCode != 200) return null;
+    if (jsResp.statusCode != 200) return jsUrl;
 
     final ops = _extractCipherOps(jsResp.body);
-    if (ops.isEmpty) return null;
-    _opsCache[jsUrl] = ops;
+    if (ops.isNotEmpty) {
+      _opsCache[jsUrl] = ops;
+    }
+    final jsSts = _extractSignatureTimestamp(jsResp.body);
+    if (jsSts != null) {
+      _stsCache[jsUrl] = jsSts;
+    }
+    final nFn = _extractNTransformFunction(jsResp.body);
+    if (nFn != null && nFn.isNotEmpty) {
+      _nFnCache[jsUrl] = nFn;
+    }
     await _persistDiskCache();
-    return ops;
+    return jsUrl;
   }
 
-  Future<String?> _fetchPlayerJsUrl(String videoId) async {
-    if (!_http.isHostAllowed('www.youtube.com')) return null;
+  Future<({String? jsUrl, int? sts})> _fetchPlayerEmbedMeta(
+    String videoId,
+  ) async {
+    if (!_http.isHostAllowed('www.youtube.com')) {
+      return (jsUrl: null, sts: null);
+    }
     final resp = await _http.get(
       Uri.parse('https://www.youtube.com/embed/$videoId'),
       headers: const {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
       },
     );
-    if (resp.statusCode != 200) return null;
+    if (resp.statusCode != 200) return (jsUrl: null, sts: null);
     final body = resp.body;
+    final stsMatch = RegExp(r'"sts"\s*:\s*(\d+)').firstMatch(body);
+    final sts = stsMatch == null ? null : int.tryParse(stsMatch.group(1)!);
     final patterns = <RegExp>[
       RegExp(r'"PLAYER_JS_URL"\s*:\s*"([^"]+)"'),
       RegExp(r'"jsUrl"\s*:\s*"([^"]+)"'),
@@ -149,10 +266,27 @@ class YouTubeCipherSolver {
     for (final re in patterns) {
       final m = re.firstMatch(body);
       if (m != null && m.groupCount >= 1) {
-        return m.group(1)!.replaceAll(r'\/', '/');
+        return (jsUrl: m.group(1)!.replaceAll(r'\/', '/'), sts: sts);
       }
     }
-    return null;
+    return (jsUrl: null, sts: sts);
+  }
+
+  static int? _extractSignatureTimestamp(String js) {
+    final m = RegExp(r'signatureTimestamp\s*:\s*(\d+)').firstMatch(js);
+    return m == null ? null : int.tryParse(m.group(1)!);
+  }
+
+  static String? _extractNTransformFunction(String js) {
+    final callMatch = RegExp(
+      r'\.get\("n"\)\)\s*&&\s*\(\s*\w+\s*=\s*([A-Za-z0-9_$]+)(?:\[\d+\])?\(\s*\w+\s*\)',
+    ).firstMatch(js);
+    if (callMatch == null) return null;
+    final fnName = RegExp.escape(callMatch.group(1)!);
+    final declMatch = RegExp(
+      '(?:var\\s+$fnName\\s*=\\s*function\\s*\\([^)]*\\)\\s*\\{[\\s\\S]{1,8000}?\\}\\s*;|function\\s+$fnName\\s*\\([^)]*\\)\\s*\\{[\\s\\S]{1,8000}?\\})',
+    ).firstMatch(js);
+    return declMatch?.group(0);
   }
 
   /// Extracts the ordered cipher operations from a YouTube `base.js` source.

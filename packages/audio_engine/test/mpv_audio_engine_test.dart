@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:audio_engine/mpv_kit_player.dart';
 import 'package:audio_engine/src/engine/mpv_audio_engine.dart';
 import 'package:audio_engine/src/engine/mpv_player.dart';
 import 'package:core_domain/core_domain.dart';
@@ -547,6 +548,23 @@ void main() {
     expect(engine.exclusiveModeEnabled, isTrue);
     expect(playerA.exclusiveModes, [true]);
   });
+
+  test(
+    'MpvKitPlayer.sanitizeHttpHeaders strips commas and control chars for mpv',
+    () {
+      expect(MpvKitPlayer.sanitizeHttpHeaders(const {}), isNull);
+      final cleaned = MpvKitPlayer.sanitizeHttpHeaders(const {
+        'User-Agent': 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)\r\n',
+        'Accept': 'audio/mp4, */*\x00',
+      });
+      expect(cleaned, isNotNull);
+      expect(cleaned!['User-Agent'], isNot(contains(',')));
+      expect(cleaned['User-Agent'], isNot(contains('\r')));
+      expect(cleaned['User-Agent'], isNot(contains('\n')));
+      expect(cleaned['Accept'], isNot(contains(',')));
+      expect(cleaned['Accept'], isNot(contains('\x00')));
+    },
+  );
 }
 
 final class FakeMpvPlayer implements MpvPlayer {

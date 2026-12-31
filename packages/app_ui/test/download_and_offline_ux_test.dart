@@ -707,4 +707,72 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
     },
   );
+
+  testWidgets(
+    'TrackActionSheet lists plugin qualities and downloads chosen quality',
+    (tester) async {
+      AudioQuality? downloadedQuality;
+      final controller = PlayerController(
+        onListTrackQualities: (track) async => [
+          ResolvedStream(
+            url: Uri.parse('https://dl.example.com/low.m4a'),
+            quality: AudioQuality.low,
+            codec: 'aac',
+            bitrateKbps: 96,
+          ),
+          ResolvedStream(
+            url: Uri.parse('https://dl.example.com/master.flac'),
+            quality: AudioQuality.lossless,
+            codec: 'flac',
+            bitrateKbps: 1411,
+            sampleRateHz: 96000,
+          ),
+        ],
+        onDownloadTrackWithQuality: (track, quality, onProgress) async {
+          downloadedQuality = quality;
+          onProgress(1.0);
+          return track.copyWith(
+            sourceId: 'local',
+            uri: Uri.parse('file:///downloads/${track.id}.flac'),
+            format: 'flac',
+          );
+        },
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        _wrap(
+          Builder(
+            builder: (context) => FButton(
+              onPress: () => showTrackActionSheet(
+                context,
+                controller: controller,
+                track: _remoteTrack,
+              ),
+              child: const Text('Open Menu'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Open Menu'));
+      await tester.pumpAndSettle();
+
+      final qualityBtn = find.byKey(const Key('action_download_quality'));
+      expect(qualityBtn, findsOneWidget);
+      await tester.tap(qualityBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('LOSSLESS'), findsOneWidget);
+      expect(find.text('FLAC • 1411 kbps • 96 kHz'), findsOneWidget);
+      expect(find.text('AAC • 96 kbps'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('download_quality_lossless')));
+      await tester.pumpAndSettle();
+
+      expect(downloadedQuality, AudioQuality.lossless);
+      expect(controller.isTrackDownloaded(_remoteTrack.id), isTrue);
+    },
+  );
 }

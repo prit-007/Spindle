@@ -173,4 +173,117 @@ void main() {
       expect(stream.url, Uri.parse('https://cdn.music.test/audio/paper.flac'));
     },
   );
+
+  test('MornyeExtensionRuntime lists qualities, selects requested quality, and prefers download hook', () async {
+    final engine = _FakeJsEngine(
+      hooks: {
+        'search': (args) async => [
+          {
+            'id': 'q-track-1',
+            'title': 'Hi-Res Song',
+            'artist': 'Studio',
+            'durationMs': 240000,
+            'format': 'flac',
+            'bitrate': 1411,
+            'sampleRate': 96000,
+          },
+        ],
+        'getQualities': (args) async => [
+          {
+            'quality': 'low',
+            'url': 'https://cdn.music.test/low.m4a',
+            'codec': 'aac',
+            'bitrate': 96,
+          },
+          {
+            'quality': 'high',
+            'url': 'https://cdn.music.test/high.mp3',
+            'codec': 'mp3',
+            'bitrate': 320,
+          },
+          {
+            'quality': 'lossless',
+            'url': 'https://cdn.music.test/master.flac',
+            'codec': 'flac',
+            'bitrate': 1411,
+            'sampleRate': 96000,
+          },
+        ],
+        'getDownloadUrl': (args) async {
+          final requestedQuality = args.length > 1
+              ? args[1].toString()
+              : 'high';
+          return {
+            'streams': [
+              {
+                'quality': 'low',
+                'url': 'https://dl.music.test/low.m4a',
+                'codec': 'aac',
+                'bitrate': 96,
+              },
+              {
+                'quality': 'lossless',
+                'url': 'https://dl.music.test/master.flac',
+                'codec': 'flac',
+                'bitrate': 1411,
+                'sampleRate': 96000,
+                'headers': {'Authorization': 'Bearer dl-token'},
+              },
+            ],
+            'requested': requestedQuality,
+          };
+        },
+      },
+    );
+
+    final runtime = MornyeExtensionRuntime(
+      manifest: PluginManifest(
+        id: 'mornye-dl',
+        name: 'Mornye DL',
+        version: '1.0.0',
+        capabilities: const {
+          PluginCapability.contentResolver,
+          PluginCapability.audioSource,
+        },
+        allowedDomains: const {'cdn.music.test', 'dl.music.test'},
+      ),
+      scriptSource: '/* stub */',
+      engine: engine,
+      httpBridge: SandboxHttpBridge(
+        allowedDomains: const ['cdn.music.test', 'dl.music.test'],
+      ),
+    );
+
+    final tracks = await runtime.searchTracks('Hi-Res');
+    expect(tracks.single.format, 'flac');
+    expect(tracks.single.bitrate, 1411);
+    expect(tracks.single.sampleRate, 96000);
+
+    final qualities = await runtime.listAvailableStreams('q-track-1');
+    expect(qualities.map((s) => s.quality), [
+      AudioQuality.low,
+      AudioQuality.high,
+      AudioQuality.lossless,
+    ]);
+
+    final host = PluginHost()..register(runtime);
+    final hostQualities = await host.listStreamsForTrack(tracks.single);
+    expect(hostQualities, hasLength(3));
+
+    final dlLossless = await host.resolveDownloadWithFailover(
+      tracks.single,
+      preferred: AudioQuality.lossless,
+    );
+    expect(dlLossless.url, Uri.parse('https://dl.music.test/master.flac'));
+    expect(dlLossless.codec, 'flac');
+    expect(dlLossless.sampleRateHz, 96000);
+    expect(dlLossless.headers['Authorization'], 'Bearer dl-token');
+
+    final dlLow = await host.resolveDownloadWithFailover(
+      tracks.single,
+      preferred: AudioQuality.low,
+    );
+    expect(dlLow.url, Uri.parse('https://dl.music.test/low.m4a'));
+    expect(dlLow.quality, AudioQuality.low);
+  });
 }

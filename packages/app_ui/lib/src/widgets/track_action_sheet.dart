@@ -229,6 +229,32 @@ Future<void> showTrackActionSheet(
                                 unawaited(controller.downloadTrack(track));
                               },
                       ),
+                    if (track.sourceId != 'local' &&
+                        !track.isLiveStream &&
+                        !controller.isTrackDownloaded(track.id) &&
+                        (controller.onListTrackQualities != null ||
+                            controller.onDownloadTrackWithQuality != null))
+                      FTile(
+                        key: const Key('action_download_quality'),
+                        prefix: const Icon(
+                          FLucideIcons.slidersHorizontal,
+                          size: 18,
+                        ),
+                        title: const Text('Download Quality…'),
+                        subtitle: const Text(
+                          'Pick any quality provided by this plugin',
+                        ),
+                        onPress: () {
+                          Navigator.of(sheetContext).pop();
+                          unawaited(
+                            showDownloadQualitySheet(
+                              context: context,
+                              controller: controller,
+                              track: track,
+                            ),
+                          );
+                        },
+                      ),
                     FTile(
                       key: const Key('track_action_start_radio'),
                       prefix: const Icon(FLucideIcons.radio, size: 18),
@@ -528,4 +554,118 @@ Future<void> _showAddToPlaylistPicker(
       );
     },
   ).whenComplete(newPlaylistCtrl.dispose);
+}
+
+/// Opens a sheet listing all qualities provided by [track]'s plugin so the user
+/// can download in their chosen format/bitrate.
+Future<void> showDownloadQualitySheet({
+  required BuildContext context,
+  required PlayerController controller,
+  required Track track,
+}) {
+  return showFSheet<void>(
+    context: context,
+    side: FLayout.btt,
+    mainAxisMaxRatio: 0.6,
+    builder: (sheetContext) {
+      final colors = sheetContext.theme.colors;
+      return FutureBuilder<List<ResolvedStream>>(
+        future: controller.listTrackQualities(track),
+        builder: (ctx, snapshot) {
+          final loaded = snapshot.data;
+          final options = (loaded != null && loaded.isNotEmpty)
+              ? loaded
+              : [
+                  for (final q in const [
+                    AudioQuality.lossless,
+                    AudioQuality.high,
+                    AudioQuality.medium,
+                    AudioQuality.low,
+                  ])
+                    ResolvedStream(url: Uri.parse('about:blank'), quality: q),
+                ];
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Download Quality',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: colors.foreground,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${track.title} • ${track.artist}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  if (snapshot.connectionState == ConnectionState.waiting)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: Center(child: FCircularProgress()),
+                    )
+                  else
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: FTileGroup(
+                          children: [
+                            for (final opt in options)
+                              FTile(
+                                key: Key(
+                                  'download_quality_${opt.quality.name}',
+                                ),
+                                prefix: const Icon(
+                                  FLucideIcons.download,
+                                  size: 16,
+                                ),
+                                title: Text(opt.quality.name.toUpperCase()),
+                                subtitle: Text(_formatStreamLabel(opt)),
+                                onPress: () {
+                                  Navigator.of(sheetContext).pop();
+                                  unawaited(
+                                    controller.downloadTrack(
+                                      track,
+                                      quality: opt.quality,
+                                    ),
+                                  );
+                                },
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+}
+
+String _formatStreamLabel(ResolvedStream stream) {
+  final parts = <String>[];
+  if (stream.codec != null && stream.codec!.isNotEmpty) {
+    parts.add(stream.codec!.toUpperCase());
+  }
+  if (stream.bitrateKbps != null && stream.bitrateKbps! > 0) {
+    parts.add('${stream.bitrateKbps} kbps');
+  }
+  if (stream.sampleRateHz != null && stream.sampleRateHz! > 0) {
+    final khz = stream.sampleRateHz! / 1000;
+    parts.add('${khz == khz.roundToDouble() ? khz.toInt() : khz} kHz');
+  }
+  return parts.isEmpty ? 'Default plugin stream' : parts.join(' • ');
 }

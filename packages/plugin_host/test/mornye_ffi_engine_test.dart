@@ -72,5 +72,17 @@ void main() {
         await engine.dispose();
       }
     });
+
+    test('MornyeNTransformEvaluator evaluates extracted n-transform JS via FFI', () async {
+      final evaluator = MornyeNTransformEvaluator(libraryPath: _libPath);
+      try {
+        const fnSource =
+            'var nFn=function(a){return a.split("").reverse().join("")+"_ok";};';
+        final result = await evaluator(fnSource, 'abc123');
+        expect(result, '321cba_ok', reason: evaluator.lastError);
+      } finally {
+        await evaluator.dispose();
+      }
+    });
   });
 }

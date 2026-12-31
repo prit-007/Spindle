@@ -13,7 +13,7 @@ import 'package:app_ui/src/widgets/studio_page_route.dart';
 class AboutView extends StatelessWidget {
   const AboutView({
     required this.controller,
-    this.appVersion = '1.6.1',
+    this.appVersion = '1.6.2',
     super.key,
   });
 

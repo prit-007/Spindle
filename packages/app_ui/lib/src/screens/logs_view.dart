@@ -200,50 +200,157 @@ class _LogsViewState extends State<LogsView> {
         borderRadius: BorderRadius.circular(22),
         accentBorderColor: colors.primary,
         opacity: 0.8,
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-        child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Column(
           children: [
-            GlassSurface(
-              key: const Key('logs_hero'),
-              borderRadius: BorderRadius.circular(16),
-              accentBorderColor: colors.primary,
-              opacity: 0.72,
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: 12),
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: colors.primary.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Icon(
-                          FLucideIcons.fileText,
-                          color: colors.primary,
-                          size: 20,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                  GlassSurface(
+                    key: const Key('logs_hero'),
+                    borderRadius: BorderRadius.circular(16),
+                    accentBorderColor: colors.primary,
+                    opacity: 0.72,
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
                           children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: colors.primary.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Icon(
+                                FLucideIcons.fileText,
+                                color: colors.primary,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Activity Logs',
+                                    style: TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w800,
+                                      color: colors.foreground,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Everything the app does — playback, navigation, '
+                                    'settings, plugins, scans and errors.',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: colors.mutedForeground,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FTextField(
+                            key: const Key('logs_search_field'),
+                            control: FTextFieldControl.managed(
+                              controller: _searchController,
+                              onChange: (value) {
+                                if (_searchQuery == value.text) return;
+                                setState(() => _searchQuery = value.text);
+                              },
+                            ),
+                            hint: 'Search logs',
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            _LevelChip(
+                              key: const Key('logs_filter_all'),
+                              label: 'All',
+                              selected: _filter == LogLevel.debug,
+                              onSelect: () =>
+                                  _selectFilter(LogLevel.debug, 'All'),
+                            ),
+                            for (final level in _levels.skip(1))
+                              _LevelChip(
+                                key: Key('logs_filter_${level.name}'),
+                                label: level.name.toUpperCase(),
+                                selected: _filter == level,
+                                onSelect: () => _selectFilter(
+                                  level,
+                                  level.name.toUpperCase(),
+                                ),
+                              ),
+                          ],
+                        ),
+                        if (summaryLevels.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final level in summaryLevels)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colors.card,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    '${level.name.toUpperCase()} ${counts[level]}',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  if (records.isEmpty)
+                    Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          children: [
+                            Icon(
+                              FLucideIcons.inbox,
+                              size: 40,
+                              color: colors.mutedForeground,
+                            ),
+                            const SizedBox(height: 10),
                             Text(
-                              'Activity Logs',
+                              'No logs yet',
                               style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
                                 color: colors.foreground,
                               ),
                             ),
-                            const SizedBox(height: 2),
+                            const SizedBox(height: 6),
                             Text(
-                              'Everything the app does — playback, navigation, '
-                              'settings, plugins, scans and errors.',
+                              'Activities appear here as you use the app.',
                               style: TextStyle(
                                 fontSize: 12,
                                 color: colors.mutedForeground,
@@ -252,194 +359,122 @@ class _LogsViewState extends State<LogsView> {
                           ],
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FTextField(
-                      key: const Key('logs_search_field'),
-                      control: FTextFieldControl.managed(
-                        controller: _searchController,
-                        onChange: (value) {
-                          if (_searchQuery == value.text) return;
-                          setState(() => _searchQuery = value.text);
-                        },
-                      ),
-                      hint: 'Search logs',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      _LevelChip(
-                        key: const Key('logs_filter_all'),
-                        label: 'All',
-                        selected: _filter == LogLevel.debug,
-                        onSelect: () => _selectFilter(LogLevel.debug, 'All'),
-                      ),
-                      for (final level in _levels.skip(1))
-                        _LevelChip(
-                          key: Key('logs_filter_${level.name}'),
-                          label: level.name.toUpperCase(),
-                          selected: _filter == level,
-                          onSelect: () =>
-                              _selectFilter(level, level.name.toUpperCase()),
-                        ),
-                    ],
-                  ),
-                  if (summaryLevels.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final level in summaryLevels)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.card,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              '${level.name.toUpperCase()} ${counts[level]}',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
+                    )
+                  else
+                    for (final record in records) _LogTile(record: record),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
-            if (records.isEmpty)
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    children: [
-                      Icon(
-                        FLucideIcons.inbox,
-                        size: 40,
-                        color: colors.mutedForeground,
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        'No logs yet',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: colors.foreground,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Activities appear here as you use the app.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: colors.mutedForeground,
-                        ),
-                      ),
-                    ],
+            if (records.isNotEmpty)
+              DecoratedBox(
+                key: const Key('logs_action_bar'),
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(
+                      color: colors.border.withValues(alpha: 0.35),
+                    ),
                   ),
                 ),
-              )
-            else ...[
-              for (final record in records) _LogTile(record: record),
-              const SizedBox(height: 12),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  const labelStyle = TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  );
-                  final clearButton = FButton(
-                    key: const Key('logs_clear_button'),
-                    size: FButtonSizeVariant.sm,
-                    mainAxisSize: MainAxisSize.min,
-                    variant: FButtonVariant.outline,
-                    onPress: _confirmClear,
-                    child: const Text(
-                      'Clear all',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: labelStyle,
-                    ),
-                  );
-                  final copyAllButton = FButton(
-                    key: const Key('logs_copy_all_button'),
-                    size: FButtonSizeVariant.sm,
-                    mainAxisSize: MainAxisSize.min,
-                    variant: FButtonVariant.outline,
-                    prefix: Icon(
-                      _copiedAll ? FLucideIcons.check : FLucideIcons.copy,
-                      size: 13,
-                    ),
-                    onPress: () => unawaited(_copyAll()),
-                    child: Text(
-                      _copiedAll ? 'Copied' : 'Copy all',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: labelStyle,
-                    ),
-                  );
-                  final exportButton = FButton(
-                    key: const Key('logs_export_button'),
-                    size: FButtonSizeVariant.sm,
-                    mainAxisSize: MainAxisSize.min,
-                    variant: FButtonVariant.primary,
-                    onPress: _exportAndShare,
-                    child: const Text(
-                      'Export & share',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: labelStyle,
-                    ),
-                  );
-                  if (constraints.maxWidth < 460) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        exportButton,
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            const labelStyle = TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            );
+                            final clearButton = FButton(
+                              key: const Key('logs_clear_button'),
+                              size: FButtonSizeVariant.sm,
+                              mainAxisSize: MainAxisSize.min,
+                              variant: FButtonVariant.outline,
+                              onPress: _confirmClear,
+                              child: const Text(
+                                'Clear all',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: labelStyle,
+                              ),
+                            );
+                            final copyAllButton = FButton(
+                              key: const Key('logs_copy_all_button'),
+                              size: FButtonSizeVariant.sm,
+                              mainAxisSize: MainAxisSize.min,
+                              variant: FButtonVariant.outline,
+                              prefix: Icon(
+                                _copiedAll
+                                    ? FLucideIcons.check
+                                    : FLucideIcons.copy,
+                                size: 13,
+                              ),
+                              onPress: () => unawaited(_copyAll()),
+                              child: Text(
+                                _copiedAll ? 'Copied' : 'Copy all',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: labelStyle,
+                              ),
+                            );
+                            final exportButton = FButton(
+                              key: const Key('logs_export_button'),
+                              size: FButtonSizeVariant.sm,
+                              mainAxisSize: MainAxisSize.min,
+                              variant: FButtonVariant.primary,
+                              onPress: _exportAndShare,
+                              child: const Text(
+                                'Export & share',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: labelStyle,
+                              ),
+                            );
+                            if (constraints.maxWidth < 460) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  exportButton,
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      Expanded(child: copyAllButton),
+                                      const SizedBox(width: 8),
+                                      Expanded(child: clearButton),
+                                    ],
+                                  ),
+                                ],
+                              );
+                            }
+                            return Row(
+                              children: [
+                                Expanded(child: clearButton),
+                                const SizedBox(width: 10),
+                                Expanded(child: copyAllButton),
+                                const SizedBox(width: 10),
+                                Expanded(child: exportButton),
+                              ],
+                            );
+                          },
+                        ),
                         const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(child: copyAllButton),
-                            const SizedBox(width: 8),
-                            Expanded(child: clearButton),
-                          ],
+                        Center(
+                          child: Text(
+                            '${records.length} record${records.length == 1 ? '' : 's'}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: colors.mutedForeground,
+                            ),
+                          ),
                         ),
                       ],
-                    );
-                  }
-                  return Row(
-                    children: [
-                      Expanded(child: clearButton),
-                      const SizedBox(width: 10),
-                      Expanded(child: copyAllButton),
-                      const SizedBox(width: 10),
-                      Expanded(child: exportButton),
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: 8),
-              Center(
-                child: Text(
-                  '${records.length} record${records.length == 1 ? '' : 's'}',
-                  style: TextStyle(fontSize: 11, color: colors.mutedForeground),
+                    ),
+                  ),
                 ),
               ),
-            ],
           ],
         ),
       ),

@@ -137,6 +137,8 @@ final class PlayerController extends ChangeNotifier {
     this.onSaveSmartPlaylist,
     this.onDeleteSmartPlaylist,
     this.onDownloadTrack,
+    this.onDownloadTrackWithQuality,
+    this.onListTrackQualities,
     this.onSavePersonalNote,
     this.onSaveGoldenLine,
     this.onSaveFramePng,
@@ -146,7 +148,7 @@ final class PlayerController extends ChangeNotifier {
     this.availableOutputDevicesProvider,
     this.onSetOutputDevice,
     this.onSetExclusiveMode,
-    this.currentAppVersion = '1.6.1',
+    this.currentAppVersion = '1.6.2',
     this.isFdroidBuild = false,
     bool initialAutoCheckUpdates = true,
     bool initialIncludePrereleaseUpdates = false,
@@ -485,6 +487,14 @@ final class PlayerController extends ChangeNotifier {
     void Function(double progress) onProgress,
   )?
   onDownloadTrack;
+  final Future<Track?> Function(
+    Track track,
+    AudioQuality quality,
+    void Function(double progress) onProgress,
+  )?
+  onDownloadTrackWithQuality;
+  final Future<List<ResolvedStream>> Function(Track track)?
+  onListTrackQualities;
   final Future<void> Function(String trackId, String? note)? onSavePersonalNote;
   final Future<void> Function(String trackId, int? lineIndex)? onSaveGoldenLine;
   final Future<String?> Function(Uint8List pngBytes, Track track)?
@@ -973,19 +983,33 @@ final class PlayerController extends ChangeNotifier {
   int get downloadedTrackCount =>
       _libraryTracks.where((t) => t.sourceId == 'local').length;
 
-  /// Downloads a remote/plugin [track] for offline playback using [onDownloadTrack].
-  Future<Track?> downloadTrack(Track track) async {
-    if (onDownloadTrack == null || _downloadProgress.containsKey(track.id)) {
+  /// Lists the stream/quality options offered by [track]'s source plugin.
+  Future<List<ResolvedStream>> listTrackQualities(Track track) async {
+    if (onListTrackQualities == null) return const [];
+    return onListTrackQualities!(track);
+  }
+
+  /// Downloads a remote/plugin [track] for offline playback using
+  /// [onDownloadTrackWithQuality] (when [quality] is specified) or [onDownloadTrack].
+  Future<Track?> downloadTrack(Track track, {AudioQuality? quality}) async {
+    final canDownload =
+        onDownloadTrack != null ||
+        (quality != null && onDownloadTrackWithQuality != null);
+    if (!canDownload || _downloadProgress.containsKey(track.id)) {
       return null;
     }
     _downloadProgress[track.id] = 0.0;
     _failedDownloads.remove(track.id);
     _notify();
     try {
-      final saved = await onDownloadTrack!(track, (progress) {
+      void updateProgress(double progress) {
         _downloadProgress[track.id] = progress.clamp(0.0, 1.0);
         _notify();
-      });
+      }
+
+      final saved = (quality != null && onDownloadTrackWithQuality != null)
+          ? await onDownloadTrackWithQuality!(track, quality, updateProgress)
+          : await onDownloadTrack!(track, updateProgress);
       _downloadProgress.remove(track.id);
       if (saved != null) {
         _downloadedTrackIds.add(track.id);

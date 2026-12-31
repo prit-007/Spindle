@@ -227,7 +227,7 @@ void main() {
     await tester.pumpAndSettle();
 
     logger.info('burst-log-0');
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('burst-log-0'), findsOneWidget);
 
     for (var i = 1; i <= 4; i++) {
@@ -328,5 +328,35 @@ void main() {
     expect(copiedText, contains('First event'));
     expect(copiedText, contains('Second event'));
     await tester.pumpAndSettle(const Duration(seconds: 3));
+  });
+
+  testWidgets('LogsView pins action bar at bottom without scrolling', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 700);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final logger = AppLogger();
+    for (var i = 0; i < 40; i++) {
+      logger.info('Log entry #$i with enough content to fill the viewport');
+    }
+
+    await tester.pumpWidget(_wrap(LogsView(logger: logger)));
+    await tester.pumpAndSettle();
+
+    final actionBar = find.byKey(const Key('logs_action_bar'));
+    expect(actionBar, findsOneWidget);
+    final clearBtn = find.byKey(const Key('logs_clear_button'));
+    final copyBtn = find.byKey(const Key('logs_copy_all_button'));
+    final exportBtn = find.byKey(const Key('logs_export_button'));
+    expect(clearBtn, findsOneWidget);
+    expect(copyBtn, findsOneWidget);
+    expect(exportBtn, findsOneWidget);
+
+    // Pinned inside the viewport even before scrolling through 40 entries.
+    expect(tester.getBottomRight(exportBtn).dy, lessThanOrEqualTo(700));
+    expect(tester.getBottomRight(clearBtn).dy, lessThanOrEqualTo(700));
+    expect(tester.getBottomRight(copyBtn).dy, lessThanOrEqualTo(700));
   });
 }
