@@ -48,6 +48,22 @@ final class MpvKitPlayer implements MpvPlayer {
   @override
   MpvPlayerSnapshot get currentSnapshot => _currentSnapshot;
 
+  static Map<String, String>? sanitizeHttpHeaders(Map<String, String> headers) {
+    if (headers.isEmpty) return null;
+    final sanitized = <String, String>{};
+    for (final entry in headers.entries) {
+      final key = entry.key.replaceAll(RegExp(r'[\r\n\x00]'), '').trim();
+      final value = entry.value
+          .replaceAll(RegExp(r'[\r\n\x00]'), '')
+          .replaceAll(',', ';')
+          .trim();
+      if (key.isNotEmpty && value.isNotEmpty) {
+        sanitized[key] = value;
+      }
+    }
+    return sanitized.isEmpty ? null : sanitized;
+  }
+
   @override
   Future<void> openAll(
     List<AudioSourceItem> items, {
@@ -64,7 +80,7 @@ final class MpvKitPlayer implements MpvPlayer {
       for (final item in items)
         Media(
           item.uri.toString(),
-          httpHeaders: item.headers.isEmpty ? null : item.headers,
+          httpHeaders: sanitizeHttpHeaders(item.headers),
           extras: {'trackId': item.trackId},
         ),
     ];
@@ -99,7 +115,7 @@ final class MpvKitPlayer implements MpvPlayer {
     await _player.open(
       Media(
         item.uri.toString(),
-        httpHeaders: item.headers.isEmpty ? null : item.headers,
+        httpHeaders: sanitizeHttpHeaders(item.headers),
         extras: {'trackId': item.trackId},
       ),
       play: false,

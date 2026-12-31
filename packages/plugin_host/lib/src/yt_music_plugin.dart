@@ -1031,7 +1031,9 @@ class YtMusicPlugin with NoLyricsPluginMixin implements MusicProviderPlugin {
     final adaptive =
         (streamingData?['adaptiveFormats'] as List<dynamic>?) ?? const [];
     final legacy = (streamingData?['formats'] as List<dynamic>?) ?? const [];
-    final streamHeaders = <String, String>{'User-Agent': userAgent};
+    final streamHeaders = <String, String>{
+      'User-Agent': userAgent.replaceAll(',', ';'),
+    };
     final directAudio = <Map<String, dynamic>>[];
     for (final f in adaptive.whereType<Map<String, dynamic>>()) {
       final rawUrl = f['url']?.toString() ?? '';
