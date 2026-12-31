@@ -77,12 +77,56 @@ final class DriftLibraryRepository implements LibraryRepository {
 
   @override
   Future<void> upsertTracks(Iterable<Track> tracks) async {
-    final companions = [for (final track in tracks) trackCompanion(track)];
-    if (companions.isEmpty) {
+    final byId = <String, Track>{};
+    final uriToId = <String, String>{};
+    for (final track in tracks) {
+      final uri = track.uri?.toString();
+      if (uri != null && uri.isNotEmpty) {
+        final prevId = uriToId[uri];
+        if (prevId != null && prevId != track.id) {
+          byId.remove(prevId);
+        }
+        uriToId[uri] = track.id;
+      }
+      byId[track.id] = track;
+    }
+    if (byId.isEmpty) {
       return;
     }
-    await db.batch((batch) {
-      batch.insertAllOnConflictUpdate(db.tracks, companions);
+
+    final companions = [for (final track in byId.values) trackCompanion(track)];
+    await db.transaction(() async {
+      if (uriToId.isNotEmpty) {
+        final uris = uriToId.keys.toList(growable: false);
+        final staleIds = <String>[];
+        for (var i = 0; i < uris.length; i += 500) {
+          final chunk = uris.sublist(i, (i + 500).clamp(0, uris.length));
+          final existing =
+              await (db.selectOnly(db.tracks)
+                    ..addColumns([db.tracks.id, db.tracks.uri])
+                    ..where(db.tracks.uri.isIn(chunk)))
+                  .get();
+          for (final row in existing) {
+            final existingId = row.read(db.tracks.id);
+            final existingUri = row.read(db.tracks.uri);
+            if (existingId != null &&
+                existingUri != null &&
+                uriToId[existingUri] != existingId) {
+              staleIds.add(existingId);
+            }
+          }
+        }
+        for (var i = 0; i < staleIds.length; i += 500) {
+          final chunk = staleIds.sublist(
+            i,
+            (i + 500).clamp(0, staleIds.length),
+          );
+          await (db.delete(db.tracks)..where((t) => t.id.isIn(chunk))).go();
+        }
+      }
+      await db.batch((batch) {
+        batch.insertAllOnConflictUpdate(db.tracks, companions);
+      });
     });
   }
 

@@ -183,4 +183,35 @@ void main() {
       expect(loaded.secondaryColor, 0xFF4D5E6F);
     },
   );
+
+  test(
+    'upsertTracks replaces stale row when uri matches a different track id',
+    () async {
+      final sharedUri = Uri.parse('file:///storage/emulated/0/Music/song.mp3');
+      await repo.upsertTracks([
+        Track(
+          id: 'old_download_id',
+          sourceId: 'local',
+          uri: sharedUri,
+          title: 'Old Title',
+          artist: 'Artist',
+        ),
+      ]);
+
+      await repo.upsertTracks([
+        Track(
+          id: '/storage/emulated/0/Music/song.mp3',
+          sourceId: 'local',
+          uri: sharedUri,
+          title: 'Scanned Title',
+          artist: 'Artist',
+        ),
+      ]);
+
+      final all = await repo.allTracks();
+      expect(all, hasLength(1));
+      expect(all.single.id, '/storage/emulated/0/Music/song.mp3');
+      expect(all.single.title, 'Scanned Title');
+    },
+  );
 }
