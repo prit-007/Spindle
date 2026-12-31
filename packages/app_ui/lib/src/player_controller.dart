@@ -148,7 +148,7 @@ final class PlayerController extends ChangeNotifier {
     this.availableOutputDevicesProvider,
     this.onSetOutputDevice,
     this.onSetExclusiveMode,
-    this.currentAppVersion = '1.6.1',
+    this.currentAppVersion = '1.6.2',
     this.isFdroidBuild = false,
     bool initialAutoCheckUpdates = true,
     bool initialIncludePrereleaseUpdates = false,

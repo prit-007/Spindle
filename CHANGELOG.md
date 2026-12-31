@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.2] - 2026-12-30
+
+### Added
+- **Mornye Multi-Quality Downloads & Progress Rings**: Added `listAvailableStreams` / `resolveDownloadStream` on `MornyeExtensionRuntime` & `PluginHost`, `Download Quality…` picker in `TrackActionSheet`, stream-header & metadata (`codec`/`bitrate`/`sampleRate`) persistence in `bootstrap.dart`, and `DownloadProgressRing` across `TrackDownloadIconButton`, `SaveOfflineBatchButton`, and `NowPlayingView`
+- **Sandboxed YouTube `n`-Parameter Evaluator (`mornye_js`)**: Added `MornyeNTransformEvaluator` backed by the Rust `mornye_js` QuickJS-NG isolate and `signatureTimestamp` (`sts`) extraction in `YouTubeCipherSolver`
+
+### Fixed
+- **YouTube Music Stream Resolution**: Updated InnerTube clients (`IOS 20.10.4`, `ANDROID_MUSIC 8.10.52` on `music.youtube.com`), forwarded `X-YouTube-Client-Name/Version`, `X-Goog-Visitor-Id`/`visitorData`, and `sts`, stripped desktop `Origin`/`Referer` headers from mobile streams, added 5-minute per-client cooldowns, URL expiry caching, and prefixed ID extraction
+- **Stale Playback & Sheet Morph**: Stopped prior local playback in `PlaybackCoordinator` when a remote track fails resolution with no fallback, eliminated per-frame `NowPlayingView` relayout and mid-spring `ClipRRect` unmount in `PlayerSheetContainer`, and disabled QuickJS OS-thread stack-top check (`set_max_stack_size(0)`) in `mornye_js` for Dart isolate thread migration
+- **Diagnostics (`LogsView`)**: Pinned Clear all, Copy all, and Export & share buttons in a frozen bottom action bar
+
 ## [1.6.1] - 2026-12-30
 
 ### Added

@@ -480,7 +480,7 @@ Future<void> main() async {
     availableOutputDevicesProvider: () => engine.availableOutputDevices,
     onSetOutputDevice: engine.setAudioOutputDevice,
     onSetExclusiveMode: engine.setExclusiveMode,
-    currentAppVersion: '1.6.1',
+    currentAppVersion: '1.6.2',
     isFdroidBuild: kIsFdroidBuild,
     initialAutoCheckUpdates: initialUpdatePrefs.autoCheckUpdates,
     initialIncludePrereleaseUpdates: initialUpdatePrefs.includePrereleases,
